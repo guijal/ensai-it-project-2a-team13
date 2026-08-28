@@ -1,0 +1,3 @@
+-- Création des tables.
+-- Ce script est rejoué intégralement à chaque « Reset Database » :
+-- il doit donc rester idempotent (DROP TABLE IF EXISTS avant chaque CREATE).

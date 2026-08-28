@@ -1,0 +1,1 @@
+-- Jeu de données de démonstration, chargé après init_db.sql.
