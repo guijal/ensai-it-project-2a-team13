@@ -1,42 +1,22 @@
-2024.09.12-semaine2.md
-# Point Hebdomadaire - Projet Ninja
+2025.09.03-semaine1.md
+# Point Hebdomadaire - Projet Anonymia
 
-Date : Jeudi 12 septembre 2024
-Semaine n° 2
+Date : Jeudi 3 septembre 2026
+Semaine n° 1
 
 ## Tâches réalisées cette semaine
 
-### Maud ZARELLA
-5h
-- [x] Création de la classe JoueurDAO et des méthodes
-- [x] Tests unitaires JoueurDAO
-- [x] JoueurService : ajout méthode pour supprimer un joueur
-
-### Tom ATE
-2h
-- [x] Mise en forme du diagramme de classe avec PlantUML
-- [x] Rapport : présentation des classes WIP
-
-### Anna NACE
-0h
-- ras
-
-### Harry COVER
-3h
-- [x] Modification de la base de données : modification de la table *joueur*, création table *arbitre*
-- [x] Refactor : utilisation du package *tabulate* pour avoir de jolis tableaux
-
-### Éva ZION
-3h
-- [x] Codage de la fonctionnalité *Créer un tournoi* (Vue + Services + Dao)
-- [x] Relecture dossier analyse
+### Maxime + ### Edouard + ### Guilhem + ### Pablo + ### Elouan 
+[2h] 
+- Appropriation des différentes composantes de l'architecture en couches et de leurs rôles respectifs
+- Compréhension du dilemme entre, d'une part, une IA moins performante mais dont le fonctionnement est maîtrisé, et, d'autre part, une IA plus performante mais dépendante d'un acteur externe dont les intentions ne sont pas nécessairement maîtrisées.
+- Réalisation du diagramme de cas d'utilisation
 
 ## Backlog
 
 ### Prioritaires
-- [ ] Corriger Bug de modification de joueur
-- [ ] Fonctionnalité *Arbitrer un tournoi*
-- [ ] Menu administrateur
+- [ ] Réflexion sur les stratégies de caviardage
+- [ ] Elaboration du diagramme de classes
 
 ### Secondaires
-- [ ] Ecrire README
+...
