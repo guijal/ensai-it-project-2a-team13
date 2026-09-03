@@ -1,0 +1,42 @@
+2024.09.12-semaine2.md
+# Point Hebdomadaire - Projet Ninja
+
+Date : Jeudi 12 septembre 2024
+Semaine n° 2
+
+## Tâches réalisées cette semaine
+
+### Maud ZARELLA
+5h
+- [x] Création de la classe JoueurDAO et des méthodes
+- [x] Tests unitaires JoueurDAO
+- [x] JoueurService : ajout méthode pour supprimer un joueur
+
+### Tom ATE
+2h
+- [x] Mise en forme du diagramme de classe avec PlantUML
+- [x] Rapport : présentation des classes WIP
+
+### Anna NACE
+0h
+- ras
+
+### Harry COVER
+3h
+- [x] Modification de la base de données : modification de la table *joueur*, création table *arbitre*
+- [x] Refactor : utilisation du package *tabulate* pour avoir de jolis tableaux
+
+### Éva ZION
+3h
+- [x] Codage de la fonctionnalité *Créer un tournoi* (Vue + Services + Dao)
+- [x] Relecture dossier analyse
+
+## Backlog
+
+### Prioritaires
+- [ ] Corriger Bug de modification de joueur
+- [ ] Fonctionnalité *Arbitrer un tournoi*
+- [ ] Menu administrateur
+
+### Secondaires
+- [ ] Ecrire README
