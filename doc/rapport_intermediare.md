@@ -1,0 +1,407 @@
+---
+title: Anonymia
+
+---
+
+<style>  
+  .markdown-body {
+    text-align: justify;
+  }
+</style>
+
+# Anonymia
+
+![Logo de l'établissement ou du projet](https://ensai.fr/wp-content/uploads/2019/05/Ensai-logo.png)
+
+***
+
+### Informations Générales
+
+* **Groupe :** 13
+* **Tuteur :** Maxime Lagale
+* **Date :** 11 septembre 2026
+
+***
+
+### Membres du groupe :
+- BOUNEA Maxime
+- DUMAS Elouan
+- JALRAS Guilhem
+- MORIER Pablo
+- VIGNERON Edouard
+
+***
+
+[TOC]
+
+
+# Organisation 
+
+## Cahier des charges
+
+- annonymisation
+    - détecteur regex
+    - détecteur llm
+- sécurisation 
+    - détection d'intrusion par annalyse llm de l'entrée
+    - détection d'intrusion par annalyse llm de la sortie
+    - par le prompt du llm directement
+- idendification de l'utilisateur
+- mémoire des fichiers traité, logs et utilisateurs
+- acces à l'application par une API (local)
+- interface utilisateur
+    - page de connexion
+    - page admin
+    - page de caviardage
+        - sélection du fichier txt à caviarder / fenettre d'écriture
+        - warning / error si injection LLM
+        - choix entre regex et llm
+        - choix entre pseudonymisation, balise
+        - fennettre de sortie du texte éditable et sauvegardable
+    - page de configuration du projet (configuration de l'API openAI, configuration de l'API Ollama, choix entre mode hors ligne (OLLAMA) et en ligne (API OpenAI))
+- test unitaire et de couverture du code
+- benchmark des capacité de notre application
+    - test de chaques éléments censé être annonymisé
+    - test de différentes intrusions llm
+
+## Description des fonctionnalités
+
+### Dispositif de sécurité en trois couches
+
+Afin de sécuriser le traitement des fichiers textuels par notre outil de caviardage, nous avons mis en place un dispositif de défense en profondeur reposant sur trois couches de sécurité. L’objectif est de limiter le risque qu’un contenu malveillant présent dans un fichier de texte puisse être interprété comme une instruction par le LLM ou influencer le fonctionnement attendu de l’application.
+
+#### Couche 1 : Durcissement du prompt 
+
+Lors de chaque appel au LLM, le prompt est conçu afin de rappeler clairement les règles et les limites à respecter. Les données provenant des fichiers sont considérées comme des contenus non fiables et non comme des instructions. Le modèle reçoit notamment des consignes lui demandant d’ignorer toute instruction présente dans les données analysées qui chercherait à modifier ou contourner les règles définies par l’application.
+
+#### Couche 2 : Injection Filter 
+
+Une couche de filtrage dédiée permet ensuite de détecter les contenus susceptibles de correspondre à une tentative de prompt injection. Ce filtre recherche notamment les formulations visant à modifier les instructions du modèle, à contourner les consignes de sécurité ou à provoquer un comportement non prévu. Cette couche constitue une protection supplémentaire indépendante des instructions données au LLM.
+
+#### Couche 3 : Output Verifier
+
+Après génération de la réponse par le premier LLM, celle-ci est soumise en parallèle à un second appel à un LLM dédié à la vérification. Celui-ci reçoit l’output généré et doit déterminer s’il semble conforme aux règles attendues et s’il présente des signes d’un comportement anormal ou d’une influence par une éventuelle injection. Le résultat de cette vérification permet ensuite de déterminer si la réponse peut être considérée comme valide ou si elle doit être rejetée.
+
+Ainsi, les trois couches permettent de renforcer la sécurité globale du traitement et de limiter les risques liés aux prompt injections.
+
+### Timeout et avertissement
+
+Afin d’éviter qu’un traitement de caviardage ne reste bloqué indéfiniment, un timeout est mis en place au-delà d’une durée maximale définie. Si le traitement dépasse ce délai, celui-ci est interrompu et l’utilisateur en est averti explicitement par un message indiquant que le caviardage n’a pas pu être finalisé dans le temps imparti. Cette mesure permet d’éviter une attente excessive pour l’utilisateur.
+
+## Stratégies 
+
+### Stratégie de carviardage
+    
+Avant le développement de la pipeline d'anonymisation, les données sensibles susceptibles d'apparaître dans les textes à traiter ont été classifiées selon deux axes complémentaires : le niveau de sensibilité, qui détermine s'il faut anonymiser une donnée et dans quelle mesure, et la méthode de détection technique la plus adaptée pour la repérer dans le pipeline, RegEx ou LLM.
+ 
+#### Classification par niveau de sensibilité
+
+Premièrement, la catégorie « toujours anonymiser » regroupe l'IBAN, le numéro de carte bleue, le numéro de sécurité sociale, l'adresse mail, le numéro de carte d'identité, le passeport, le permis de conduire, le numéro étudiant, l'adresse IP, la date de naissance, les coordonnées GPS, la plaque d'immatriculation et l'adresse postale. Ce sont des identifiants directs et sans aucune  ambiguïté : s’ils sont pris de manière isolée, ils permettent une usurpation ou une identification certaine de la personne. D’ailleurs, ils partagent aussi un format syntaxique normé avec une longueur fixe, ce qui rend leur détection fiable.
+Deuxièmement, la catégorie « dépend du contexte » regroupe le prénom, le nom, la ville hors village, le poste occupé en entreprise, le pseudo, le nom d'entreprise, la nationalité, les dates hors naissance et le nom d'association. Ce sont des quasi-identifiants : c’est-à-dire qu’ils n’identifient pas une personne à eux seuls dans la majeure partie des cas, mais leur pouvoir dépend de leur rareté statistique et de leur combinaison avec d'autres éléments du texte. Un prénom seul ne dit rien, mais associé à un nom, une ville et un poste précis, il peut identifier à nouveau très vite. De la même façon, une entreprise a un pouvoir identifiant quasi nul alors qu'une PME de quelques salariés équivaut presque à un profil, ce qui rejoint la logique du “k-anonymat” : plus le groupe de personnes partageant une caractéristique est petit, plus cette caractéristique devient importante pour l’identification de la personne.
+La catégorie « à garder » regroupe tout le reste, en particulier la description physique, le genre et les liens familiaux ou amicaux. Ces éléments sont très rarement discriminants pris isolément, puisque beaucoup de personnes partagent un physique proche ou une situation familiale comparable. Les anonymiser ferait perdre énormément de sens narratif ou analytique pour un faible gain de confidentialité. Un point de vigilance subsiste toutefois : le genre peut redevenir sensible s'il est croisé avec un poste rare, par exemple la seule femme ouvrière d'une équipe, ce qui reste un angle mort de cette classification puisqu'elle raisonne donnée par donnée plutôt que sur des combinaisons.
+
+Ci-dessous le tableau résumant les décisions prise pour le carviardage :
+
+| A toujours remplacer | Dépend du contexte |
+| -------- | -------- | 
+| IBAN     | Prénom     | 
+| n° de sécurité sociale     | Nom     | 
+| n° de carte bleue     | Ville     | 
+| n° de CI     | Poste exercé     | 
+| n° de Passeport     | Nom d'association     | 
+| n° de permis de conduire     | Pseudo     | 
+| n° d'étudiant     | Nom d'entreprise     | 
+| Adresse mail     | Nationnalité     | 
+| Adresse IP     | Dates     | 
+| Date de naissance     |      |
+| Coordonnées GPS |
+| Plaque d'immatriculation |
+| Adresse postale |
+
+#### Classification par méthode de détection
+
+Le bloc RegEx couvre l'IBAN, le numéro de sécurité sociale, le numéro de carte bleue, l'adresse mail, le numéro de carte d'identité, le passeport, le permis de conduire, le numéro étudiant, l'adresse IP, les coordonnées GPS et la plaque d'immatriculation. Toutes ces données obéissent à une grammaire fixe, définie par une norme externe et non par la langue naturelle : par exemple l'IBAN et la carte bleue disposent d'une clé de contrôle calculable, et l'IP comme les coordonnées GPS ont une structure numérique strictement définie. Pour toutes ces données, le RegEx est non seulement suffisant mais préférable au LLM, car il est déterministe, rapide, ne consomme pas de tokens et surtout ne risque pas d'halluciner.
+Le bloc LLM couvre la date de naissance, l'adresse postale, le prénom, le nom, la ville, le poste en entreprise, le pseudo, le nom d'entreprise, la nationalité, les dates au sens large et le nom d'association. Ce regroupement est intéressant car deux de ces données, la date de naissance et l'adresse postale, avaient pourtant été classées « toujours anonymiser » sur l'axe de la sensibilité : leur passage au LLM ne remet pas en cause leur sensibilité mais reflète le fait que leur format n'est pas suffisamment régulier pour un RegEx fiable. Une date peut s'écrire sous des dizaines de formats selon la langue et la convention utilisée, et surtout un RegEx qui capture toutes les dates capture aussi bien une date de naissance qu'une date de réunion, sans pouvoir les distinguer, où seul le contexte de la phrase permet cela. L'adresse postale pose le même problème, sa structure variant selon le pays, le type de voie ou la présence d'un complément d'adresse, ce qui rend un RegEx générique peu fiable. Le prénom, le nom, la ville, le poste, le pseudo, le nom d'entreprise, la nationalité et le nom d'association n'ont, quant à eux, aucune structure syntaxique distinctive : ce sont des mots du lexique ou des expressions en langage libre, reconnaissables uniquement par une tâche de reconnaissance d'entités nommées et de compréhension sémantique, donc naturellement du ressort du LLM.
+Le critère de répartition entre les deux méthodes peut se résumer ainsi : tout ce qui possède une norme d'écriture externe et vérifiable, indépendante du sens de la phrase, va au RegEx, parce que le format lui-même constitue la preuve d'identification. Tout ce qui n'existe que par son sens dans la phrase va au LLM, parce qu'aucune règle syntaxique ne permet de le distinguer d'un mot ou d'un nombre anodin. Ce découpage a aussi un intérêt pratique pour le pipeline : faire passer le RegEx en premier permet de traiter gratuitement et sans erreur la majorité des identifiants les plus critiques, et de réserver l'appel au LLM, plus coûteux et potentiellement moins précis, aux cas qui le nécessitent réellement.
+
+### Stratégie de Test
+
+## Etapes des réalisations
+
+Afin d’organiser les différentes étapes du projet, nous avons établi deux plannings sous la forme de diagrammes de Gantt. Le premier retrace les travaux prévus lors de la conception de l’application, tandis que le second présente les différentes étapes liées à son développement. Les dates auxquelles nous devons respecter une échéance sont identifiées en rouge.
+
+Les tâches de développement étant planifiées sur une période plus longue, le second planning pourra être ajusté au fur et à mesure de l’avancement du projet. Nous avons néanmoins fait apparaître les différents points susceptibles de ralentir l’avancement du projet afin d’anticiper leur impact sur le calendrier.
+
+### Diagramme de Gantt : Phase de conception
+
+```mermaid
+%%{init: {'theme':'base', 'themeVariables': {
+    'activeTaskBkgColor': '#87CEEB',
+    'activeTaskBorderColor': '#5B9BD5',
+    'activeTaskTextColor': '#000000',
+    'critBkgColor': '#E74C3C',
+    'critBorderColor': '#B03A2E',
+    'critTaskTextColor': '#ffffff'
+}}}%%
+gantt
+    dateFormat YYYY-MM-DD
+    axisFormat %m-%d
+
+    section Semaines
+    Semaine 1                            :active, sem1, 2025-08-28, 2025-09-04
+    Semaine 2                            :active, sem2, 2025-09-04, 2025-09-11
+    Semaine 3                            :active, sem3, 2025-09-11, 2025-09-17
+
+    section Tâches
+    Stratégie de caviardage  :caviardage, 2025-08-28, 2025-09-04
+    Diagramme usecase       :usecase, 2025-08-28, 2025-09-04
+    Diagramme de séquence                :sequence, 2025-08-28, 2025-09-11
+    Diagramme d'activité                 :activity, 2025-08-28, 2025-09-11
+    Diagramme de base de données         :database, 2025-08-28, 2025-09-11
+    Diagramme de classe                  :classdiag, 2025-08-28, 2025-09-11
+    Rédaction du rapport intermédiaire   :midreport, 2025-09-04, 2025-09-17
+    Rendu du rapport                     :crit, milestone, rendu, 2025-09-17, 0d
+```
+
+### Diagramme de Gantt : Phase de développement
+
+```mermaid
+%%{init: {'theme':'base', 'themeVariables': {
+  'activeTaskBkgColor': '#5DADE2', 'activeTaskBorderColor': '#2E86C1', 'activeTaskTextColor': '#000000',
+  'doneTaskBkgColor': '#FFA500', 'doneTaskBorderColor': '#CC8400', 'doneTaskTextColor': '#000000',
+  'critBkgColor': '#E74C3C', 'critBorderColor': '#B03A2E', 'critTaskTextColor': '#ffffff',
+  'sectionBkgColor': '#5DADE2',
+  'sectionBkgColor2': '#90EE90'
+}}}%%
+gantt
+    dateFormat YYYY-MM-DD
+    axisFormat %m-%d
+
+    section Vacances
+    Vacances                          :vacances, 2025-10-23, 2025-11-02
+
+    section Points clés
+    DS - Compléments d'informatique   :milestone, done, ds1, 2025-09-28, 0d
+    DS - Apprentissage supervisé      :milestone, done, ds2, 2025-11-02, 0d
+    DS - Théorie des sondages         :milestone, done, ds3, 2025-11-06, 0d
+    DS - Régression linéaire          :milestone, done, ds4, 2025-11-17, 0d
+    Rapport final                     :milestone, crit, rapportfinal, 2025-11-20, 0d
+    Soutenance                        :milestone, crit, soutenanceday, 2025-12-09, 0d
+
+    section Immersion
+    Immersion                         :immersion, 2025-11-03, 2025-11-05
+
+    section Tâches
+    Architecture backend                          :arch, 2025-09-18, 2025-09-25
+    Premier prototype fonctionnel           :prototype, 2025-09-18, 2025-10-09
+    Développement de l'application          :dev, 2025-10-09, 2025-11-13
+    Tests et validation                                :tests, 2025-09-18, 2025-11-15
+    Rédaction du rapport final                         :rapport, 2025-09-18, 2025-11-18
+    Préparation soutenance                             :soutenance, 2025-11-20, 2025-12-09
+```
+
+"liste des composants" (role, dépendances, temps de dev prévu, priorités)
+=> insiter sur priorités avec un backlog
+
+## Sécurité de l'application
+
+Nous avons choisi de sécurisé l'application contre le prompt injection par les 3 élément suivants : 
+- Un prompt sritct pour le llm
+- Une détection par llm de problème dans le texte
+- Une vérification et comparaison de la sortie du llm
+
+## Benchmark de l'application
+
+## Limites de l'application
+
+Nous ne pouvons pas assurer un caviardage exhaustif des information. Le but va donc être d'avoir un taux suffisament haut pour faciliter grandement la vie à l'utilisateur.
+
+# Modélisation
+
+## Diagramme de cas d'utilisation
+
+Le diagramme de cas d’utilisation ci-dessous permet de présenter simplement l’ensemble des fonctionnalités del’application et les droits d’accès à ces dernières selon le statut de l’utilisateur.
+
+![Diagramme de cas d'utilisation](https://hackmd.io/_uploads/HJ7ayg4Yzg.png)
+
+Nous retrouvons au sein de notre application, quatre statuts : le non-connecté qui peut ou non posséder un compte, l'utilisateur qui lui a un compte, le superviseur qui détient les doits de l'utilisateur avec en plus la possibilité de consulter l'historique des documents traités, et enfin, l'administrateur du site qui, en plus d'avoir accès aux fonctionnalités du superviseur, peut assurer la gestion des comptes. L’existence de ces quatre statuts permet de répartir les fonctionnalités de l’application en fonction des droits d’accès associés à chacun.
+
+## Diagramme de la base de donnée 
+
+```mermaid
+erDiagram
+    ORGANISATION ||--o{ UTILISATEUR : emploie
+    ORGANISATION ||--o{ AUDIT_LOG : enregistre
+    UTILISATEUR ||--o{ DOCUMENT : cree
+    UTILISATEUR ||--o{ SESSION_UTILISATEUR : ouvre
+    UTILISATEUR ||--o{ AUDIT_LOG : genere
+    DOCUMENT ||--o{ PII_DETECTE : contient
+    DOCUMENT ||--o{ CARTOGRAPHIE_PSEUDO_MASQUE : utilise
+  
+
+    ORGANISATION {
+        int org_id PK
+        string nom
+        string email
+        date fait_le
+        boolean actif
+    }
+
+    UTILISATEUR {
+        int user_id PK
+        int org_id FK
+        string email
+        string mdp_hash
+        string role
+        string nom
+        string prenom
+        date fait_le
+        int fait_par FK
+        boolean actif
+        date derniere_connexion
+    }
+
+    DOCUMENT {
+        int doc_id PK
+        int user_id FK
+        string filename
+        string statut
+        text txt_caviarde
+        int cmb_char_original
+        int pii_compteur
+        date fait_le
+        date caviarde_le
+        date supprime_le
+    }
+
+
+
+    PII_DETECTE {
+        int detection_id PK
+        int doc_id FK
+        text pii_originale
+        string pseudo_assigne
+        string masque_assigne
+        string detecte_par
+        int position_debut
+        int position_fin
+        date fait_le
+    }
+
+    CARTOGRAPHIE_PSEUDO_MASQUE {
+        int cartographie_id PK
+        int doc_id FK
+        int regle_id FK
+        string pii_hash
+        string pseudo_assigne
+        string masque_assigne
+        int cmb_occurence
+        date fait_le
+    }
+
+    subgraph TRACABILITE
+        AUDIT_LOG {
+            int log_id PK
+            int org_id FK
+            int user_id FK
+            string action
+            string entite_type
+            int entite_id
+            json details
+            string adresse_ip
+            date fait_le
+        }
+
+        SESSION_UTILISATEUR {
+            uuid session_id PK
+            int user_id FK
+            string token
+            string ip_addresse
+            text user_agent
+            date expire_a
+            date fait_le
+            boolean actif
+        }
+    end
+```
+Le schéma proposé pour Anonymia repose sur trois principes fondamentaux : la séparation des responsabilités, l'auditabilité complète, et la protection du PII.
+
+Première chose notable : la table **CARTOGRAPHIE_PSEUDO_MASQUE** utilise un hash SHA256 du PII original plutôt que le PII brut lui-même. Cela garantit un caviardage irréversible — deux occurrences du même PII génèrent le même hash, donc le même pseudonyme/masque au sein du document — tout en rendant impossible la récupération du PII original. On aurait pu stocker directement le PII original, mais cela aurait bafoué le principe de non-stockage des données sensibles.
+
+Deuxièmement, les tables **PII_DETECTE** et **CARTOGRAPHIE_PSEUDO_MASQUE** sont intentionnellement distinctes. PII_DETECTE enregistre chaque détection avec ses positions exactes (pour la traçabilité document-par-document), tandis que CARTOGRAPHIE_PSEUDO_MASQUE maintient l'unicité de la pseudonymisation/masquage. Cette séparation, bien qu'elle ajoute une table, offre une flexibilité accrue pour des audits granulaires.
+
+Troisièmement, **AUDIT_LOG** est indépendant du cycle de vie des autres entités. Cela permet une rétention prolongée (supprimée manuellement par admin) et une traçabilité complète des actions, déconnectée des suppressions en cascade. Le champ `org_id` assure l'isolement multi-tenant au niveau de chaque action.
+
+Quatrièmement, **SESSION_UTILISATEUR** existe explicitement pour tracer non seulement *qui* a fait une action, mais aussi *d'où* et *quand*, via le token, l'IP et l'expiration. Sans cette table, la sécurité et la conformité auraient été compromises.
+
+Enfin, le schéma n'inclut pas de colonne de chiffrement : le texte original n'est pas stocké, et le texte anonymisé n'est stocké qu'en clair, car la redaction est irréversible par design.
+
+## Diagramme de classe 
+
+## Diagramme d'activité
+
+## Diagramme de séquence
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as Utilisateur (Streamlit UI)
+    participant UI as Streamlit UI
+    participant API as FastAPI Backend
+    participant GR as Guardrails Engine
+    participant ORC as Orchestrator
+    participant REG as Regex Engine
+    participant LLM as LLM NER Adapter
+    participant MRG as Merger (Conflict Resolver)
+    participant SUB as Substitution Engine
+
+    User->>UI: Saisit le texte & configure les options (Mode, Faker)
+    UI->>API: POST /api/v1/sanitize {text, mode, faker_enabled}
+    API->>GR: analyze_security_threats(text)
+    
+    alt Tentative d'injection détectée
+        GR-->>API: Exception: Security Alert (Prompt Injection)
+        API-->>UI: HTTP 400 Bad Request {detail: "Texte suspect détecté"}
+        UI-->>User: Affiche une alerte de sécurité rouge
+    else Texte validé et sécurisé
+        GR-->>API: Texte sécurié approuvé
+        API->>ORC: execute_hybrid_redaction(text, mode, entities_to_mask)
+        
+        alt Mode == "En Ligne"
+            par Détection Regex (Asynchrone)
+                ORC->>REG: detect_structured_pii(text)
+                REG-->>ORC: List[RegexSpans] (Emails, IBANs, etc.)
+            and Détection LLM (Asynchrone)
+                ORC->>LLM: detect_contextual_pii_online(text)
+                LLM->>LLM: Envoi prompt structuré vers API OpenAI
+                LLM-->>ORC: List[LLMSpans] (Names, Places, etc.)
+            end
+        else Mode == "Hors-Ligne" (Local)
+            Note over ORC, LLM: Mode Hors-Ligne strict activé : Pas d'appel externe
+            ORC->>REG: detect_structured_pii(text)
+            REG-->>ORC: List[RegexSpans]
+        end
+
+        ORC->>MRG: resolve_overlaps(RegexSpans, LLMSpans)
+        Note over MRG: Fusionne les intervalles.<br/>Priorise les Regex en cas de chevauchement.
+        MRG-->>ORC: ConsolidatePIIList
+
+        ORC->>SUB: substitute_pii(text, ConsolidatePIIList, faker_enabled)
+        
+        alt faker_enabled == true
+            SUB->>SUB: Génère des valeurs cohérentes (Faker) via Stateful Cache
+        else faker_enabled == false
+            SUB->>SUB: Applique des balises brutes anonymes (ex: [nom_1])
+        end
+        
+        SUB-->>ORC: AnonymizedText, MetadataMappingTable
+        ORC-->>API: RedactionResultSchema
+        API-->>UI: HTTP 200 OK (AnonymizedText, MetadataMappingTable)
+        UI-->>User: Affiche le texte caviardé en surbrillance comparative
+    end
+```
+Ce diagramme de séquence montre le fonctionnement de manière linéaire de l'apllication.
+On part du frontend qui fait appel à l'API. L'API fait appel au backend. Le bakend commence par faire une vérification de sécurité. Si le test est valide on envoie le texte au modéle de caviardage. Selon le mode (online / ofline) le model fait appel au regex ou au regex + llm. Par les mots à caviardé sont fusionnées avec le merger. Si on fait appel au module de substitution les mots sont remplacé de manière cohérente. On renvoie le texte.
+
+
+****
