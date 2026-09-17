@@ -337,7 +337,7 @@ gantt
 
 Le diagramme de cas d’utilisation ci-dessous permet de présenter simplement l’ensemble des fonctionnalités del’application et les droits d’accès à ces dernières selon le statut de l’utilisateur.
 
-<img src="diagramme_cas_utilisation.png" width="85%" style="display: block; margin: auto;" />
+<img src="diagramme usecase.png" width="85%" style="display: block; margin: auto;" />
 
 Nous retrouvons au sein de notre application, quatre statuts : le non-connecté qui peut ou non posséder un compte, l'utilisateur qui lui a un compte, le superviseur qui détient les doits de l'utilisateur avec en plus la possibilité de consulter l'historique des documents traités, et enfin, l'administrateur du site qui, en plus d'avoir accès aux fonctionnalités du superviseur, peut assurer la gestion des comptes. L’existence de ces quatre statuts permet de répartir les fonctionnalités de l’application en fonction des droits d’accès associés à chacun.
 
