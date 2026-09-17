@@ -26,7 +26,7 @@ title: Anonymia
 
 * **Groupe :** 13
 * **Tuteur :** Maxence Lagalle
-* **Date :** 11 septembre 2026
+* **Date :** 17 septembre 2026
 
 ***
 
@@ -76,6 +76,8 @@ Sommaire :
   - [Diagramme de cas d'utilisation](#diagramme-de-cas-dutilisation)
   - [Diagramme de la base de donnée](#diagramme-de-la-base-de-donnée)
   - [Diagramme de classe](#diagramme-de-classe)
+    - [Détection des données personnelles](#détection-des-données-personnelles)
+    - [Caviardage du document](#caviardage-du-document)
   - [Diagramme de séquence](#diagramme-de-séquence)
     - [Description du flux :](#description-du-flux-)
 
@@ -493,13 +495,11 @@ classDiagram
     }
 
     class PiiType {
-        <<enumeration>>
         +category() PiiCategory
         +label() str
     }
 
     class PiiCategory {
-        <<enumeration>>
         DIRECT
         QUASI
     }
@@ -511,14 +511,12 @@ classDiagram
     }
 
     class PiiDetector {
-        <<interface>>
         +str name
         +detect(str text) list~PiiEntity~
         +is_available() bool
     }
 
     class RedactionStrategy {
-        <<interface>>
         +str name
         +apply(str text, list~PiiEntity~ entities) RedactionResult
     }
@@ -570,7 +568,6 @@ classDiagram
     direction LR
 
     class PiiDetector {
-        <<interface>>
         +str name
         +detect(str text) list~PiiEntity~
         +is_available() bool
@@ -588,7 +585,6 @@ classDiagram
     }
 
     class Validators {
-        <<module>>
         +is_valid_nir(str value) bool
         +is_valid_iban(str value) bool
         +is_valid_luhn(str value) bool
@@ -646,7 +642,6 @@ classDiagram
     direction TB
 
     class RedactionStrategy {
-        <<interface>>
         +str name
         +apply(str text, list~PiiEntity~ entities) RedactionResult
     }
