@@ -50,6 +50,7 @@ Sommaire :
 - [Anonymia](#anonymia)
     - [Informations Générales](#informations-générales)
     - [Membres du groupe :](#membres-du-groupe-)
+- [Préambule](#préambule)
 - [Organisation](#organisation)
   - [Cahier des charges](#cahier-des-charges)
   - [Description des fonctionnalités](#description-des-fonctionnalités)
@@ -75,7 +76,6 @@ Sommaire :
   - [Diagramme de cas d'utilisation](#diagramme-de-cas-dutilisation)
   - [Diagramme de la base de donnée](#diagramme-de-la-base-de-donnée)
   - [Diagramme de classe](#diagramme-de-classe)
-  - [Diagramme d'activité](#diagramme-dactivité)
   - [Diagramme de séquence](#diagramme-de-séquence)
     - [Description du flux :](#description-du-flux-)
 
@@ -83,7 +83,7 @@ Sommaire :
 
 <div style="page-break-after: always;"></div>
 
-#Préambule
+# Préambule
 
 Lorsqu’une administration souhaite publier un document, elle doit veiller à ne pas divulguer certaines données permettant d’identifier une personne. Ces données à caractère personnel peuvent prendre plusieurs formes : nom, adresse, numéro de téléphone, coordonnées bancaires… Leur présence dans un document destiné à être diffusé nécessite donc une étape préalable de caviardage afin de protéger les personnes concernées. Cette opération peut cependant s’avérer longue et difficile lorsqu’elle est réalisée manuellement.
 
@@ -481,8 +481,6 @@ SESSION_UTILISATEUR existe explicitement pour tracer non seulement qui a fait un
 Le schéma n'inclut pas de colonne de chiffrement : le texte original n'est pas stocké, et le texte anonymisé n'est stocké qu'en clair (txt_caviarde dans DOCUMENT), car la redaction est irréversible par design. Les métadonnées de traçabilité (hash SHA256 du PII, positions exactes, timestamps) demeurent interrogeables pour auditer la conformité et détecter les anomalies, sans jamais risquer de recomposition du PII original
 
 ## Diagramme de classe 
-
-## Diagramme d'activité
 
 ## Diagramme de séquence
 
