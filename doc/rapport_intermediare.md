@@ -493,13 +493,11 @@ classDiagram
     }
 
     class PiiType {
-        <<enumeration>>
         +category() PiiCategory
         +label() str
     }
 
     class PiiCategory {
-        <<enumeration>>
         DIRECT
         QUASI
     }
@@ -511,14 +509,12 @@ classDiagram
     }
 
     class PiiDetector {
-        <<interface>>
         +str name
         +detect(str text) list~PiiEntity~
         +is_available() bool
     }
 
     class RedactionStrategy {
-        <<interface>>
         +str name
         +apply(str text, list~PiiEntity~ entities) RedactionResult
     }
@@ -553,7 +549,7 @@ classDiagram
     RedactionService --> DecisionRule
     RedactionService "1" o-- "2..*" RedactionStrategy
     DecisionRule ..> RedactionContext : consulte
-    DecisionRule ..> PiiCategory : arbitre sur
+    DecisionRule ..> PiiCategory : "arbitre sur"
     DetectionService ..> ProcessingLog : trace
 ```
 
