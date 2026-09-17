@@ -25,7 +25,7 @@ title: Anonymia
 ### Informations Générales
 
 * **Groupe :** 13
-* **Tuteur :** Maxime Lagale
+* **Tuteur :** Maxence Lagalle
 * **Date :** 11 septembre 2026
 
 ***
