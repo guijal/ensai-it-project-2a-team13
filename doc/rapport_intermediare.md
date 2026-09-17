@@ -32,8 +32,49 @@ title: Anonymia
 
 ***
 
-[TOC]
+<div style="page-break-after: always;"></div>
 
+Sommaire :
+
+<!-- @import "[TOC]" {cmd="toc" depthFrom=1 depthTo=6 orderedList=false} -->
+
+<!-- code_chunk_output -->
+
+- [Anonymia](#anonymia)
+    - [Informations Générales](#informations-générales)
+    - [Membres du groupe :](#membres-du-groupe-)
+- [Organisation](#organisation)
+  - [Cahier des charges](#cahier-des-charges)
+  - [Description des fonctionnalités](#description-des-fonctionnalités)
+    - [Dispositif de sécurité en trois couches](#dispositif-de-sécurité-en-trois-couches)
+      - [Couche 1 : Durcissement du prompt](#couche-1--durcissement-du-prompt)
+      - [Couche 2 : Injection Filter](#couche-2--injection-filter)
+      - [Couche 3 : Output Verifier](#couche-3--output-verifier)
+    - [Timeout et avertissement](#timeout-et-avertissement)
+  - [Stratégies](#stratégies)
+    - [Stratégie de carviardage](#stratégie-de-carviardage)
+      - [Classification par niveau de sensibilité](#classification-par-niveau-de-sensibilité)
+      - [Classification par méthode de détection](#classification-par-méthode-de-détection)
+    - [Stratégie de Test](#stratégie-de-test)
+  - [Benchmark de l'application](#benchmark-de-lapplication)
+  - [Limites de l'application](#limites-de-lapplication)
+    - [1. Limites algorithmiques et compromis NLP](#1-limites-algorithmiques-et-compromis-nlp)
+    - [2. Limites de la sécurité face aux injections (Prompt Injection)](#2-limites-de-la-sécurité-face-aux-injections-prompt-injection)
+    - [3. Limites techniques et d'infrastructure](#3-limites-techniques-et-dinfrastructure)
+  - [Etapes des réalisations](#etapes-des-réalisations)
+    - [Diagramme de Gantt : Phase de conception](#diagramme-de-gantt--phase-de-conception)
+    - [Diagramme de Gantt : Phase de développement](#diagramme-de-gantt--phase-de-développement)
+- [Modélisation](#modélisation)
+  - [Diagramme de cas d'utilisation](#diagramme-de-cas-dutilisation)
+  - [Diagramme de la base de donnée](#diagramme-de-la-base-de-donnée)
+  - [Diagramme de classe](#diagramme-de-classe)
+  - [Diagramme d'activité](#diagramme-dactivité)
+  - [Diagramme de séquence](#diagramme-de-séquence)
+    - [Description du flux :](#description-du-flux-)
+
+<!-- /code_chunk_output -->
+
+<div style="page-break-after: always;"></div>
 
 # Organisation 
 
