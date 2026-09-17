@@ -176,9 +176,6 @@ Afin d’éviter qu’un traitement de caviardage ne reste bloqué indéfiniment
 Avant le développement de la pipeline d'anonymisation, les données sensibles susceptibles d'apparaître dans les textes à traiter ont été classifiées selon deux axes complémentaires : le niveau de sensibilité, qui détermine s'il faut anonymiser une donnée et dans quelle mesure, et la méthode de détection technique la plus adaptée pour la repérer dans le pipeline, RegEx ou LLM.
  
 #### Classification par niveau de sensibilité
----
-
-Proposition
 
 Premièrement, la catégorie « toujours anonymiser » regroupant notamment l'IBAN, le numéro de carte bleue ou le numéro de sécurité sociale contient des informations qui, prises de manière isolées, permettent une identification certaine de la personne. D’ailleurs, ces informations partagent un format syntaxique normé avec une longueur fixe, ce qui rend leur détection fiable. 
 
@@ -186,45 +183,18 @@ Deuxièmement, la catégorie « contextuel » avec le prénom, le nom, ou le pos
 
 Enfin, la catégorie « à garder » regroupe tout le reste, en particulier la description physique, le genre et les liens familiaux ou amicaux. Ces éléments sont très rarement discriminants pris isolément, et les anonymiser ferait perdre énormément de sens narratif ou analytique pour un faible gain de confidentialité. Un point de vigilance subsiste toutefois : le genre peut redevenir sensible s'il est croisé avec un poste rare, par exemple la seule femme ouvrière d'une équipe, ce qui reste un angle mort de cette classification puisqu'elle raisonne donnée par donnée plutôt que sur des combinaisons.
 
----
+Ci-dessous le tableau résumant les décisions prises pour le caviardage :
 
-Premièrement, la catégorie « toujours anonymiser » regroupe l'IBAN, le numéro de carte bleue, le numéro de sécurité sociale, l'adresse mail, le numéro de carte d'identité, le passeport, le permis de conduire, le numéro étudiant, l'adresse IP, la date de naissance, les coordonnées GPS, la plaque d'immatriculation et l'adresse postale. Ce sont des identifiants directs et sans aucune  ambiguïté : s’ils sont pris de manière isolée, ils permettent une usurpation ou une identification certaine de la personne. D’ailleurs, ils partagent aussi un format syntaxique normé avec une longueur fixe, ce qui rend leur détection fiable.
-Deuxièmement, la catégorie « contextuel » regroupe le prénom, le nom, la ville hors village, le poste occupé en entreprise, le pseudo, le nom d'entreprise, la nationalité, les dates hors naissance et le nom d'association. Ce sont des quasi-identifiants : c’est-à-dire qu’ils n’identifient pas une personne à eux seuls dans la majeure partie des cas, mais leur pouvoir dépend de leur rareté statistique et de leur combinaison avec d'autres éléments du texte. Un prénom seul ne dit rien, mais associé à un nom, une ville et un poste précis, il peut identifier à nouveau très vite. De la même façon, une entreprise a un pouvoir identifiant quasi nul alors qu'une PME de quelques salariés équivaut presque à un profil, ce qui rejoint la logique du “k-anonymat” : plus le groupe de personnes partageant une caractéristique est petit, plus cette caractéristique devient importante pour l’identification de la personne.
-La catégorie « à garder » regroupe tout le reste, en particulier la description physique, le genre et les liens familiaux ou amicaux. Ces éléments sont très rarement discriminants pris isolément, puisque beaucoup de personnes partagent un physique proche ou une situation familiale comparable. Les anonymiser ferait perdre énormément de sens narratif ou analytique pour un faible gain de confidentialité. Un point de vigilance subsiste toutefois : le genre peut redevenir sensible s'il est croisé avec un poste rare, par exemple la seule femme ouvrière d'une équipe, ce qui reste un angle mort de cette classification puisqu'elle raisonne donnée par donnée plutôt que sur des combinaisons.
+| À toujours remplacer (Identifiants directs) | Contextuel (Quasi-identifiants) |
+| :--- | :--- |
+| • IBAN<br>• N° de sécurité sociale<br>• N° de carte bleue<br>• Adresse e-mail<br>• N° de téléphone<br>• N° de carte d'identité / Passeport<br>• N° de permis de conduire<br>• N° d'étudiant<br>• Adresse IP<br>• Date de naissance<br>• Coordonnées GPS<br>• Plaque d'immatriculation<br>• Adresse postale | • Prénom<br>• Nom<br>• Ville<br>• Poste exercé<br>• Nom d'entreprise<br>• Nom d'association<br>• Pseudo<br>• Nationalité<br>• Dates (hors naissance) |
 
-Ci-dessous le tableau résumant les décisions prise pour le carviardage :
-
-| A toujours remplacer | Contextuel |
-| -------- | -------- | 
-| IBAN     | Prénom     | 
-| n° de sécurité sociale     | Nom     | 
-| n° de carte bleue     | Ville     | 
-| n° de CI     | Poste exercé     | 
-| n° de Passeport     | Nom d'association     | 
-| n° de permis de conduire     | Pseudo     | 
-| n° d'étudiant     | Nom d'entreprise     | 
-| Adresse mail     | Nationnalité     | 
-| Adresse IP     | Dates     | 
-| Date de naissance     |      |
-| Coordonnées GPS |
-| Plaque d'immatriculation |
-| Adresse postale |
-| n° de téléphone |
 
 #### Classification par méthode de détection
-
---- 
-Proposition
 
 Le bloc RegEx couvre l'IBAN, le numéro de sécurité sociale, le numéro de carte bancaire, l'adresse e-mail, le numéro de carte d'identité, le passeport, le permis de conduire, le numéro étudiant, l'adresse IP, les coordonnées GPS et la plaque d'immatriculation. Ces données obéissent à des formats relativement contraints. Par exemple, l'IBAN et le numéro de carte bancaire disposent d'une clé de contrôle calculable, tandis que l'adresse IP et les coordonnées GPS suivent une structure numérique définie. Pour ces données, l'utilisation de RegEx est préférable à celle d'un LLM : elle permet une détection déterministe et rapide, sans consommation de tokens, tout en limitant les risques de fausses détections liées à l'interprétation du modèle.
 
 Le bloc LLM couvre quant à lui la date de naissance, l'adresse postale, le prénom, le nom, la ville, le poste en entreprise, le pseudo, le nom d'entreprise, la nationalité, les dates au sens large et le nom d'association. Les formats d'écriture de ces données sont beaucoup moins contraints. Par exemple, une date peut être exprimée de nombreuses manières selon la langue et la convention utilisée, ce qui rend une détection fondée uniquement sur des RegEx difficile à généraliser. L'adresse postale présente une difficulté similaire. Quant au prénom, au nom, à la ville, au poste, au pseudo, au nom d'entreprise, à la nationalité et au nom d'association, ils ne possèdent généralement pas de structure syntaxique suffisamment distinctive pour être identifiés de manière fiable par une simple expression régulière. Leur détection repose donc davantage sur le contexte, ce qui correspond au rôle du LLM.
-
----
-
-Le bloc RegEx couvre l'IBAN, le numéro de sécurité sociale, le numéro de carte bleue, l'adresse mail, le numéro de carte d'identité, le passeport, le permis de conduire, le numéro étudiant, l'adresse IP, les coordonnées GPS et la plaque d'immatriculation. Toutes ces données obéissent à une grammaire fixe, définie par une norme externe et non par la langue naturelle : par exemple l'IBAN et la carte bleue disposent d'une clé de contrôle calculable, et l'IP comme les coordonnées GPS ont une structure numérique strictement définie. Pour toutes ces données, le RegEx est non seulement suffisant mais préférable au LLM, car il est déterministe, rapide, ne consomme pas de tokens et surtout ne risque pas d'halluciner.
-Le bloc LLM couvre la date de naissance, l'adresse postale, le prénom, le nom, la ville, le poste en entreprise, le pseudo, le nom d'entreprise, la nationalité, les dates au sens large et le nom d'association. Ce regroupement est intéressant car deux de ces données, la date de naissance et l'adresse postale, avaient pourtant été classées « toujours anonymiser » sur l'axe de la sensibilité : leur passage au LLM ne remet pas en cause leur sensibilité mais reflète le fait que leur format n'est pas suffisamment régulier pour un RegEx fiable. Une date peut s'écrire sous des dizaines de formats selon la langue et la convention utilisée, et surtout un RegEx qui capture toutes les dates capture aussi bien une date de naissance qu'une date de réunion, sans pouvoir les distinguer, où seul le contexte de la phrase permet cela. L'adresse postale pose le même problème, sa structure variant selon le pays, le type de voie ou la présence d'un complément d'adresse, ce qui rend un RegEx générique peu fiable. Le prénom, le nom, la ville, le poste, le pseudo, le nom d'entreprise, la nationalité et le nom d'association n'ont, quant à eux, aucune structure syntaxique distinctive : ce sont des mots du lexique ou des expressions en langage libre, reconnaissables uniquement par une tâche de reconnaissance d'entités nommées et de compréhension sémantique, donc naturellement du ressort du LLM.
-Le critère de répartition entre les deux méthodes peut se résumer ainsi : tout ce qui possède une norme d'écriture externe et vérifiable, indépendante du sens de la phrase, va au RegEx, parce que le format lui-même constitue la preuve d'identification. Tout ce qui n'existe que par son sens dans la phrase va au LLM, parce qu'aucune règle syntaxique ne permet de le distinguer d'un mot ou d'un nombre anodin. Ce découpage a aussi un intérêt pratique pour le pipeline : faire passer le RegEx en premier permet de traiter gratuitement et sans erreur la majorité des identifiants les plus critiques, et de réserver l'appel au LLM, plus coûteux et potentiellement moins précis, aux cas qui le nécessitent réellement.
 
 ### Stratégie de Test
 
