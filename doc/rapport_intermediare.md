@@ -430,63 +430,39 @@ Le schéma n'inclut pas de colonne de chiffrement : le texte original n'est pas 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Utilisateur (Streamlit UI)
-    participant UI as Streamlit UI
-    participant API as FastAPI Backend
-    participant GR as Guardrails Engine
-    participant ORC as Orchestrator
-    participant REG as Regex Engine
-    participant LLM as LLM NER Adapter
-    participant MRG as Merger (Conflict Resolver)
-    participant SUB as Substitution Engine
+    actor User as Utilisateur
+    participant Front as Frontend (Streamlit)
+    participant API as API (FastAPI)
+    participant Engine as Moteur de caviardage
 
-    User->>UI: Saisit le texte & configure les options (Mode, Faker)
-    UI->>API: POST /api/v1/sanitize {text, mode, faker_enabled}
-    API->>GR: analyze_security_threats(text)
+    User->>Front: Saisit le texte & choisit les options<br/>(Détection : Regex/LLM, Stratégie : Balises/Pseudonymes)
+    Front->>API: POST /api/v1/sanitize {texte, options}
     
+    API->>Engine: anonymiser_document(texte, options)
+    
+    Note over Engine: 1. Vérification sécurité (Anti-injection)<br/>2. Détection parallèle (Regex + LLM) & fusion<br/>3. Remplacement (Balises ou Pseudonymes)
+
     alt Tentative d'injection détectée
-        GR-->>API: Exception: Security Alert (Prompt Injection)
-        API-->>UI: HTTP 400 Bad Request {detail: "Texte suspect détecté"}
-        UI-->>User: Affiche une alerte de sécurité rouge
-    else Texte validé et sécurisé
-        GR-->>API: Texte sécurié approuvé
-        API->>ORC: execute_hybrid_redaction(text, mode, entities_to_mask)
-        
-        alt Mode == "En Ligne"
-            par Détection Regex (Asynchrone)
-                ORC->>REG: detect_structured_pii(text)
-                REG-->>ORC: List[RegexSpans] (Emails, IBANs, etc.)
-            and Détection LLM (Asynchrone)
-                ORC->>LLM: detect_contextual_pii_online(text)
-                LLM->>LLM: Envoi prompt structuré vers API OpenAI
-                LLM-->>ORC: List[LLMSpans] (Names, Places, etc.)
-            end
-        else Mode == "Hors-Ligne" (Local)
-            Note over ORC, LLM: Mode Hors-Ligne strict activé : Pas d'appel externe
-            ORC->>REG: detect_structured_pii(text)
-            REG-->>ORC: List[RegexSpans]
-        end
-
-        ORC->>MRG: resolve_overlaps(RegexSpans, LLMSpans)
-        Note over MRG: Fusionne les intervalles.<br/>Priorise les Regex en cas de chevauchement.
-        MRG-->>ORC: ConsolidatePIIList
-
-        ORC->>SUB: substitute_pii(text, ConsolidatePIIList, faker_enabled)
-        
-        alt faker_enabled == true
-            SUB->>SUB: Génère des valeurs cohérentes (Faker) via Stateful Cache
-        else faker_enabled == false
-            SUB->>SUB: Applique des balises brutes anonymes (ex: [nom_1])
-        end
-        
-        SUB-->>ORC: AnonymizedText, MetadataMappingTable
-        ORC-->>API: RedactionResultSchema
-        API-->>UI: HTTP 200 OK (AnonymizedText, MetadataMappingTable)
-        UI-->>User: Affiche le texte caviardé en surbrillance comparative
+        Engine-->>API: Alerte sécurité (Injection suspectée)
+        API-->>Front: HTTP 400 Bad Request (Alerte sécurité)
+        Front-->>User: Affiche un message d'alerte rouge
+    else Traitement réussi
+        Engine-->>API: Résultat (Texte caviardé + PII détectées)
+        Note over API: Enregistrement des métadonnées (F4)<br/>(Date, utilisateur, hash SHA-256, nb de PII)
+        API-->>Front: HTTP 200 OK {texte_caviarde, pii_detectees}
+        Front-->>User: Affiche le texte caviardé & les entités masquées
     end
 ```
-Ce diagramme de séquence montre le fonctionnement de manière linéaire de l'apllication.
-On part du frontend qui fait appel à l'API. L'API fait appel au backend. Le bakend commence par faire une vérification de sécurité. Si le test est valide on envoie le texte au modéle de caviardage. Selon le mode (online / ofline) le model fait appel au regex ou au regex + llm. Par les mots à caviardé sont fusionnées avec le merger. Si on fait appel au module de substitution les mots sont remplacé de manière cohérente. On renvoie le texte.
+
+> **Note :** *Le diagramme ci-dessus présente une version simplifiée du flux d'exécution afin de faciliter la lisibilité générale. Les interactions internes détaillées du « Moteur de caviardage » (parallélisation asynchrone entre le moteur Regex et l'adaptateur LLM, résolution des chevauchements d'intervalles par le module de fusion, et gestion d'état du moteur de substitution) sont regroupées ici au sein d'un seul bloc logique.*
+
+### Description du flux :
+1. **Saisie et paramétrage :** L'utilisateur soumet son document texte via l'interface et sélectionne le mode de détection (Regex seul ou Hybride) ainsi que la stratégie de caviardage (balises indexées ou pseudonymisation cohérente).
+2. **Routage de la requête :** Le Frontend transmet la demande à l'API via une requête HTTP POST sécurisée.
+3. **Exécution métier :** L'API délègue l'opération au Moteur de caviardage, qui encapsule successivement le pré-filtrage de sécurité, la détection des PII et la substitution.
+4. **Gestion de la réponse :**
+   * **En cas d'injection suspectée :** le traitement est interrompu et l'API renvoie une erreur `HTTP 400`, affichée sous forme d'alerte de sécurité sur l'interface.
+   * **En cas de succès :** le moteur renvoie le texte caviardé et les PII annotées. L'API enregistre les métadonnées de traçabilité en base de données (horodatage, hash SHA-256, volumétrie de PII sans stocker le contenu brut), puis renvoie un code `HTTP 200` permettant au Frontend d'afficher le résultat.
 
 
 ****
