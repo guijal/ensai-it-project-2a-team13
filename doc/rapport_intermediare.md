@@ -365,17 +365,31 @@ erDiagram
         }
     end
 ```
-Le schéma proposé pour Anonymia repose sur trois principes fondamentaux : la séparation des responsabilités, l'auditabilité complète, et la protection du PII.
+Nous avons fondé notre conception de la BDD sur trois principes fondamentaux : la séparation des responsabilités, l'auditabilité complète, et la protection du PII.
 
-Première chose notable : la table **CARTOGRAPHIE_PSEUDO_MASQUE** utilise un hash SHA256 du PII original plutôt que le PII brut lui-même. Cela garantit un caviardage irréversible — deux occurrences du même PII génèrent le même hash, donc le même pseudonyme/masque au sein du document — tout en rendant impossible la récupération du PII original. On aurait pu stocker directement le PII original, mais cela aurait bafoué le principe de non-stockage des données sensibles.
+Authentification et gestion des rôles
 
-Deuxièmement, les tables **PII_DETECTE** et **CARTOGRAPHIE_PSEUDO_MASQUE** sont intentionnellement distinctes. PII_DETECTE enregistre chaque détection avec ses positions exactes (pour la traçabilité document-par-document), tandis que CARTOGRAPHIE_PSEUDO_MASQUE maintient l'unicité de la pseudonymisation/masquage. Cette séparation, bien qu'elle ajoute une table, offre une flexibilité accrue pour des audits granulaires.
+La couche d'authentification s'appuie sur la table UTILISATEUR, où chaque compte dispose d'un mot de passe stocké (mdp_hash) pour garantir l'irréversibilité des credentials. Le schéma discrimine trois niveaux d'accès via le champ role : utilisateur standard (traitement de documents), superviseur (révision et validation), et administrateur (gestion des organisations et rétention des logs). Cette hiérarchie est complétée par SESSION_UTILISATEUR, qui matérialise chaque session active avec un identifiant unique (UUID session_id), un token de session, l'adresse IP de connexion, le user-agent du client, et une date d'expiration. Cette séparation permet d'auditer précisément qui agit, d'où et pendant combien de temps, tout en révoquant les sessions compromises sans altérer les données utilisateur sous-jacentes.
 
-Troisièmement, **AUDIT_LOG** est indépendant du cycle de vie des autres entités. Cela permet une rétention prolongée (supprimée manuellement par admin) et une traçabilité complète des actions, déconnectée des suppressions en cascade. Le champ `org_id` assure l'isolement multi-tenant au niveau de chaque action.
+Protection du PII et caviardage irréversible
 
-Quatrièmement, **SESSION_UTILISATEUR** existe explicitement pour tracer non seulement *qui* a fait une action, mais aussi *d'où* et *quand*, via le token, l'IP et l'expiration. Sans cette table, la sécurité et la conformité auraient été compromises.
+La table CARTOGRAPHIE_PSEUDO_MASQUE utilise un hash SHA256 du PII original plutôt que le PII brut lui-même. Cela garantit un caviardage irréversible — deux occurrences du même PII génèrent le même hash, donc le même pseudonyme/masque au sein du document — tout en rendant impossible la récupération du PII original. On aurait pu stocker directement le PII original, mais cela aurait bafoué le principe de non-stockage des données sensibles.
 
-Enfin, le schéma n'inclut pas de colonne de chiffrement : le texte original n'est pas stocké, et le texte anonymisé n'est stocké qu'en clair, car la redaction est irréversible par design.
+Séparation entre détection et cartographie
+
+Les tables PII_DETECTE et CARTOGRAPHIE_PSEUDO_MASQUE sont intentionnellement distinctes. PII_DETECTE enregistre chaque détection avec ses positions exactes et ses métadonnées (position_debut, position_fin, detecte_par) pour la traçabilité document-par-document. CARTOGRAPHIE_PSEUDO_MASQUE, quant à elle, maintient l'unicité de la pseudonymisation/masquage en s'appuyant sur le hash SHA256, et comptabilise les occurrences pour mesurer l'impact du caviardage (cmb_occurence). Cette séparation, bien qu'elle ajoute une table, offre une flexibilité accrue pour des audits granulaires et permet de détecter les mutations du PII au fil du temps.
+
+Journalisation et consultation indépendantes du cycle de vie
+
+AUDIT_LOG est indépendant du cycle de vie des autres entités. Cela permet une rétention prolongée (supprimée manuellement par admin uniquement) et une traçabilité complète des actions, déconnectée des suppressions en cascade. Chaque enregistrement d'audit capture non seulement l'action (création, modification, suppression, consultation de document) et l'entité affectée, mais également des métadonnées opérationnelles : user_id (qui), org_id (contexte multi-tenant), adresse_ip (d'où), fait_le (quand), et un champ details en JSON pour les contextes complexes. Cette structure garantit la traçabilité post-suppression : même si un utilisateur ou un document est supprimé, l'historique complet des manipulations persiste dans AUDIT_LOG.
+
+Traçabilité des utilisateurs et devenir des données supprimées
+
+SESSION_UTILISATEUR existe explicitement pour tracer non seulement qui a fait une action, mais aussi d'où et quand, via le token, l'IP et l'expiration. Sans cette table, la sécurité et la conformité auraient été compromises. Concernant les utilisateurs supprimés : le champ actif (boolean) dans UTILISATEUR et SESSION_UTILISATEUR permet une suppression logique plutôt que physique. Lorsqu'un utilisateur est marqué inactif, ses sessions actives sont révoquées (actif = false), ses documents restent attachés à son user_id dans DOCUMENT (l'historique n'est pas effacé), et les enregistrements AUDIT_LOG associés demeurent accessibles pour conformité. Seuls les administrateurs peuvent archiver ou purger les données de session expirées au-delà d'une rétention définie. Cette approche préserve l'intégrité de l'audit tout en isolant les utilisateurs inactifs des opérations courantes.
+
+Absence de chiffrement et design irréversible
+
+Le schéma n'inclut pas de colonne de chiffrement : le texte original n'est pas stocké, et le texte anonymisé n'est stocké qu'en clair (txt_caviarde dans DOCUMENT), car la redaction est irréversible par design. Les métadonnées de traçabilité (hash SHA256 du PII, positions exactes, timestamps) demeurent interrogeables pour auditer la conformité et détecter les anomalies, sans jamais risquer de recomposition du PII original
 
 ## Diagramme de classe 
 
