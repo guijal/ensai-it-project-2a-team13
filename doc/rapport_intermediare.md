@@ -428,7 +428,6 @@ erDiagram
     PII_DETECTE {
         int detection_id PK
         int doc_id FK
-        string pii_originale_hash
         string pseudo_assigne
         string masque_assigne
         string detecte_par
@@ -479,13 +478,12 @@ Nous avons fondé notre conception de la BDD sur trois principes fondamentaux : 
 
 La couche d'authentification s'appuie sur la table UTILISATEUR, où chaque compte dispose d'un mot de passe stocké (mdp_hash) pour garantir l'irréversibilité des identifiants. Le schéma discrimine trois niveaux d'accès via le champ role : utilisateur standard (traitement de documents), superviseur (révision et validation), et administrateur (gestion des organisations et rétention des logs). Cette hiérarchie est complétée par SESSION_UTILISATEUR, qui matérialise chaque session active avec un identifiant unique (UUID session_id), un token de session, l'adresse IP de connexion, le user-agent du client, et une date d'expiration. Cette séparation permet d'auditer précisément qui agit, d'où et pendant combien de temps, tout en révoquant les sessions compromises sans altérer les données utilisateur sous-jacentes.
 
-**Protection du PII et caviardage**
+**Protection du PII et caviardage irréversible**
 
-La table CARTOGRAPHIE_PSEUDO_MASQUE utilise un hash SHA256 du PII original plutôt que le PII brut lui-même. Cela garantit un caviardage irréversible — deux occurrences du même PII génèrent le même hash, donc le même pseudonyme/masque au sein du document — tout en rendant impossible la récupération du PII original. On aurait pu stocker directement le PII original, mais cela aurait bafoué le principe de non-stockage des données sensibles.
+La table CARTOGRAPHIE_PSEUDO_MASQUE utilise un hash SHA256 du PII original comme clé d'unicité, garantissant que deux occurrences du même PII génèrent le même hash, donc le même pseudonyme/masque au sein du document et au-delà. Ce hash est l'unique trace du PII dans la base de données. Cela assure un caviardage irréversible — rendant impossible la récupération du PII original — tout en respectant le principe fondamental de non-stockage des données sensibles en texte brut.
 
 **Séparation entre détection et cartographie**
-
-Les tables PII_DETECTE et CARTOGRAPHIE_PSEUDO_MASQUE sont intentionnellement distinctes. PII_DETECTE enregistre chaque détection avec ses positions exactes et ses métadonnées (position_debut, position_fin, detecte_par) via un hash SHA256 du PII pour la traçabilité document-par-document, garantissant qu'aucune donnée sensible brute n'est conservée. CARTOGRAPHIE_PSEUDO_MASQUE, quant à elle, maintient l'unicité de la pseudonymisation/masquage en s'appuyant sur le hash SHA256. Cette séparation, bien qu'elle ajoute une table, offre une flexibilité accrue pour des audits granulaires et permet de détecter les mutations du PII au fil du temps.
+Les tables PII_DETECTE et CARTOGRAPHIE_PSEUDO_MASQUE sont intentionnellement distinctes. PII_DETECTE enregistre chaque détection avec ses positions exactes (position_debut, position_fin) et le type de détection (detecte_par), ainsi que le pseudonyme et le masque assignés, pour la traçabilité document-par-document. Elle ne stocke aucune donnée sensible brute ni aucun hash du PII. CARTOGRAPHIE_PSEUDO_MASQUE, quant à elle, maintient l'unicité de la pseudonymisation/masquage via le hash SHA256 du PII, et comptabilise les occurrences (cmb_occurence) pour mesurer l'impact du caviardage. Les deux tables se rejoignent par les champs pseudo_assigne et masque_assigne, permettant une jointure implicite sans jamais dupliquer l'empreinte du PII. Cette séparation offre une flexibilité accrue pour des audits granulaires : on peut consulter où et quand un PII a été détecté sans jamais exposer le PII lui-même.
 
 **Journalisation et consultation indépendantes du cycle de vie**
 
