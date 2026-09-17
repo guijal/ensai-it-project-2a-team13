@@ -329,9 +329,6 @@ gantt
     Préparation soutenance                             :soutenance, 2025-11-20, 2025-12-09
 ```
 
-"liste des composants" (role, dépendances, temps de dev prévu, priorités)
-=> insiter sur priorités avec un backlog
-
 
 
 # Modélisation
