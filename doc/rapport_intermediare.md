@@ -176,6 +176,17 @@ Afin d’éviter qu’un traitement de caviardage ne reste bloqué indéfiniment
 Avant le développement de la pipeline d'anonymisation, les données sensibles susceptibles d'apparaître dans les textes à traiter ont été classifiées selon deux axes complémentaires : le niveau de sensibilité, qui détermine s'il faut anonymiser une donnée et dans quelle mesure, et la méthode de détection technique la plus adaptée pour la repérer dans le pipeline, RegEx ou LLM.
  
 #### Classification par niveau de sensibilité
+---
+
+Proposition
+
+Premièrement, la catégorie « toujours anonymiser » regroupant notamment l'IBAN, le numéro de carte bleue ou le numéro de sécurité sociale contient des informations qui, prises de manière isolées, permettent une identification certaine de la personne. D’ailleurs, ces informations partagent un format syntaxique normé avec une longueur fixe, ce qui rend leur détection fiable. 
+
+Deuxièmement, la catégorie « contextuel » avec le prénom, le nom, ou le poste occupé en entreprise regroupe des quasi-identifiants : c’est-à-dire qu’ils n’identifient pas une personne à eux seuls dans la majeure partie des cas, mais leur pouvoir dépend de leur rareté statistique et de leur combinaison avec d'autres éléments du texte. En effet, un prénom seul ne dit rien, mais associé à un nom, une ville et un poste précis, il peut très vite identifier une personne. 
+
+Enfin, la catégorie « à garder » regroupe tout le reste, en particulier la description physique, le genre et les liens familiaux ou amicaux. Ces éléments sont très rarement discriminants pris isolément, et les anonymiser ferait perdre énormément de sens narratif ou analytique pour un faible gain de confidentialité. Un point de vigilance subsiste toutefois : le genre peut redevenir sensible s'il est croisé avec un poste rare, par exemple la seule femme ouvrière d'une équipe, ce qui reste un angle mort de cette classification puisqu'elle raisonne donnée par donnée plutôt que sur des combinaisons.
+
+---
 
 Premièrement, la catégorie « toujours anonymiser » regroupe l'IBAN, le numéro de carte bleue, le numéro de sécurité sociale, l'adresse mail, le numéro de carte d'identité, le passeport, le permis de conduire, le numéro étudiant, l'adresse IP, la date de naissance, les coordonnées GPS, la plaque d'immatriculation et l'adresse postale. Ce sont des identifiants directs et sans aucune  ambiguïté : s’ils sont pris de manière isolée, ils permettent une usurpation ou une identification certaine de la personne. D’ailleurs, ils partagent aussi un format syntaxique normé avec une longueur fixe, ce qui rend leur détection fiable.
 Deuxièmement, la catégorie « contextuel » regroupe le prénom, le nom, la ville hors village, le poste occupé en entreprise, le pseudo, le nom d'entreprise, la nationalité, les dates hors naissance et le nom d'association. Ce sont des quasi-identifiants : c’est-à-dire qu’ils n’identifient pas une personne à eux seuls dans la majeure partie des cas, mais leur pouvoir dépend de leur rareté statistique et de leur combinaison avec d'autres éléments du texte. Un prénom seul ne dit rien, mais associé à un nom, une ville et un poste précis, il peut identifier à nouveau très vite. De la même façon, une entreprise a un pouvoir identifiant quasi nul alors qu'une PME de quelques salariés équivaut presque à un profil, ce qui rejoint la logique du “k-anonymat” : plus le groupe de personnes partageant une caractéristique est petit, plus cette caractéristique devient importante pour l’identification de la personne.
