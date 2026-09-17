@@ -83,6 +83,16 @@ Sommaire :
 
 <div style="page-break-after: always;"></div>
 
+#Préambule
+
+Lorsqu’une administration souhaite publier un document, elle doit veiller à ne pas divulguer certaines données permettant d’identifier une personne. Ces données à caractère personnel peuvent prendre plusieurs formes : nom, adresse, numéro de téléphone, coordonnées bancaires… Leur présence dans un document destiné à être diffusé nécessite donc une étape préalable de caviardage afin de protéger les personnes concernées. Cette opération peut cependant s’avérer longue et difficile lorsqu’elle est réalisée manuellement.
+
+C’est dans ce contexte que s’inscrit Anonymia, notre application web destinée à automatiser la détection et l’anonymisation des données personnelles contenues dans des documents textuels. L’application permet ainsi de soumettre un texte, d’identifier les PII ( Personally Identifiable Information ) qu’il contient, puis de produire une version anonymisée du document.
+
+Notons que certaines informations sont facilement reconnaissables grâce à leur format, comme un IBAN ou une adresse mail, tandis que d’autres dépendent davantage du contexte dans lequel elles apparaissent. Un nom, une ville ou une organisation ne peuvent par exemple pas toujours être identifiés à partir de leur seule forme. L’automatisation du caviardage nécessite ainsi de prendre en compte pdifférentes caractéristiques des données à détecter.
+
+Cette problématique nous amène à étudier différentes approches permettant d’automatiser la détection des données personnelles, tout en prenant en compte les contraintes liées à leur traitement. L’utilisation des techniques d’IA soulève notamment des enjeux de sécurité et de confidentialité qui doivent être considérés dans la conception de  notre application.
+
 # Organisation 
 
 ## Cahier des charges
