@@ -176,6 +176,17 @@ Afin d’éviter qu’un traitement de caviardage ne reste bloqué indéfiniment
 Avant le développement de la pipeline d'anonymisation, les données sensibles susceptibles d'apparaître dans les textes à traiter ont été classifiées selon deux axes complémentaires : le niveau de sensibilité, qui détermine s'il faut anonymiser une donnée et dans quelle mesure, et la méthode de détection technique la plus adaptée pour la repérer dans le pipeline, RegEx ou LLM.
  
 #### Classification par niveau de sensibilité
+---
+
+Proposition
+
+Premièrement, la catégorie « toujours anonymiser » regroupant notamment l'IBAN, le numéro de carte bleue ou le numéro de sécurité sociale contient des informations qui, prises de manière isolées, permettent une identification certaine de la personne. D’ailleurs, ces informations partagent un format syntaxique normé avec une longueur fixe, ce qui rend leur détection fiable. 
+
+Deuxièmement, la catégorie « contextuel » avec le prénom, le nom, ou le poste occupé en entreprise regroupe des quasi-identifiants : c’est-à-dire qu’ils n’identifient pas une personne à eux seuls dans la majeure partie des cas, mais leur pouvoir dépend de leur rareté statistique et de leur combinaison avec d'autres éléments du texte. En effet, un prénom seul ne dit rien, mais associé à un nom, une ville et un poste précis, il peut très vite identifier une personne. 
+
+Enfin, la catégorie « à garder » regroupe tout le reste, en particulier la description physique, le genre et les liens familiaux ou amicaux. Ces éléments sont très rarement discriminants pris isolément, et les anonymiser ferait perdre énormément de sens narratif ou analytique pour un faible gain de confidentialité. Un point de vigilance subsiste toutefois : le genre peut redevenir sensible s'il est croisé avec un poste rare, par exemple la seule femme ouvrière d'une équipe, ce qui reste un angle mort de cette classification puisqu'elle raisonne donnée par donnée plutôt que sur des combinaisons.
+
+---
 
 Premièrement, la catégorie « toujours anonymiser » regroupe l'IBAN, le numéro de carte bleue, le numéro de sécurité sociale, l'adresse mail, le numéro de carte d'identité, le passeport, le permis de conduire, le numéro étudiant, l'adresse IP, la date de naissance, les coordonnées GPS, la plaque d'immatriculation et l'adresse postale. Ce sont des identifiants directs et sans aucune  ambiguïté : s’ils sont pris de manière isolée, ils permettent une usurpation ou une identification certaine de la personne. D’ailleurs, ils partagent aussi un format syntaxique normé avec une longueur fixe, ce qui rend leur détection fiable.
 Deuxièmement, la catégorie « contextuel » regroupe le prénom, le nom, la ville hors village, le poste occupé en entreprise, le pseudo, le nom d'entreprise, la nationalité, les dates hors naissance et le nom d'association. Ce sont des quasi-identifiants : c’est-à-dire qu’ils n’identifient pas une personne à eux seuls dans la majeure partie des cas, mais leur pouvoir dépend de leur rareté statistique et de leur combinaison avec d'autres éléments du texte. Un prénom seul ne dit rien, mais associé à un nom, une ville et un poste précis, il peut identifier à nouveau très vite. De la même façon, une entreprise a un pouvoir identifiant quasi nul alors qu'une PME de quelques salariés équivaut presque à un profil, ce qui rejoint la logique du “k-anonymat” : plus le groupe de personnes partageant une caractéristique est petit, plus cette caractéristique devient importante pour l’identification de la personne.
@@ -201,6 +212,15 @@ Ci-dessous le tableau résumant les décisions prise pour le carviardage :
 | n° de téléphone |
 
 #### Classification par méthode de détection
+
+--- 
+Proposition
+
+Le bloc RegEx couvre l'IBAN, le numéro de sécurité sociale, le numéro de carte bancaire, l'adresse e-mail, le numéro de carte d'identité, le passeport, le permis de conduire, le numéro étudiant, l'adresse IP, les coordonnées GPS et la plaque d'immatriculation. Ces données obéissent à des formats relativement contraints. Par exemple, l'IBAN et le numéro de carte bancaire disposent d'une clé de contrôle calculable, tandis que l'adresse IP et les coordonnées GPS suivent une structure numérique définie. Pour ces données, l'utilisation de RegEx est préférable à celle d'un LLM : elle permet une détection déterministe et rapide, sans consommation de tokens, tout en limitant les risques de fausses détections liées à l'interprétation du modèle.
+
+Le bloc LLM couvre quant à lui la date de naissance, l'adresse postale, le prénom, le nom, la ville, le poste en entreprise, le pseudo, le nom d'entreprise, la nationalité, les dates au sens large et le nom d'association. Les formats d'écriture de ces données sont beaucoup moins contraints. Par exemple, une date peut être exprimée de nombreuses manières selon la langue et la convention utilisée, ce qui rend une détection fondée uniquement sur des RegEx difficile à généraliser. L'adresse postale présente une difficulté similaire. Quant au prénom, au nom, à la ville, au poste, au pseudo, au nom d'entreprise, à la nationalité et au nom d'association, ils ne possèdent généralement pas de structure syntaxique suffisamment distinctive pour être identifiés de manière fiable par une simple expression régulière. Leur détection repose donc davantage sur le contexte, ce qui correspond au rôle du LLM.
+
+---
 
 Le bloc RegEx couvre l'IBAN, le numéro de sécurité sociale, le numéro de carte bleue, l'adresse mail, le numéro de carte d'identité, le passeport, le permis de conduire, le numéro étudiant, l'adresse IP, les coordonnées GPS et la plaque d'immatriculation. Toutes ces données obéissent à une grammaire fixe, définie par une norme externe et non par la langue naturelle : par exemple l'IBAN et la carte bleue disposent d'une clé de contrôle calculable, et l'IP comme les coordonnées GPS ont une structure numérique strictement définie. Pour toutes ces données, le RegEx est non seulement suffisant mais préférable au LLM, car il est déterministe, rapide, ne consomme pas de tokens et surtout ne risque pas d'halluciner.
 Le bloc LLM couvre la date de naissance, l'adresse postale, le prénom, le nom, la ville, le poste en entreprise, le pseudo, le nom d'entreprise, la nationalité, les dates au sens large et le nom d'association. Ce regroupement est intéressant car deux de ces données, la date de naissance et l'adresse postale, avaient pourtant été classées « toujours anonymiser » sur l'axe de la sensibilité : leur passage au LLM ne remet pas en cause leur sensibilité mais reflète le fait que leur format n'est pas suffisamment régulier pour un RegEx fiable. Une date peut s'écrire sous des dizaines de formats selon la langue et la convention utilisée, et surtout un RegEx qui capture toutes les dates capture aussi bien une date de naissance qu'une date de réunion, sans pouvoir les distinguer, où seul le contexte de la phrase permet cela. L'adresse postale pose le même problème, sa structure variant selon le pays, le type de voie ou la présence d'un complément d'adresse, ce qui rend un RegEx générique peu fiable. Le prénom, le nom, la ville, le poste, le pseudo, le nom d'entreprise, la nationalité et le nom d'association n'ont, quant à eux, aucune structure syntaxique distinctive : ce sont des mots du lexique ou des expressions en langage libre, reconnaissables uniquement par une tâche de reconnaissance d'entités nommées et de compréhension sémantique, donc naturellement du ressort du LLM.
@@ -395,7 +415,7 @@ erDiagram
         int user_id FK
         string filename
         string statut
-        hash txt_caviarde
+        text txt_caviarde
         int cmb_char_original
         int pii_compteur
         date fait_le
@@ -408,7 +428,6 @@ erDiagram
     PII_DETECTE {
         int detection_id PK
         int doc_id FK
-        text pii_originale
         string pseudo_assigne
         string masque_assigne
         string detecte_par
@@ -424,7 +443,6 @@ erDiagram
         string pii_hash
         string pseudo_assigne
         string masque_assigne
-        int cmb_occurence
         date fait_le
     }
 
@@ -458,15 +476,14 @@ Nous avons fondé notre conception de la BDD sur trois principes fondamentaux : 
 
 **Authentification et gestion des rôles**
 
-La couche d'authentification s'appuie sur la table UTILISATEUR, où chaque compte dispose d'un mot de passe stocké (mdp_hash) pour garantir l'irréversibilité des credentials. Le schéma discrimine trois niveaux d'accès via le champ role : utilisateur standard (traitement de documents), superviseur (révision et validation), et administrateur (gestion des organisations et rétention des logs). Cette hiérarchie est complétée par SESSION_UTILISATEUR, qui matérialise chaque session active avec un identifiant unique (UUID session_id), un token de session, l'adresse IP de connexion, le user-agent du client, et une date d'expiration. Cette séparation permet d'auditer précisément qui agit, d'où et pendant combien de temps, tout en révoquant les sessions compromises sans altérer les données utilisateur sous-jacentes.
+La couche d'authentification s'appuie sur la table UTILISATEUR, où chaque compte dispose d'un mot de passe stocké (mdp_hash) pour garantir l'irréversibilité des identifiants. Le schéma discrimine trois niveaux d'accès via le champ role : utilisateur standard (traitement de documents), superviseur (révision et validation), et administrateur (gestion des organisations et rétention des logs). Cette hiérarchie est complétée par SESSION_UTILISATEUR, qui matérialise chaque session active avec un identifiant unique (UUID session_id), un token de session, l'adresse IP de connexion, le user-agent du client, et une date d'expiration. Cette séparation permet d'auditer précisément qui agit, d'où et pendant combien de temps, tout en révoquant les sessions compromises sans altérer les données utilisateur sous-jacentes.
 
-**Protection du PII et caviardage**
+**Protection du PII et caviardage irréversible**
 
-La table CARTOGRAPHIE_PSEUDO_MASQUE utilise un hash SHA256 du PII original plutôt que le PII brut lui-même. Cela garantit un caviardage irréversible — deux occurrences du même PII génèrent le même hash, donc le même pseudonyme/masque au sein du document — tout en rendant impossible la récupération du PII original. On aurait pu stocker directement le PII original, mais cela aurait bafoué le principe de non-stockage des données sensibles.
+La table CARTOGRAPHIE_PSEUDO_MASQUE utilise un hash SHA256 du PII original comme clé d'unicité, garantissant que deux occurrences du même PII génèrent le même hash, donc le même pseudonyme/masque au sein du document et au-delà. Ce hash est l'unique trace du PII dans la base de données. Cela assure un caviardage irréversible — rendant impossible la récupération du PII original — tout en respectant le principe fondamental de non-stockage des données sensibles en texte brut.
 
 **Séparation entre détection et cartographie**
-
-Les tables PII_DETECTE et CARTOGRAPHIE_PSEUDO_MASQUE sont intentionnellement distinctes. PII_DETECTE enregistre chaque détection avec ses positions exactes et ses métadonnées (position_debut, position_fin, detecte_par) pour la traçabilité document-par-document. CARTOGRAPHIE_PSEUDO_MASQUE, quant à elle, maintient l'unicité de la pseudonymisation/masquage en s'appuyant sur le hash SHA256, et comptabilise les occurrences pour mesurer l'impact du caviardage (cmb_occurence). Cette séparation, bien qu'elle ajoute une table, offre une flexibilité accrue pour des audits granulaires et permet de détecter les mutations du PII au fil du temps.
+Les tables PII_DETECTE et CARTOGRAPHIE_PSEUDO_MASQUE sont intentionnellement distinctes. PII_DETECTE enregistre chaque détection avec ses positions exactes (position_debut, position_fin) et le type de détection (detecte_par), ainsi que le pseudonyme et le masque assignés, pour la traçabilité document-par-document. Elle ne stocke aucune donnée sensible brute ni aucun hash du PII. CARTOGRAPHIE_PSEUDO_MASQUE, quant à elle, maintient l'unicité de la pseudonymisation/masquage via le hash SHA256 du PII, et comptabilise les occurrences (cmb_occurence) pour mesurer l'impact du caviardage. Les deux tables se rejoignent par les champs pseudo_assigne et masque_assigne, permettant une jointure implicite sans jamais dupliquer l'empreinte du PII. Cette séparation offre une flexibilité accrue pour des audits granulaires : on peut consulter où et quand un PII a été détecté sans jamais exposer le PII lui-même.
 
 **Journalisation et consultation indépendantes du cycle de vie**
 
