@@ -150,6 +150,34 @@ Le critère de répartition entre les deux méthodes peut se résumer ainsi : to
 
 ### Stratégie de Test
 
+
+
+### Benchmark de l'application
+
+## Limites de l'application
+
+Bien que conçu avec une approche de défense en profondeur et des algorithmes hybrides, l'outil présente des limites qu'il convient de formaliser :
+
+### 1. Limites algorithmiques et compromis NLP
+* **Le compromis Rappel vs Sur-anonymisation :**
+  * Chercher un rappel de 100 % pousse le modèle à caviarder des mots ambigus (ex. les prénoms qui sont aussi des noms communs : « Pierre », « Rose » etc ...). Une sur-anonymisation excessive nuit à la lisibilité et au sens administratif du texte.
+  * Nous ne chercherons donc pas à atteindre 100%
+* **Les quasi-identifiants :**
+  * L'outil REGEX anonymise entité par entité. Il ne sait pas encore évaluer le croisement indirect d'informations non sensibles qui, combinées, réidentifient une personne (ex. mentionner « la seule femme directrice générale du département »).
+
+
+### 2. Limites de la sécurité face aux injections (Prompt Injection)
+* **Absence de garantie absolue :**
+  * Dans l'état de l'art actuel de la sécurité des LLM, aucune méthode ne garantit un taux d'étanchéité de 100 % face à des attaques adversariales novatrices, obfusquées (chiffrements légers, métaphores, multi-langues) ou récursives.
+* **Statut de l'outil :**
+  * L'application doit être considérée comme un **outil d'assistance au caviardage** facilitant le travail d'un agent, et non comme un dispositif autonome sans supervision humaine finale pour les documents hautement sensibles.
+
+### 3. Limites techniques et d'infrastructure
+* **Contraintes matérielles pour le LLM local (Ollama) :**
+  * L'inférence d'un modèle local peut présenter une latence élevée (plusieurs secondes par page) et limiter le traitement de lots volumineux.
+* **Périmètre des formats d'entrée :**
+  * Le système traite nativement des chaînes de caractères et fichiers texte brut (`.txt`). La gestion des documents scannés, des fichiers PDF, ou fichier avec mise en page n'entre pas dans le périmètre initial.
+
 ## Etapes des réalisations
 
 Afin d’organiser les différentes étapes du projet, nous avons établi deux plannings sous la forme de diagrammes de Gantt. Le premier retrace les travaux prévus lors de la conception de l’application, tandis que le second présente les différentes étapes liées à son développement. Les dates auxquelles nous devons respecter une échéance sont identifiées en rouge.
@@ -227,18 +255,7 @@ gantt
 "liste des composants" (role, dépendances, temps de dev prévu, priorités)
 => insiter sur priorités avec un backlog
 
-## Sécurité de l'application
 
-Nous avons choisi de sécurisé l'application contre le prompt injection par les 3 élément suivants : 
-- Un prompt sritct pour le llm
-- Une détection par llm de problème dans le texte
-- Une vérification et comparaison de la sortie du llm
-
-## Benchmark de l'application
-
-## Limites de l'application
-
-Nous ne pouvons pas assurer un caviardage exhaustif des information. Le but va donc être d'avoir un taux suffisament haut pour faciliter grandement la vie à l'utilisateur.
 
 # Modélisation
 
