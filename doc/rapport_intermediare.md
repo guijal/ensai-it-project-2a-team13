@@ -161,12 +161,12 @@ Avant le développement de la pipeline d'anonymisation, les données sensibles s
 #### Classification par niveau de sensibilité
 
 Premièrement, la catégorie « toujours anonymiser » regroupe l'IBAN, le numéro de carte bleue, le numéro de sécurité sociale, l'adresse mail, le numéro de carte d'identité, le passeport, le permis de conduire, le numéro étudiant, l'adresse IP, la date de naissance, les coordonnées GPS, la plaque d'immatriculation et l'adresse postale. Ce sont des identifiants directs et sans aucune  ambiguïté : s’ils sont pris de manière isolée, ils permettent une usurpation ou une identification certaine de la personne. D’ailleurs, ils partagent aussi un format syntaxique normé avec une longueur fixe, ce qui rend leur détection fiable.
-Deuxièmement, la catégorie « dépend du contexte » regroupe le prénom, le nom, la ville hors village, le poste occupé en entreprise, le pseudo, le nom d'entreprise, la nationalité, les dates hors naissance et le nom d'association. Ce sont des quasi-identifiants : c’est-à-dire qu’ils n’identifient pas une personne à eux seuls dans la majeure partie des cas, mais leur pouvoir dépend de leur rareté statistique et de leur combinaison avec d'autres éléments du texte. Un prénom seul ne dit rien, mais associé à un nom, une ville et un poste précis, il peut identifier à nouveau très vite. De la même façon, une entreprise a un pouvoir identifiant quasi nul alors qu'une PME de quelques salariés équivaut presque à un profil, ce qui rejoint la logique du “k-anonymat” : plus le groupe de personnes partageant une caractéristique est petit, plus cette caractéristique devient importante pour l’identification de la personne.
+Deuxièmement, la catégorie « contextuel » regroupe le prénom, le nom, la ville hors village, le poste occupé en entreprise, le pseudo, le nom d'entreprise, la nationalité, les dates hors naissance et le nom d'association. Ce sont des quasi-identifiants : c’est-à-dire qu’ils n’identifient pas une personne à eux seuls dans la majeure partie des cas, mais leur pouvoir dépend de leur rareté statistique et de leur combinaison avec d'autres éléments du texte. Un prénom seul ne dit rien, mais associé à un nom, une ville et un poste précis, il peut identifier à nouveau très vite. De la même façon, une entreprise a un pouvoir identifiant quasi nul alors qu'une PME de quelques salariés équivaut presque à un profil, ce qui rejoint la logique du “k-anonymat” : plus le groupe de personnes partageant une caractéristique est petit, plus cette caractéristique devient importante pour l’identification de la personne.
 La catégorie « à garder » regroupe tout le reste, en particulier la description physique, le genre et les liens familiaux ou amicaux. Ces éléments sont très rarement discriminants pris isolément, puisque beaucoup de personnes partagent un physique proche ou une situation familiale comparable. Les anonymiser ferait perdre énormément de sens narratif ou analytique pour un faible gain de confidentialité. Un point de vigilance subsiste toutefois : le genre peut redevenir sensible s'il est croisé avec un poste rare, par exemple la seule femme ouvrière d'une équipe, ce qui reste un angle mort de cette classification puisqu'elle raisonne donnée par donnée plutôt que sur des combinaisons.
 
 Ci-dessous le tableau résumant les décisions prise pour le carviardage :
 
-| A toujours remplacer | Dépend du contexte |
+| A toujours remplacer | Contextuel |
 | -------- | -------- | 
 | IBAN     | Prénom     | 
 | n° de sécurité sociale     | Nom     | 
@@ -378,7 +378,7 @@ erDiagram
         int user_id FK
         string filename
         string statut
-        text txt_caviarde
+        hash txt_caviarde
         int cmb_char_original
         int pii_compteur
         date fait_le
@@ -438,27 +438,27 @@ erDiagram
 ```
 Nous avons fondé notre conception de la BDD sur trois principes fondamentaux : la séparation des responsabilités, l'auditabilité complète, et la protection du PII.
 
-Authentification et gestion des rôles
+**Authentification et gestion des rôles**
 
 La couche d'authentification s'appuie sur la table UTILISATEUR, où chaque compte dispose d'un mot de passe stocké (mdp_hash) pour garantir l'irréversibilité des credentials. Le schéma discrimine trois niveaux d'accès via le champ role : utilisateur standard (traitement de documents), superviseur (révision et validation), et administrateur (gestion des organisations et rétention des logs). Cette hiérarchie est complétée par SESSION_UTILISATEUR, qui matérialise chaque session active avec un identifiant unique (UUID session_id), un token de session, l'adresse IP de connexion, le user-agent du client, et une date d'expiration. Cette séparation permet d'auditer précisément qui agit, d'où et pendant combien de temps, tout en révoquant les sessions compromises sans altérer les données utilisateur sous-jacentes.
 
-Protection du PII et caviardage irréversible
+**Protection du PII et caviardage**
 
 La table CARTOGRAPHIE_PSEUDO_MASQUE utilise un hash SHA256 du PII original plutôt que le PII brut lui-même. Cela garantit un caviardage irréversible — deux occurrences du même PII génèrent le même hash, donc le même pseudonyme/masque au sein du document — tout en rendant impossible la récupération du PII original. On aurait pu stocker directement le PII original, mais cela aurait bafoué le principe de non-stockage des données sensibles.
 
-Séparation entre détection et cartographie
+**Séparation entre détection et cartographie**
 
 Les tables PII_DETECTE et CARTOGRAPHIE_PSEUDO_MASQUE sont intentionnellement distinctes. PII_DETECTE enregistre chaque détection avec ses positions exactes et ses métadonnées (position_debut, position_fin, detecte_par) pour la traçabilité document-par-document. CARTOGRAPHIE_PSEUDO_MASQUE, quant à elle, maintient l'unicité de la pseudonymisation/masquage en s'appuyant sur le hash SHA256, et comptabilise les occurrences pour mesurer l'impact du caviardage (cmb_occurence). Cette séparation, bien qu'elle ajoute une table, offre une flexibilité accrue pour des audits granulaires et permet de détecter les mutations du PII au fil du temps.
 
-Journalisation et consultation indépendantes du cycle de vie
+**Journalisation et consultation indépendantes du cycle de vie**
 
 AUDIT_LOG est indépendant du cycle de vie des autres entités. Cela permet une rétention prolongée (supprimée manuellement par admin uniquement) et une traçabilité complète des actions, déconnectée des suppressions en cascade. Chaque enregistrement d'audit capture non seulement l'action (création, modification, suppression, consultation de document) et l'entité affectée, mais également des métadonnées opérationnelles : user_id (qui), org_id (contexte multi-tenant), adresse_ip (d'où), fait_le (quand), et un champ details en JSON pour les contextes complexes. Cette structure garantit la traçabilité post-suppression : même si un utilisateur ou un document est supprimé, l'historique complet des manipulations persiste dans AUDIT_LOG.
 
-Traçabilité des utilisateurs et devenir des données supprimées
+**Traçabilité des utilisateurs et devenir des données supprimées**
 
 SESSION_UTILISATEUR existe explicitement pour tracer non seulement qui a fait une action, mais aussi d'où et quand, via le token, l'IP et l'expiration. Sans cette table, la sécurité et la conformité auraient été compromises. Concernant les utilisateurs supprimés : le champ actif (boolean) dans UTILISATEUR et SESSION_UTILISATEUR permet une suppression logique plutôt que physique. Lorsqu'un utilisateur est marqué inactif, ses sessions actives sont révoquées (actif = false), ses documents restent attachés à son user_id dans DOCUMENT (l'historique n'est pas effacé), et les enregistrements AUDIT_LOG associés demeurent accessibles pour conformité. Seuls les administrateurs peuvent archiver ou purger les données de session expirées au-delà d'une rétention définie. Cette approche préserve l'intégrité de l'audit tout en isolant les utilisateurs inactifs des opérations courantes.
 
-Absence de chiffrement et design irréversible
+**Absence de chiffrement et design irréversible**
 
 Le schéma n'inclut pas de colonne de chiffrement : le texte original n'est pas stocké, et le texte anonymisé n'est stocké qu'en clair (txt_caviarde dans DOCUMENT), car la redaction est irréversible par design. Les métadonnées de traçabilité (hash SHA256 du PII, positions exactes, timestamps) demeurent interrogeables pour auditer la conformité et détecter les anomalies, sans jamais risquer de recomposition du PII original
 
