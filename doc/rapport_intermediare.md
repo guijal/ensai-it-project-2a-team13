@@ -39,30 +39,53 @@ title: Anonymia
 
 ## Cahier des charges
 
-- annonymisation
-    - détecteur regex
-    - détecteur llm
-- sécurisation 
-    - détection d'intrusion par annalyse llm de l'entrée
-    - détection d'intrusion par annalyse llm de la sortie
-    - par le prompt du llm directement
-- idendification de l'utilisateur
-- mémoire des fichiers traité, logs et utilisateurs
-- acces à l'application par une API (local)
-- interface utilisateur
-    - page de connexion
-    - page admin
-    - page de caviardage
-        - sélection du fichier txt à caviarder / fenettre d'écriture
-        - warning / error si injection LLM
-        - choix entre regex et llm
-        - choix entre pseudonymisation, balise
-        - fennettre de sortie du texte éditable et sauvegardable
-    - page de configuration du projet (configuration de l'API openAI, configuration de l'API Ollama, choix entre mode hors ligne (OLLAMA) et en ligne (API OpenAI))
-- test unitaire et de couverture du code
-- benchmark des capacité de notre application
-    - test de chaques éléments censé être annonymisé
-    - test de différentes intrusions llm
+- **Anonymisation des données personnelles (PII)**
+    - Détection parallèle asynchrone (`asyncio.gather`) :
+        - Détecteur regex (formats normés : NIR, IBAN, emails, téléphones, etc.)
+        - Détecteur LLM (texte libre : noms, lieux, organisations)
+    - Mode dégradé : bascule automatique sur les regex seules si le LLM est indisponible
+    - Restitution normalisée de la détection : position, type, confiance, détecteur source
+    - Stratégies de caviardage au choix :
+        - Masquage par balises indexées (ex : `[NOM_1]`)
+        - Pseudonymisation cohérente (remplacement par de faux noms cohérents dans tout le document)
+- **Sécurisation du modèle (Anti-Prompt Injection en 3 couches)**
+    - Durcissement par prompt système strict avec format de sortie JSON contraint
+    - Pré-filtrage des documents pour intercepter les motifs d'injection connus
+    - Vérification structurelle de la sortie (offsets valides dans le texte, pas d'hallucinations)
+    - Validation sur jeu de tests 
+- **Gestion des utilisateurs et authentification**
+    - Inscription, connexion, mots de passe hashés et gestion de sessions
+    - Trois rôles : utilisateur (soumission), superviseur (consultation), administrateur (gestion des comptes)
+    - Initialisation automatique d'un compte administrateur par défaut au démarrage
+- **Journalisation et consultation**
+    - Enregistrement des métadonnées d'exécution : date, utilisateur, volumétrie et types de PII, détecteurs
+    - stockage de l'empreinte (hash) du document, **aucun stockage du texte brut ni des PII**
+    - Outil de consultation pour superviseurs/admins avec filtres par utilisateur et par période
+- **Architecture et accès applicatif**
+    - Architecture en couches découplées : Présentation, Service (logique métier), Persistance (DAO manuelle avec `psycopg`, sans ORM)
+    - API REST asynchrone (FastAPI)
+    - Gestion souveraine du LLM : Ollama en local ou API SSPCloud de l'école (pas d'API commerciale tierce)
+- **Interface utilisateur**
+    - Page de connexion / inscription
+    - Page d'administration (gestion des rôles, désactivation/suppression de comptes)
+    - Page de consultation d'audit (historique et métadonnées filtrables)
+    - Page de caviardage :
+        - Saisie directe ou téléversement d'un fichier `.txt`
+        - Choix de la méthode de détection (Regex seules, Hybride Regex + LLM)
+        - Choix de la stratégie d'anonymisation (Balises `[NOM_1]` ou Pseudonymes)
+        - Visualisation des PII détectées et alerte visuelle en cas d'injection détectée
+        - Fenêtre de prévisualisation et export du texte caviardé
+    - Page de configuration (sélection du fournisseur LLM : Ollama en local ou SSPCloud)
+- **Qualité, tests et benchmarks**
+    - Tests unitaires et d'intégration asynchrones (`pytest` + `pytest-asyncio`), linting (`ruff`)
+    - Benchmark de performance et de détection :
+        - Évaluation de la précision de chaque détecteur sur chaque type d'entité
+        - Évaluation de la robustesse face aux injections (taux de blocage)
+- **Fonctionnalités optionnelles (extensions prévues)**
+    - FO1 : Détecteur NER local via spaCy (`fr_core_news_lg`) pour comparaison avec le LLM
+    - FO2 : Anonymisation directe en une passe par LLM (test de fluidité textuelle)
+    - FO3 : Juge LLM d'injection asynchrone en arrière-plan
+    - FO4 : Console d'exploration visuelle avec statistiques graphiques
 
 ## Description des fonctionnalités
 
@@ -117,6 +140,7 @@ Ci-dessous le tableau résumant les décisions prise pour le carviardage :
 | Coordonnées GPS |
 | Plaque d'immatriculation |
 | Adresse postale |
+| n° de téléphone |
 
 #### Classification par méthode de détection
 
