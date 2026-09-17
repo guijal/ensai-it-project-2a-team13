@@ -177,18 +177,17 @@ Avant le développement de la pipeline d'anonymisation, les données sensibles s
  
 #### Classification par niveau de sensibilité
 
-Premièrement, la catégorie « toujours anonymiser » regroupant notamment l'IBAN, le numéro de carte bleue ou le numéro de sécurité sociale contient des informations qui, prises de manière isolées, permettent une identification certaine de la personne. D’ailleurs, ces informations partagent un format syntaxique normé avec une longueur fixe, ce qui rend leur détection fiable. 
+Premièrement, la catégorie « toujours anonymiser » regroupant notamment l'IBAN, le numéro de carte bleue ou le numéro de sécurité sociale contient des informations qui, prises de manière isolée, permettent une identification certaine de la personne. D’ailleurs, ces informations partagent un format syntaxique normé avec une longueur fixe, ce qui rend leur détection fiable. 
 
 Deuxièmement, la catégorie « contextuel » avec le prénom, le nom, ou le poste occupé en entreprise regroupe des quasi-identifiants : c’est-à-dire qu’ils n’identifient pas une personne à eux seuls dans la majeure partie des cas, mais leur pouvoir dépend de leur rareté statistique et de leur combinaison avec d'autres éléments du texte. En effet, un prénom seul ne dit rien, mais associé à un nom, une ville et un poste précis, il peut très vite identifier une personne. 
 
 Enfin, la catégorie « à garder » regroupe tout le reste, en particulier la description physique, le genre et les liens familiaux ou amicaux. Ces éléments sont très rarement discriminants pris isolément, et les anonymiser ferait perdre énormément de sens narratif ou analytique pour un faible gain de confidentialité. Un point de vigilance subsiste toutefois : le genre peut redevenir sensible s'il est croisé avec un poste rare, par exemple la seule femme ouvrière d'une équipe, ce qui reste un angle mort de cette classification puisqu'elle raisonne donnée par donnée plutôt que sur des combinaisons.
 
-Ci-dessous le tableau résumant les décisions prises pour le caviardage :
+Ci-dessous le tableau résumant les décisions prises pour le caviardage. *Les éléments affichés en <span style="color: #1E88E5; font-weight: bold;">bleu</span> sont traités par **RegEx** (formats normés et déterministes), tandis que ceux en <span style="color: #E53935; font-weight: bold;">rouge</span> sont détectés par le **LLM** (nécessitant une analyse sémantique ou contextuelle) :*
 
 | À toujours remplacer (Identifiants directs) | Contextuel (Quasi-identifiants) |
 | :--- | :--- |
-| • IBAN<br>• N° de sécurité sociale<br>• N° de carte bleue<br>• Adresse e-mail<br>• N° de téléphone<br>• N° de carte d'identité / Passeport<br>• N° de permis de conduire<br>• N° d'étudiant<br>• Adresse IP<br>• Date de naissance<br>• Coordonnées GPS<br>• Plaque d'immatriculation<br>• Adresse postale | • Prénom<br>• Nom<br>• Ville<br>• Poste exercé<br>• Nom d'entreprise<br>• Nom d'association<br>• Pseudo<br>• Nationalité<br>• Dates (hors naissance) |
-
+| <span style="color: #1E88E5;">• IBAN</span><br><span style="color: #1E88E5;">• N° de sécurité sociale</span><br><span style="color: #1E88E5;">• N° de carte bleue</span><br><span style="color: #1E88E5;">• Adresse e-mail</span><br><span style="color: #1E88E5;">• N° de téléphone</span><br><span style="color: #1E88E5;">• N° de carte d'identité / Passeport</span><br><span style="color: #1E88E5;">• N° de permis de conduire</span><br><span style="color: #1E88E5;">• N° d'étudiant</span><br><span style="color: #1E88E5;">• Adresse IP</span><br><span style="color: #E53935;">• Date de naissance</span><br><span style="color: #1E88E5;">• Coordonnées GPS</span><br><span style="color: #1E88E5;">• Plaque d'immatriculation</span><br><span style="color: #E53935;">• Adresse postale</span> | <span style="color: #E53935;">• Prénom</span><br><span style="color: #E53935;">• Nom</span><br><span style="color: #E53935;">• Ville</span><br><span style="color: #E53935;">• Poste exercé</span><br><span style="color: #E53935;">• Nom d'entreprise</span><br><span style="color: #E53935;">• Nom d'association</span><br><span style="color: #E53935;">• Pseudo</span><br><span style="color: #E53935;">• Nationalité</span><br><span style="color: #E53935;">• Dates (hors naissance)</span> |
 
 #### Classification par méthode de détection
 
