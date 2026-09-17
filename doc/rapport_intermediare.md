@@ -150,6 +150,22 @@ Le critère de répartition entre les deux méthodes peut se résumer ainsi : to
 
 ### Stratégie de Test
 
+La stratégie de test vise à valider le bon fonctionnement technique de l'architecture logicielle via la suite automatisée `pytest` et `pytest-asyncio` :
+
+* **Tests unitaires des briques logicielles :**
+  * **Expressions régulières :** validation des motifs sur des exemples de formats valides et invalides (clés d'IBAN ou de NIR valides, numéros de téléphone avec ou sans indicatif).
+  * **Moteur de fusion (Merger) :** vérification de la résolution des conflits lorsqu'un Regex et un LLM détectent une même zone avec des délimitations légèrement différentes.
+  * **Moteur de substitution :** vérification qu'un même nom reçoit systématiquement le même pseudonyme dans tout le document (maintien de l'état).
+  * **Validation de sortie (Couche 3 de sécurité) :** test des fonctions vérifiant que le format JSON est respecté et que les index de début/fin renvoyés par le LLM tombent bien dans le texte.
+
+* **Tests d'intégration de la couche d'accès aux données (DAO) :**
+  * Validation des requêtes SQL manuelles écrites avec `psycopg` sur une base de données de test (création d'utilisateurs, insertion des métadonnées d'audit).
+  * Contrôle de non-régression : s'assurer qu'aucune fonction n'insère de texte brut en base.
+
+* **Tests des endpoints de l'API (FastAPI TestClient) :**
+  * Test des routes d'authentification et de soumission de document.
+  * **Test du mode dégradé :** simulation d'un échec de connexion au LLM pour vérifier que l'API renvoie bien le résultat des regex seules avec un statut adapté sans générer d'erreur 500.
+
 
 
 ### Benchmark de l'application
