@@ -466,7 +466,115 @@ SESSION_UTILISATEUR existe explicitement pour tracer non seulement qui a fait un
 
 Le schéma n'inclut pas de colonne de chiffrement : le texte original n'est pas stocké, et le texte anonymisé n'est stocké qu'en clair (txt_caviarde dans DOCUMENT), car la redaction est irréversible par design. Les métadonnées de traçabilité (hash SHA256 du PII, positions exactes, timestamps) demeurent interrogeables pour auditer la conformité et détecter les anomalies, sans jamais risquer de recomposition du PII original
 
-## Diagramme de classe 
+## Diagramme de classe
+
+Le diagramme ci-dessous présente les classes structurantes de l'application. Il se lit en suivant le trajet d'un document, de sa soumission à la trace qu'il laisse.
+
+```mermaid
+classDiagram
+    direction TB
+
+    class Document {
+        +str content
+        +RedactionContext context
+        +sha256() str
+    }
+
+    class RedactionContext {
+        +Optional~int~ population_size
+        +Audience audience
+    }
+
+    class PiiEntity {
+        +int start
+        +int end
+        +PiiType pii_type
+        +float confidence
+        +str detector
+        +overlaps(PiiEntity other) bool
+        +matches(str original_text) bool
+    }
+
+    class PiiType {
+        <<enumeration>>
+        +category() PiiCategory
+        +label() str
+    }
+
+    class PiiCategory {
+        <<enumeration>>
+        DIRECT
+        QUASI
+    }
+
+    class DetectionOutcome {
+        +list~PiiEntity~ entities
+        +list~str~ detectors_used
+        +degraded() bool
+    }
+
+    class PiiDetector {
+        <<interface>>
+        +str name
+        +detect(str text) list~PiiEntity~
+        +is_available() bool
+    }
+
+    class RedactionStrategy {
+        <<interface>>
+        +str name
+        +apply(str text, list~PiiEntity~ entities) RedactionResult
+    }
+
+    class DecisionRule {
+        +select(list~PiiEntity~ entities) list~PiiEntity~
+    }
+
+    class DetectionService {
+        +detect(str text) DetectionOutcome
+    }
+
+    class RedactionService {
+        +redact(Document doc, StrategyName name) RedactionResponse
+    }
+
+    class ProcessingLog {
+        +str document_sha256
+        +int pii_total
+        +list~str~ detectors_used
+        +bool llm_available
+    }
+
+    Document *-- RedactionContext
+    DetectionService --> Document : analyse
+    DetectionService "1" o-- "1..*" PiiDetector
+    DetectionService --> DetectionOutcome : produit
+    DetectionOutcome "1" o-- "0..*" PiiEntity
+    PiiEntity --> PiiType
+    PiiType --> PiiCategory
+    RedactionService --> DetectionService
+    RedactionService --> DecisionRule
+    RedactionService "1" o-- "2..*" RedactionStrategy
+    DecisionRule ..> RedactionContext : consulte
+    DecisionRule ..> PiiCategory : arbitre sur
+    DetectionService ..> ProcessingLog : trace
+```
+
+**En entrée**, l'utilisateur soumet un texte accompagné du contexte dans lequel il sera publié : `Document` porte le contenu, `RedactionContext` la taille de la population de référence et le public visé.
+
+**La détection.** `DetectionService` interroge tous les détecteurs enregistrés. Tous respectent la même interface `PiiDetector`, ce qui lui permet de les lancer en parallèle sans savoir lequel repose sur des expressions régulières et lequel interroge un modèle de langage. Chacun renvoie une liste de `PiiEntity` : non pas du texte, mais des positions dans le document, assorties d'un type et d'un niveau de confiance.
+
+**La fusion.** Les détecteurs se chevauchent et se contredisent. Une règle déterministe arbitre ces conflits et produit un `DetectionOutcome`, qui rassemble les entités retenues et l'état du traitement — notamment les détecteurs indisponibles, puisque l'application doit continuer à fonctionner si le modèle de langage est hors service.
+
+**La décision.** `DecisionRule` détermine ce qui est effectivement caviardé. Un identifiant direct l'est systématiquement ; un quasi-identifiant dépend du contexte, car une information n'identifie une personne que relativement à la population dont elle est tirée.
+
+**Le caviardage.** La `RedactionStrategy` choisie par l'utilisateur réécrit le document. C'est la seconde interface : masquage et pseudonymisation sont interchangeables, et le choix appartient à l'utilisateur.
+
+**La trace.** `ProcessingLog` conserve une empreinte du document, des compteurs et la liste des détecteurs utilisés, jamais son contenu.
+
+Les deux interfaces `PiiDetector` et `RedactionStrategy` constituent les seuls points du système où plusieurs implémentations coexistent. Les isoler permet d'ajouter un détecteur ou une stratégie sans modifier le reste du code, et de tester la logique métier sans base de données ni modèle de langage.
+
+> Le détail par fonctionnalité — détection, caviardage, gestion des comptes et journalisation — fait l'objet de trois diagrammes complémentaires disponibles dans `doc/class_diagram.md`.
 
 ## Diagramme de séquence
 
