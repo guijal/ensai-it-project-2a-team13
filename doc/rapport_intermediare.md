@@ -493,11 +493,13 @@ classDiagram
     }
 
     class PiiType {
+        <<enumeration>>
         +category() PiiCategory
         +label() str
     }
 
     class PiiCategory {
+        <<enumeration>>
         DIRECT
         QUASI
     }
@@ -509,12 +511,14 @@ classDiagram
     }
 
     class PiiDetector {
+        <<interface>>
         +str name
         +detect(str text) list~PiiEntity~
         +is_available() bool
     }
 
     class RedactionStrategy {
+        <<interface>>
         +str name
         +apply(str text, list~PiiEntity~ entities) RedactionResult
     }
@@ -553,21 +557,133 @@ classDiagram
     DetectionService ..> ProcessingLog : trace
 ```
 
-**En entrée**, l'utilisateur soumet un texte accompagné du contexte dans lequel il sera publié : `Document` porte le contenu, `RedactionContext` la taille de la population de référence et le public visé.
+Tout commence par `Document`, qui porte le texte soumis, et `RedactionContext`, qui décrit le contexte de publication : la taille de la population de référence et le public visé. `DetectionService` prend le relais et interroge tous les détecteurs enregistrés. Ceux-ci respectent la même interface `PiiDetector`, ce qui lui permet de les lancer en parallèle sans savoir lequel repose sur des expressions régulières et lequel interroge un modèle de langage. Chacun renvoie des `PiiEntity` : non pas du texte, mais des positions dans le document, assorties d'un type et d'un niveau de confiance.
 
-**La détection.** `DetectionService` interroge tous les détecteurs enregistrés. Tous respectent la même interface `PiiDetector`, ce qui lui permet de les lancer en parallèle sans savoir lequel repose sur des expressions régulières et lequel interroge un modèle de langage. Chacun renvoie une liste de `PiiEntity` : non pas du texte, mais des positions dans le document, assorties d'un type et d'un niveau de confiance.
-
-**La fusion.** Les détecteurs se chevauchent et se contredisent. Une règle déterministe arbitre ces conflits et produit un `DetectionOutcome`, qui rassemble les entités retenues et l'état du traitement — notamment les détecteurs indisponibles, puisque l'application doit continuer à fonctionner si le modèle de langage est hors service.
-
-**La décision.** `DecisionRule` détermine ce qui est effectivement caviardé. Un identifiant direct l'est systématiquement ; un quasi-identifiant dépend du contexte, car une information n'identifie une personne que relativement à la population dont elle est tirée.
-
-**Le caviardage.** La `RedactionStrategy` choisie par l'utilisateur réécrit le document. C'est la seconde interface : masquage et pseudonymisation sont interchangeables, et le choix appartient à l'utilisateur.
-
-**La trace.** `ProcessingLog` conserve une empreinte du document, des compteurs et la liste des détecteurs utilisés, jamais son contenu.
+Comme les détecteurs se chevauchent et se contredisent, une règle déterministe arbitre ces conflits et produit un `DetectionOutcome`, qui rassemble les entités retenues et l'état du traitement — notamment les détecteurs indisponibles, puisque l'application doit continuer de fonctionner si le modèle de langage est hors service. `DecisionRule` détermine ensuite ce qui sera effectivement caviardé : un identifiant direct l'est systématiquement, tandis qu'un quasi-identifiant dépend du contexte, une information n'identifiant une personne que relativement à la population dont elle est tirée. La `RedactionStrategy` choisie par l'utilisateur réécrit alors le document, et `ProcessingLog` conserve une empreinte, des compteurs et la liste des détecteurs utilisés, jamais le contenu lui-même.
 
 Les deux interfaces `PiiDetector` et `RedactionStrategy` constituent les seuls points du système où plusieurs implémentations coexistent. Les isoler permet d'ajouter un détecteur ou une stratégie sans modifier le reste du code, et de tester la logique métier sans base de données ni modèle de langage.
 
-> Le détail par fonctionnalité — détection, caviardage, gestion des comptes et journalisation — fait l'objet de trois diagrammes complémentaires disponibles dans `doc/class_diagram.md`.
+### Détection des données personnelles
+
+```mermaid
+classDiagram
+    direction LR
+
+    class PiiDetector {
+        <<interface>>
+        +str name
+        +detect(str text) list~PiiEntity~
+        +is_available() bool
+    }
+
+    class RegexDetector {
+        +detect(str text) list~PiiEntity~
+    }
+
+    class RegexPattern {
+        +PiiType pii_type
+        +Pattern regex
+        +float confidence
+        +Optional~Callable~ validator
+    }
+
+    class Validators {
+        <<module>>
+        +is_valid_nir(str value) bool
+        +is_valid_iban(str value) bool
+        +is_valid_luhn(str value) bool
+    }
+
+    class LlmDetector {
+        +detect(str text) list~PiiEntity~
+        +is_available() bool
+        -locate(str text, str value) list~tuple~
+    }
+
+    class LlmClient {
+        +complete(str system, str user) str
+        +is_available() bool
+    }
+
+    class NerDetector {
+        +detect(str text) list~PiiEntity~
+    }
+
+    class SystemPrompt {
+        +build(str text) str
+    }
+
+    class InjectionPrefilter {
+        +scan(str text) bool
+    }
+
+    class OutputValidator {
+        +keep_valid(str text, list~PiiEntity~ raw) list~PiiEntity~
+    }
+
+    class DetectionService {
+        +detect(str text) DetectionOutcome
+    }
+
+    PiiDetector <|-- RegexDetector
+    PiiDetector <|-- LlmDetector
+    PiiDetector <|-- NerDetector
+    RegexDetector "1" *-- "1..*" RegexPattern
+    RegexPattern ..> Validators : "clé de contrôle"
+    LlmDetector --> LlmClient
+    LlmDetector ..> SystemPrompt
+    LlmDetector ..> InjectionPrefilter
+    LlmDetector ..> OutputValidator
+    DetectionService "1" o-- "1..*" PiiDetector
+```
+
+Trois détecteurs implémentent l'interface commune : les expressions régulières pour les données à format fixe, un modèle de langage pour les éléments en texte libre, et un modèle de reconnaissance d'entités nommées. Chaque motif susceptible de porter une clé de contrôle — numéro de sécurité sociale, IBAN, SIRET — est adossé à un validateur, car une expression régulière ne peut dire que « cela ressemble à un NIR » là où le validateur établit que c'en est un ; sans lui, toute suite de quinze chiffres serait caviardée et le document deviendrait illisible. La méthode `is_available()` porte à elle seule le mode dégradé : seuls les détecteurs dépendant d'un service extérieur la redéfinissent, et `DetectionService` écarte ceux qui se déclarent indisponibles avant de lancer les autres. Enfin, le durcissement contre les injections de prompt — prompt système, préfiltrage et validation de sortie — s'insère autour du détecteur LLM en passant par l'interface, sans jamais modifier son code.
+
+### Caviardage du document
+
+```mermaid
+classDiagram
+    direction TB
+
+    class RedactionStrategy {
+        <<interface>>
+        +str name
+        +apply(str text, list~PiiEntity~ entities) RedactionResult
+    }
+
+    class RedactionResult {
+        +str text
+        +int replacements
+        +dict mapping
+    }
+
+    class MaskingStrategy {
+        +apply(str text, list~PiiEntity~ entities) RedactionResult
+    }
+
+    class PseudonymizationStrategy {
+        +apply(str text, list~PiiEntity~ entities) RedactionResult
+        -substitute_for(PiiEntity entity) str
+    }
+
+    class DecisionRule {
+        +select(list~PiiEntity~ entities) list~PiiEntity~
+        -must_redact(PiiEntity entity) bool
+    }
+
+    class RedactionService {
+        +redact(Document doc, StrategyName name) RedactionResponse
+    }
+
+    RedactionStrategy <|-- MaskingStrategy
+    RedactionStrategy <|-- PseudonymizationStrategy
+    RedactionStrategy ..> RedactionResult : produit
+    RedactionService "1" o-- "2..*" RedactionStrategy
+    RedactionService --> DecisionRule
+    DecisionRule ..> RedactionContext : consulte
+```
+
+Les deux stratégies exigées, le masquage et la pseudonymisation cohérente, sont interchangeables derrière `RedactionStrategy` : `RedactionService` en tient un registre et applique celle que l'utilisateur a demandée, le choix ne revenant jamais au développeur. `DecisionRule` est isolée dans sa propre classe plutôt que dispersée en conditions, car elle constitue un livrable du dossier d'analyse et doit rester testable indépendamment : un même quasi-identifiant doit être caviardé dans une petite structure et laissé dans une grande population. Les implémentations travaillent exclusivement sur les positions et substituent de la fin du document vers le début, car remplacer de gauche à droite décalerait toutes les positions suivantes, et une substitution par simple recherche de texte atteindrait aussi l'intérieur d'autres mots.
 
 ## Diagramme de séquence
 
