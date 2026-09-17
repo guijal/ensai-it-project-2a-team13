@@ -415,7 +415,7 @@ erDiagram
         int user_id FK
         string filename
         string statut
-        hash txt_caviarde
+        text txt_caviarde
         int cmb_char_original
         int pii_compteur
         date fait_le
@@ -428,7 +428,7 @@ erDiagram
     PII_DETECTE {
         int detection_id PK
         int doc_id FK
-        text pii_originale
+        string pii_originale_hash
         string pseudo_assigne
         string masque_assigne
         string detecte_par
@@ -444,7 +444,6 @@ erDiagram
         string pii_hash
         string pseudo_assigne
         string masque_assigne
-        int cmb_occurence
         date fait_le
     }
 
@@ -478,7 +477,7 @@ Nous avons fondé notre conception de la BDD sur trois principes fondamentaux : 
 
 **Authentification et gestion des rôles**
 
-La couche d'authentification s'appuie sur la table UTILISATEUR, où chaque compte dispose d'un mot de passe stocké (mdp_hash) pour garantir l'irréversibilité des credentials. Le schéma discrimine trois niveaux d'accès via le champ role : utilisateur standard (traitement de documents), superviseur (révision et validation), et administrateur (gestion des organisations et rétention des logs). Cette hiérarchie est complétée par SESSION_UTILISATEUR, qui matérialise chaque session active avec un identifiant unique (UUID session_id), un token de session, l'adresse IP de connexion, le user-agent du client, et une date d'expiration. Cette séparation permet d'auditer précisément qui agit, d'où et pendant combien de temps, tout en révoquant les sessions compromises sans altérer les données utilisateur sous-jacentes.
+La couche d'authentification s'appuie sur la table UTILISATEUR, où chaque compte dispose d'un mot de passe stocké (mdp_hash) pour garantir l'irréversibilité des identifiants. Le schéma discrimine trois niveaux d'accès via le champ role : utilisateur standard (traitement de documents), superviseur (révision et validation), et administrateur (gestion des organisations et rétention des logs). Cette hiérarchie est complétée par SESSION_UTILISATEUR, qui matérialise chaque session active avec un identifiant unique (UUID session_id), un token de session, l'adresse IP de connexion, le user-agent du client, et une date d'expiration. Cette séparation permet d'auditer précisément qui agit, d'où et pendant combien de temps, tout en révoquant les sessions compromises sans altérer les données utilisateur sous-jacentes.
 
 **Protection du PII et caviardage**
 
@@ -486,7 +485,7 @@ La table CARTOGRAPHIE_PSEUDO_MASQUE utilise un hash SHA256 du PII original plut�
 
 **Séparation entre détection et cartographie**
 
-Les tables PII_DETECTE et CARTOGRAPHIE_PSEUDO_MASQUE sont intentionnellement distinctes. PII_DETECTE enregistre chaque détection avec ses positions exactes et ses métadonnées (position_debut, position_fin, detecte_par) pour la traçabilité document-par-document. CARTOGRAPHIE_PSEUDO_MASQUE, quant à elle, maintient l'unicité de la pseudonymisation/masquage en s'appuyant sur le hash SHA256, et comptabilise les occurrences pour mesurer l'impact du caviardage (cmb_occurence). Cette séparation, bien qu'elle ajoute une table, offre une flexibilité accrue pour des audits granulaires et permet de détecter les mutations du PII au fil du temps.
+Les tables PII_DETECTE et CARTOGRAPHIE_PSEUDO_MASQUE sont intentionnellement distinctes. PII_DETECTE enregistre chaque détection avec ses positions exactes et ses métadonnées (position_debut, position_fin, detecte_par) via un hash SHA256 du PII pour la traçabilité document-par-document, garantissant qu'aucune donnée sensible brute n'est conservée. CARTOGRAPHIE_PSEUDO_MASQUE, quant à elle, maintient l'unicité de la pseudonymisation/masquage en s'appuyant sur le hash SHA256. Cette séparation, bien qu'elle ajoute une table, offre une flexibilité accrue pour des audits granulaires et permet de détecter les mutations du PII au fil du temps.
 
 **Journalisation et consultation indépendantes du cycle de vie**
 
