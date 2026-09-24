@@ -414,7 +414,7 @@ erDiagram
         date fait_le
     }
 
-    subgraph TRACABILITE
+    subgraph TRACABILITE ["TRACABILITÉ"]
         AUDIT_LOG {
             int log_id PK
             int org_id FK
@@ -712,12 +712,6 @@ sequenceDiagram
 > **Note :** *Le diagramme ci-dessus présente une version simplifiée du flux d'exécution afin de faciliter la lisibilité générale. Les interactions internes détaillées du « Moteur de caviardage » (parallélisation asynchrone entre le moteur Regex et l'adaptateur LLM, résolution des chevauchements d'intervalles par le module de fusion, et gestion d'état du moteur de substitution) sont regroupées ici au sein d'un seul bloc logique.*
 
 ### Description du flux :
-1. **Saisie et paramétrage :** L'utilisateur soumet son document texte via l'interface et sélectionne le mode de détection (Regex seul ou Hybride) ainsi que la stratégie de caviardage (balises indexées ou pseudonymisation cohérente).
-2. **Routage de la requête :** Le Frontend transmet la demande à l'API via une requête HTTP POST sécurisée.
-3. **Exécution métier :** L'API délègue l'opération au Moteur de caviardage, qui encapsule successivement le pré-filtrage de sécurité, la détection des PII et la substitution.
-4. **Gestion de la réponse :**
-   * **En cas d'injection suspectée :** le traitement est interrompu et l'API renvoie une erreur `HTTP 400`, affichée sous forme d'alerte de sécurité sur l'interface.
-   * **En cas de succès :** le moteur renvoie le texte caviardé et les PII annotées. L'API enregistre les métadonnées de traçabilité en base de données (horodatage, hash SHA-256, volumétrie de PII sans stocker le contenu brut), puis renvoie un code `HTTP 200` permettant au Frontend d'afficher le résultat.
-
-
-****
+1. **Saisie :** L'utilisateur soumet son texte et configure la détection (Regex seul ou Hybride) et la stratégie (balises ou pseudonymes).
+2. **Exécution :** L'API délègue au Moteur qui gère le filtrage de sécurité, la détection des PII et la substitution.
+3. **Réponse :** Si une injection est suspectée, l'API renvoie une erreur `HTTP 400` (alerte rouge). Sinon, le texte caviardé et les PII sont renvoyés (`HTTP 200`) et les métadonnées (hash SHA-256, volumétrie) sont tracées en base sans conserver les données brutes.
