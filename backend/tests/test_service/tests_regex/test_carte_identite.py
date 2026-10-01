@@ -1,4 +1,4 @@
-from src.service.detecteur_regex.py import carte_identite_regex
+from src.service.detecteur_regex import carte_identite_regex
 
 
 def test_carte_identite_valide():

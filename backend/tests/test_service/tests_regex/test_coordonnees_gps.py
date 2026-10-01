@@ -1,4 +1,4 @@
-from src.service.detecteur_regex.py import coordonnees_gps_regex
+from src.service.detecteur_regex import coordonnees_gps_regex
 
 
 def test_coordonnees_gps_valide():

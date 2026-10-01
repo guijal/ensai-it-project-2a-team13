@@ -1,4 +1,4 @@
-from src.service.detecteur_regex.py import securite_sociale_regex
+from src.service.detecteur_regex import securite_sociale_regex
 
 
 def test_securite_sociale_valide():

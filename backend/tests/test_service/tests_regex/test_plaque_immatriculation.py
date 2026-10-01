@@ -1,4 +1,4 @@
-from src.service.detecteur_regex.py import plaque_immatriculation_regex
+from src.service.detecteur_regex import plaque_immatriculation_regex
 
 
 def test_plaque_immatriculation_valide():
