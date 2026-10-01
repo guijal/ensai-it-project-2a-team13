@@ -1,4 +1,4 @@
-from src.service.detecteur_regex.py import carte_bancaire_regex
+from src.service.detecteur_regex import carte_bancaire_regex
 
 
 def test_carte_bancaire_valide():

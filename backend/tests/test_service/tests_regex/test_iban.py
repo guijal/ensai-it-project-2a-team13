@@ -1,4 +1,4 @@
-from src.service.detecteur_regex.py import iban_regex
+from src.service.detecteur_regex import iban_regex
 
 
 def test_iban_valide():

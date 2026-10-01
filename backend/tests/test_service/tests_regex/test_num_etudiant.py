@@ -1,4 +1,4 @@
-from src.service.detecteur_regex.py import numero_etudiant_regex
+from src.service.detecteur_regex import numero_etudiant_regex
 
 
 def test_numero_etudiant_valide():

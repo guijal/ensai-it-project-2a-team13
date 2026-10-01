@@ -1,4 +1,4 @@
-from src.service.detecteur_regex.py import passeport_regex
+from src.service.detecteur_regex import passeport_regex
 
 
 def test_passeport_valide():
