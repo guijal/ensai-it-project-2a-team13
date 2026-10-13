@@ -49,6 +49,47 @@ sequenceDiagram
     Controller-->>Client: 200 OK + JSON, ou 404
 ```
 
+## Détection par modèle de langage
+
+Le paquet `service/llm/` détecte les données sans format fixe (noms, prénoms, adresses, villes,
+fonctions, employeurs…) et le durcit contre l'injection de prompt (F5) :
+
+| Classe | Fichier | Rôle |
+| --- | --- | --- |
+| `LlmDetector` | `llm_detector.py` | Implémente `PiiDetector` : appelle le modèle et positionne ses réponses |
+| `LlmClient` | `llm_client.py` | Client HTTP compatible OpenAI (Ollama ou SSPCloud) |
+| `SystemPrompt` | `system_prompt.py` | Prompt système strict et schéma JSON imposé à la réponse |
+| `InjectionPrefilter` | `injection_prefilter.py` | Repère les motifs d'injection connus |
+| `OutputValidator` | `output_validator.py` | Rejette les entités incohérentes avec le document |
+
+Le modèle ne donne jamais de positions : il cite le texte, et le détecteur retrouve ces citations
+dans le document. Une citation introuvable est une invention et elle est rejetée.
+
+`detect()` est synchrone, comme l'interface `PiiDetector`. La couche service l'exécute dans un
+fil d'exécution, ce qui laisse la boucle d'événements libre et permet de lancer les détecteurs en
+parallèle :
+
+```python
+await asyncio.gather(*(asyncio.to_thread(d.detect, text) for d in detecteurs))
+```
+
+Si le modèle est injoignable, `is_available()` renvoie `False` et `detect()` lève une `LlmError`,
+jamais une liste vide : la couche service poursuit alors avec les expressions régulières seules.
+
+**Configuration** : variables `LLM_*` de `.env` (voir `.env.example`). Sans configuration, le
+détecteur vise Ollama en local :
+
+```bash
+ollama pull gemma4:e4b      # puis ollama serve si le service n'est pas déjà lancé
+```
+
+**Tests** : les tests unitaires utilisent un faux client et ne demandent aucun modèle. Les
+scénarios sur modèle réel sont désactivés par défaut ; pour les lancer :
+
+```bash
+LLM_LIVE_TESTS=1 uv run --project backend pytest backend/tests/test_service/tests_llm
+```
+
 ## Fichiers de configuration
 
 Présents à l'identique dans `backend/` et `frontend/` :
