@@ -20,7 +20,7 @@ package-dir = { "" = "src" }
 [tool.ruff]
 line-length = 100
 target-version = "py313"
-src = ["src"]
+src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]
