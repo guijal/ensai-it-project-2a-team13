@@ -63,8 +63,88 @@ def check_authentication(allowed_roles: list[str] | None = None) -> bool:
     return True
 
 
+def inject_custom_css():
+    """Injecte un style CSS haute visibilite pour garantir une lisibilite parfaite (WCAG AAA)
+    notamment pour eviter les polices vertes illisibles sur fond noir/sombre.
+    """
+    custom_css = """
+    <style>
+    /* Lisibilite et contraste des alertes de succes (st.success) */
+    div[data-testid="stAlert"] {
+        border-radius: 8px !important;
+    }
+
+    div[data-testid="stAlert"]:has([data-testid="stNotificationContentSuccess"]),
+    .stSuccess {
+        background-color: #064e3b !important;
+        border: 1px solid #34d399 !important;
+    }
+
+    div[data-testid="stAlert"] [data-testid="stNotificationContentSuccess"],
+    div[data-testid="stAlert"] [data-testid="stNotificationContentSuccess"] p,
+    div[data-testid="stAlert"] [data-testid="stNotificationContentSuccess"] span,
+    div[data-testid="stAlert"] [data-testid="stNotificationContentSuccess"] strong {
+        color: #f0fdf4 !important;
+        font-weight: 500 !important;
+    }
+
+    div[data-testid="stAlert"] [data-testid="stNotificationContentSuccess"] code {
+        background-color: #047857 !important;
+        color: #ffffff !important;
+        font-weight: 600 !important;
+        padding: 2px 6px !important;
+        border-radius: 4px !important;
+    }
+
+    /* Mode clair : contraste optimal vert fonce sur fond menthe douce */
+    @media (prefers-color-scheme: light) {
+        div[data-testid="stAlert"]:has([data-testid="stNotificationContentSuccess"]),
+        .stSuccess {
+            background-color: #ecfdf5 !important;
+            border: 1px solid #10b981 !important;
+        }
+        div[data-testid="stAlert"] [data-testid="stNotificationContentSuccess"],
+        div[data-testid="stAlert"] [data-testid="stNotificationContentSuccess"] p,
+        div[data-testid="stAlert"] [data-testid="stNotificationContentSuccess"] span,
+        div[data-testid="stAlert"] [data-testid="stNotificationContentSuccess"] strong {
+            color: #064e3b !important;
+        }
+        div[data-testid="stAlert"] [data-testid="stNotificationContentSuccess"] code {
+            background-color: #d1fae5 !important;
+            color: #065f46 !important;
+        }
+    }
+
+    /* Blocs de code et commandes terminal : texte clair et net */
+    div[data-testid="stCodeBlock"] pre,
+    div[data-testid="stCode"] pre,
+    pre code {
+        background-color: #0f172a !important;
+        color: #f8fafc !important;
+        font-family: 'Consolas', 'Courier New', monospace !important;
+    }
+
+    /* Remplacement des tokens syntaxiques vert fonce par un vert menthe lumineux et lisible */
+    .token.string, .token.keyword, .token.function, .token.builtin, .token.attr-value {
+        color: #4ade80 !important;
+    }
+
+    /* Metriques Streamlit */
+    div[data-testid="stMetricDelta"] svg {
+        fill: #10b981 !important;
+    }
+    div[data-testid="stMetricDelta"] div {
+        color: #10b981 !important;
+        font-weight: 600 !important;
+    }
+    </style>
+    """
+    st.markdown(custom_css, unsafe_allow_html=True)
+
+
 def render_user_sidebar():
     """Renders user status and quick actions in the Streamlit sidebar."""
+    inject_custom_css()
     with st.sidebar:
         st.markdown("---")
         if is_authenticated():

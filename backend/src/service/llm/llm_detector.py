@@ -112,6 +112,15 @@ class LlmDetector(PiiDetector):
         self._max_chunk_chars = max_chunk_chars
         self._max_confidence = max_confidence
 
+    @property
+    def client(self) -> LlmClient:
+        """Client HTTP utilisé pour interroger le modèle."""
+        return self._client
+
+    def set_client(self, client: LlmClient) -> None:
+        """Met à jour dynamiquement le client HTTP du modèle."""
+        self._client = client
+
     def is_available(self) -> bool:
         """
         Indique si le modèle répond. Faux quand il est éteint ou injoignable : la couche service

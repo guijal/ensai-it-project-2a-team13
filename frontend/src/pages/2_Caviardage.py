@@ -2,6 +2,7 @@ import hashlib
 import re
 
 import streamlit as st
+
 from utils.api_client import api_client
 from utils.auth_guard import check_authentication, render_user_sidebar
 from utils.log_init import get_page_logger
@@ -145,14 +146,19 @@ if submit_btn:
         }
 
         with st.spinner("Traitement en cours (anti-injection, detection et substitution)..."):
-            # Appel API vers le backend
-            response = api_client.post("/api/v1/sanitize", json=payload)
+            # Appel API vers le backend avec le timeout configure par l'utilisateur
+            configured_timeout = float(st.session_state.get("llm_timeout", 90))
+            client_timeout = max(120.0, configured_timeout + 30.0)
+            response = api_client.post("/api/v1/sanitize", json=payload, timeout=client_timeout)
 
             result_data = None
             is_degraded = False
+            degraded_reason = None
 
             if response.get("status_code") == 200:
                 result_data = response.get("data")
+                is_degraded = bool(result_data.get("mode_degrade", False))
+                degraded_reason = result_data.get("degraded_reason")
             elif response.get("status_code") == 400 or (
                 response.get("status_code") == 0 and has_injection
             ):
@@ -164,88 +170,32 @@ if submit_btn:
                 )
                 logger.warning(f"Prompt injection intercepted for doc {doc_hash[:8]}")
                 st.stop()
+            elif response.get("data") == "Timeout":
+                st.error(
+                    f"**Delai d'attente depasse ({int(configured_timeout)}s)**\n\n"
+                    "Le serveur backend n'a pas repondu dans le temps imparti. Verifiez qu'Ollama est actif "
+                    "et que le modele repond via le bouton de test dans **Configuration**."
+                )
+                st.stop()
+            elif response.get("status_code") == 0:
+                st.error(
+                    f"**Impossible de joindre le backend FastAPI sur `{api_client.base_url}` :** "
+                    f"`{response.get('data')}`\n\n"
+                    "Assurez-vous que le serveur backend est bien demarre (`uv run --project backend python backend/src/main.py`)."
+                )
+                st.stop()
             else:
-                # Mode simulation / fallback si le controleur backend /api/v1/sanitize est en cours d'integration
-                is_degraded = "Hybride" in detection_method
-                redacted_text = source_text
-                pii_list = []
-
-                # Detection Regex integree
-                patterns = [
-                    (r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,7}\b", "EMAIL", "EMAIL"),
-                    (r"\b(?:(?:\+|00)33|0)\s*[1-9](?:[\s.-]*\d{2}){4}\b", "TELEPHONE", "TEL"),
-                    (r"[12]\s*\d{2}\s*\d{2}\s*\d{2}\s*\d{3}\s*\d{3}\s*\d{2}", "NIR", "NIR"),
-                    (r"FR\d{2}[0-9A-Z]{4}\d{4}[0-9A-Z]{11}\d{2}", "IBAN", "IBAN"),
-                    (r"\b\d{5}\b", "CODE_POSTAL", "CP"),
-                ]
-
-                counter = 1
-                for pat, pii_type, label in patterns:
-                    for match in re.finditer(pat, redacted_text):
-                        val = match.group(0)
-                        start, end = match.start(), match.end()
-                        mask = (
-                            f"[{label}_{counter}]"
-                            if "Balises" in redaction_strategy
-                            else f"Pseudo_{label}_{counter}"
-                        )
-                        pii_list.append(
-                            {
-                                "type": pii_type,
-                                "valeur": val,
-                                "masque": mask,
-                                "debut": start,
-                                "fin": end,
-                                "detecteur": "RegexDetector",
-                                "confiance": 1.0,
-                            }
-                        )
-                        counter += 1
-
-                # Detection contextuelle pour demo si Hybride
-                if "Hybride" in detection_method:
-                    for name in ["Jean Dupont"]:
-                        if name in redacted_text:
-                            mask = (
-                                f"[NOM_{counter}]"
-                                if "Balises" in redaction_strategy
-                                else "Alexandre Martin"
-                            )
-                            pii_list.append(
-                                {
-                                    "type": "NOM_PRENOM",
-                                    "valeur": name,
-                                    "masque": mask,
-                                    "debut": redacted_text.find(name),
-                                    "fin": redacted_text.find(name) + len(name),
-                                    "detecteur": "LlmDetector",
-                                    "confiance": 0.95,
-                                }
-                            )
-                            counter += 1
-
-                # Remplacement de la fin vers le debut pour preserver les positions
-                pii_sorted = sorted(pii_list, key=lambda x: x["debut"], reverse=True)
-                for item in pii_sorted:
-                    s, e, m = item["debut"], item["fin"], item["masque"]
-                    redacted_text = redacted_text[:s] + m + redacted_text[e:]
-
-                result_data = {
-                    "txt_caviarde": redacted_text,
-                    "pii_detectees": pii_list,
-                    "detecteurs_utilises": ["RegexDetector"]
-                    if not is_degraded
-                    else ["RegexDetector", "LlmDetector"],
-                    "mode_degrade": False,
-                    "doc_hash": doc_hash,
-                }
+                st.error(f"Erreur inattendue de l'API (HTTP {response.get('status_code')}) : {response.get('data')}")
+                st.stop()
 
         # Affichage des alertes de statut
         if is_degraded:
+            extra_msg = f"\n\n*Motif : {degraded_reason}*" if degraded_reason else ""
             st.warning(
                 "**Avertissement : Mode degrade active**\n\n"
-                "Le modele LLM n'a pas pu repondre dans le delai imparti. L'application a automatiquement "
-                "bascule sur le detecteur **Regex seul** pour assurer la continuite du service."
+                "Le modele LLM n'a pas pu repondre dans le delai imparti ou est indisponible. "
+                "L'application a automatiquement bascule sur le detecteur **Regex seul** pour assurer la continuite du service."
+                + extra_msg
             )
 
         st.success(f"Document caviarde avec succes ! Empreinte SHA-256 : `{doc_hash[:16]}...`")

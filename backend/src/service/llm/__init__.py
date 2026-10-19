@@ -4,6 +4,7 @@ from src.service.llm.llm_client import (
     LlmError,
     LlmResponseError,
     LlmUnavailableError,
+    normalize_base_url,
 )
 from src.service.llm.llm_detector import LlmDetector
 from src.service.llm.output_validator import OutputValidator
@@ -19,4 +20,5 @@ __all__ = [
     "LlmUnavailableError",
     "OutputValidator",
     "SystemPrompt",
+    "normalize_base_url",
 ]

@@ -28,7 +28,9 @@ securite_sociale_regex = re.compile(
 )
 
 # 4. Carte bancaire (16 chiffres par blocs de 4 ou continus)
-carte_bancaire_regex = re.compile(r"\b(?:\d{4}[ -]?){3}\d{4}\b")
+carte_bancaire_regex = re.compile(
+    r"(?<!\d)(?<!\d{4}[ -])\d{4}(?:[ -]?\d{4}){3}(?![ -]?\d{4})(?!\d)"
+)
 
 # 5. Carte nationale d'identité (CNI française, 12 chiffres)
 carte_identite_regex = re.compile(r"\b\d{12}\b")
@@ -36,8 +38,8 @@ carte_identite_regex = re.compile(r"\b\d{12}\b")
 # 6. Permis de conduire (format français, 12 chiffres)
 permis_conduire_regex = re.compile(r"\b\d{12}\b")
 
-# 7. Numéro d'étudiant (8 à 9 chiffres)
-numero_etudiant_regex = re.compile(r"\b\d{8,9}\b")
+# 7. Numéro d'étudiant (9 chiffres)
+numero_etudiant_regex = re.compile(r"(?<!\d)\d{9}(?!\d)")
 
 # 8. Téléphone (standards français avec ou sans espaces, indicatif +33 / 0033 ou 0)
 _telephone_pattern = r"(?<!\w)(?:(?:\+|00)33[\s.-]?|0)[1-9](?:[\s.-]?\d{2}){4}(?!\d)"
@@ -47,8 +49,8 @@ numero_telephone_regex = telephone_regex
 # 9. Passeport (9 caractères alphanumériques : 2 chiffres, 2 lettres, 5 chiffres)
 passeport_regex = re.compile(r"\b\d{2}[A-Za-z]{2}\d{5}\b")
 
-# 10. Plaque d'immatriculation (format SIV français AA-123-AA)
-plaque_immatriculation_regex = re.compile(r"\b[A-Z]{2}-\d{3}-[A-Z]{2}\b")
+# 10. Plaque d'immatriculation (format SIV français AA-123-AA, insensible à la casse)
+plaque_immatriculation_regex = re.compile(r"\b[A-Za-z]{2}-\d{3}-[A-Za-z]{2}\b")
 
 # 11. Adresse IP (IPv4 avec octets 0-255, lookahead tolérant la ponctuation finale)
 _octet = r"(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])"

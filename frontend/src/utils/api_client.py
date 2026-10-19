@@ -3,7 +3,7 @@ import os
 import requests
 import streamlit as st
 
-DEFAULT_TIMEOUT = int(os.getenv("BACKEND_TIMEOUT", 5))
+DEFAULT_TIMEOUT = int(os.getenv("BACKEND_TIMEOUT", 120))
 API_URL = os.getenv("BACKEND_URL", "http://localhost:5000")
 
 
@@ -45,12 +45,16 @@ class APIClient:
         """
         url = f"{self.base_url}{path}"
         logger = st.session_state.get("logger")
-        logger.info(f"  {method} {url}")
+        if logger:
+            logger.info(f"  {method} {url}")
 
         # Automatically inject headers (including the token)
         headers = kwargs.pop("headers", {})
         headers.update(self._get_headers())
-        timeout = kwargs.pop("timeout", self.timeout)
+
+        session_timeout = st.session_state.get("llm_timeout")
+        fallback_timeout = max(self.timeout, float(session_timeout) + 15.0) if session_timeout else self.timeout
+        timeout = kwargs.pop("timeout", fallback_timeout)
 
         try:
             response = self.session.request(

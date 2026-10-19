@@ -102,6 +102,7 @@ class LlmClient:
         Raises:
             ValueError: si l'adresse est invalide ou désigne un fournisseur commercial.
         """
+        base_url = normalize_base_url(base_url)
         _check_sovereignty(base_url)
         if timeout <= 0:
             raise ValueError("Le délai d'attente doit être strictement positif")
@@ -148,6 +149,27 @@ class LlmClient:
     def model(self) -> str:
         """Identifiant du modèle utilisé."""
         return self._model
+
+    @property
+    def timeout(self) -> float:
+        """Délai maximal d'attente en secondes."""
+        return self._timeout
+
+    def list_models(self) -> list[str]:
+        """Interroge le serveur pour récupérer la liste des modèles servis."""
+        try:
+            response = self._session.get(
+                self._url("/models"),
+                headers=self._headers(),
+                timeout=min(self._timeout, 3.0),
+            )
+            if response.status_code == 200:
+                models = _served_models(response)
+                if models is not None:
+                    return models
+        except Exception as exc:
+            logger.debug("Impossible de lister les modèles : %s", exc)
+        return []
 
     def __repr__(self) -> str:
         # La clé d'API n'apparaît jamais, même dans une trace de débogage.
@@ -274,6 +296,20 @@ class LlmClient:
         if self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"
         return headers
+
+
+def normalize_base_url(base_url: str) -> str:
+    """Normalise l'adresse de base du LLM (ajoute /v1 pour Ollama si absent)."""
+    url = base_url.rstrip("/")
+    if not url:
+        return url
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if (host in {"localhost", "127.0.0.1", "ollama"} or parsed.port == 11434) and not (
+        url.endswith("/v1") or url.endswith("/api")
+    ):
+        return f"{url}/v1"
+    return url
 
 
 def _check_sovereignty(base_url: str) -> None:

@@ -1,6 +1,5 @@
-import time
-
 import streamlit as st
+
 from utils.api_client import api_client
 from utils.auth_guard import check_authentication, render_user_sidebar
 from utils.log_init import get_page_logger
@@ -25,6 +24,21 @@ st.markdown(
 
 st.markdown("---")
 
+# 1. Recuperation de la configuration active depuis le backend
+backend_config = {}
+installed_models = []
+try:
+    res = api_client.get("/api/v1/config/llm")
+    if res.get("status_code") == 200 and isinstance(res.get("data"), dict):
+        backend_config = res["data"]
+        installed_models = backend_config.get("installed_models", [])
+except Exception as exc:
+    logger.debug(f"Impossible de recuperer la config backend : {exc}")
+
+active_model = backend_config.get("model", st.session_state.get("llm_model", "qwen3.5:2b"))
+active_url = backend_config.get("base_url", st.session_state.get("llm_base_url", "http://localhost:11434"))
+active_timeout = int(backend_config.get("timeout", st.session_state.get("llm_timeout", 30)))
+
 col_prov, col_test = st.columns([3, 2])
 
 with col_prov:
@@ -37,72 +51,156 @@ with col_prov:
         index=0 if current_provider == "Ollama (local)" else 1,
         help="Ollama s'execute sur votre machine. Le SSPCloud utilise les clusters GPU de l'ecole.",
     )
-
     st.session_state["llm_provider"] = provider_choice
 
     if provider_choice == "Ollama (local)":
         st.info("Mode Local : L'inference s'effectue sans aucune connexion sortante.")
-        st.text_input("URL d'ecoute Ollama :", value="http://localhost:11434", key="ollama_url")
-        model_name = st.selectbox(
-            "Modele Ollama charge :",
-            ["mistral:latest", "llama3.2:latest", "qwen2.5:latest"],
-            key="ollama_model",
+        ollama_url = st.text_input(
+            "URL d'ecoute Ollama :",
+            value=active_url if "11434" in active_url else "http://localhost:11434",
+            help="Adresse du serveur Ollama local (ex: http://localhost:11434).",
         )
+
+        st.markdown("**Choix ou saisie du modele Ollama :**")
+
+        # Liste de modeles suggeres + modeles reellement installes dans Ollama
+        suggestions = ["qwen3.5:2b", "qwen2.5:latest", "llama3.2:latest", "mistral:latest"]
+        all_options = []
+        if installed_models:
+            all_options.extend([f"📦 {m} (Installe)" for m in installed_models])
+        for s in suggestions:
+            if s not in installed_models:
+                all_options.append(f"⚡ {s}")
+        all_options.append("✍️ Saisie libre d'un autre modele...")
+
+        def _clean_option(opt: str) -> str:
+            return opt.replace("📦 ", "").replace(" (Installe)", "").replace("⚡ ", "")
+
+        selected_opt = st.selectbox(
+            "Modeles detectes ou recommandes :",
+            all_options,
+            index=0 if all_options else None,
+            help="Selectionnez un modele ou choisissez 'Saisie libre' pour saisir n'importe quel tag Ollama.",
+        )
+
+        if "Saisie libre" in selected_opt:
+            target_model = st.text_input(
+                "Nom exact du modele Ollama :",
+                value=active_model,
+                help="Exemple : qwen3.5:2b, qwen2.5:3b, llama3.2:1b, etc.",
+            ).strip()
+        else:
+            target_model = _clean_option(selected_opt)
+            # Champ de saisie pour ajustement fin ou confirmation
+            target_model = st.text_input(
+                "Nom du modele selectionne :",
+                value=target_model,
+                help="Vous pouvez modifier ce nom directement pour cibler un autre tag.",
+            ).strip()
+
+        api_key_val = None
+        target_url = ollama_url
+
     else:
-        st.info(
-            "Mode SSPCloud : Utilisation du service d'inference securise de la plateforme Onyxia."
-        )
-        st.text_input(
+        st.info("Mode SSPCloud : Utilisation du service d'inference securise de la plateforme Onyxia.")
+        target_url = st.text_input(
             "URL de l'API SSPCloud :",
-            value="https://api.sspcloud.fr/llm/v1",
+            value="https://llm.lab.sspcloud.fr/api",
             key="sspcloud_url",
         )
-        model_name = st.selectbox(
+        target_model = st.text_input(
             "Modele SSPCloud :",
-            ["mistral-7b-instruct", "llama-3-8b-instruct"],
+            value="mistral-7b-instruct",
             key="sspcloud_model",
+        )
+        api_key_val = st.text_input(
+            "Cle d'API SSPCloud (LLM_API_KEY) :",
+            type="password",
+            value=st.session_state.get("llm_api_key", ""),
+            help="Cle d'API generee dans Parametres > Compte sur llm.lab.sspcloud.fr",
         )
 
     st.markdown("---")
     st.subheader("2. Parametres d'execution")
     timeout_val = st.slider(
         "Timeout maximal par document (secondes) :",
-        min_value=2,
-        max_value=30,
-        value=5,
+        min_value=5,
+        max_value=90,
+        value=min(max(active_timeout, 5), 90),
         help="Au-dela de cette duree, le traitement bascule automatiquement sur les Regex seules.",
     )
-    st.session_state["llm_timeout"] = timeout_val
+
+    save_btn = st.button("💾 Enregistrer la configuration", type="primary", use_container_width=True)
+
+    if save_btn:
+        payload = {
+            "base_url": target_url,
+            "model": target_model,
+            "timeout": float(timeout_val),
+            "api_key": api_key_val,
+        }
+        with st.spinner("Enregistrement de la configuration dans le backend..."):
+            save_res = api_client.post("/api/v1/config/llm", json=payload)
+            if save_res.get("status_code") == 200:
+                st.session_state["llm_model"] = target_model
+                st.session_state["llm_base_url"] = target_url
+                st.session_state["llm_timeout"] = timeout_val
+                st.success(f"Configuration enregistree avec succes ! Modele actif : `{target_model}`")
+
+                # Verification si le modele est installe localement
+                data = save_res.get("data", {})
+                is_avail = data.get("is_available", False)
+                if not is_avail and provider_choice == "Ollama (local)":
+                    st.warning(
+                        f"Le modele `{target_model}` n'est pas encore telecharge dans votre Ollama local.\n\n"
+                        f"Pour le recuperer, ouvrez votre terminal et executez :\n\n"
+                        f"```powershell\nollama pull {target_model}\n```"
+                    )
+                elif is_avail:
+                    st.info(f"Le modele `{target_model}` est pret et operationnel.")
+            else:
+                err_msg = save_res.get("data", "Erreur lors de la mise a jour")
+                st.error(f"Echec de la mise a jour : {err_msg}")
 
 with col_test:
     st.subheader("3. Test de connectivite & Sante")
 
     with st.container(border=True):
-        st.write(f"**Fournisseur selectionne :** `{provider_choice}`")
-        st.write(f"**Modele cible :** `{model_name}`")
-        st.write(f"**Timeout configure :** `{timeout_val}s`")
+        st.write(f"**Fournisseur configure :** `{provider_choice}`")
+        st.write(f"**Modele cible :** `{target_model}`")
+        st.write(f"**URL d'acces :** `{target_url}`")
+        st.write(f"**Timeout maximal :** `{timeout_val}s`")
 
-        if st.button("Tester la connectivite LLM", type="primary", use_container_width=True):
-            with st.spinner("Ping du service d'inference en cours..."):
-                t0 = time.time()
-                # Test vers l'API backend
-                res = api_client.get("/health")
-                elapsed_ms = int((time.time() - t0) * 1000)
+        if st.button("🔍 Tester la connectivite LLM", use_container_width=True):
+            with st.spinner("Test reel du service d'inference LLM en cours..."):
+                test_res = api_client.post(
+                    "/api/v1/config/llm/test",
+                    timeout=max(60.0, float(timeout_val) + 15.0),
+                )
+                if test_res.get("status_code") == 200:
+                    data = test_res.get("data", {})
+                    success = data.get("success", False)
+                    lat = data.get("latency_ms", 0)
+                    msg = data.get("message", "")
 
-                # Simulation de disponibilite selon le fournisseur
-                st.write("")
-                st.success("**Service d'inference operationnel**")
-                st.write(f"**Latence mesuree :** `{elapsed_ms} ms`")
-                st.write("**Reponse du modele :** `Pret pour l'extraction de PII`")
-                st.write("**Filtre anti-injection :** `Actif`")
+                    if success:
+                        st.success(f"**Modele en ligne et operationnel** (`{lat} ms`)")
+                        st.write(f"- Reponse : `{msg}`")
+                        st.write("- Mode degrade : `Inactif (Service nominal)`")
+                    else:
+                        st.warning(f"**Modele non joignable ou non installe** (`{lat} ms`)")
+                        st.write(f"- Diagnostic : {msg}")
+                        st.write("- Mode degrade : `Actif (Repli automatique sur Regex)`")
+                else:
+                    st.error("Impossible de joindre l'API backend pour tester le LLM.")
 
 st.markdown("---")
 with st.expander("Rappel sur les criteres de souverainete et d'evaluation"):
     st.markdown(
         """
         - **Zero fuite :** Aucune API commerciale tierce (OpenAI, Anthropic, etc.) n'est sollicitee.
-        - **Mode degrade resilient :** Si le service LLM est indisponible ou depasse le delai de 5s,
-          le moteur bascule instantanement sur le detecteur par expressions regulieres.
-        - **Objectif de latence :** Temps d'inference vise inferieur a 5 secondes pour un document standard.
+        - **Mode degrade resilient :** Si le service LLM est indisponible ou depasse le delai imparti,
+          le moteur bascule instantanement sur le detecteur par expressions regulieres sans planter.
+        - **Modeles souverains recommandes :** `qwen3.5:2b`, `qwen2.5:latest`, `llama3.2:latest`, `mistral:latest`.
         """
     )

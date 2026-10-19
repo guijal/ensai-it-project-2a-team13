@@ -20,6 +20,7 @@ def initialize_logs(name: str):
 
     with open(config_file, encoding="utf-8") as stream:
         config = yaml.safe_load(stream)
+        config["disable_existing_loggers"] = False
         logging.config.dictConfig(config)
 
         logging.info("-" * 50)

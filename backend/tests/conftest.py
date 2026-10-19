@@ -1,7 +1,3 @@
-from utils.env_variables import load_environment_variables
-
-load_environment_variables()
-
 """Configuration pytest pour les tests de reconnaissance d'Anonymia.
 
 Le module de détection n'existe pas encore : TOUTE l'adaptation au vrai code
@@ -15,6 +11,10 @@ Labels utilisés : VILLE, POSTE, PSEUDO, ENTREPRISE, NATIONALITE, DATE, ASSOCIAT
 """
 import pytest
 
+from utils.env_variables import load_environment_variables
+
+load_environment_variables()
+
 
 def pytest_configure(config):
     config.addinivalue_line(
@@ -25,14 +25,17 @@ def pytest_configure(config):
 
 @pytest.fixture(scope="session")
 def detect():
-    # TODO : adapter l'import au vrai chemin du module (nom actuel = hypothèse
-    # issue du diagramme de séquence : LLM NER Adapter).
-    from anonymia.detectors.llm import detect_contextual_pii_online
+    import os
+    if os.getenv("LLM_LIVE_TESTS") != "1":
+        pytest.skip("scénarios sur modèle réel désactivés (LLM_LIVE_TESTS=1 pour les lancer)")
+    from src.service.llm import LlmDetector
+    detector = LlmDetector()
+    if not detector.is_available():
+        pytest.skip("modèle de langage injoignable")
 
     def _detect(texte):
-        spans = detect_contextual_pii_online(texte)
-        # TODO : adapter les noms d'attributs de vos spans (label, start, end)
-        return [(s.label, texte[s.start:s.end]) for s in spans]
+        entities = detector.detect(texte)
+        return [(e.pii_type.value, texte[e.start:e.end]) for e in entities]
 
     return _detect
 

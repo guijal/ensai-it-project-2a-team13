@@ -4,10 +4,20 @@ Main entry point for the FastAPI web service.
 Initializes logging, loads environment variables, and registers the API routers.
 """
 
+import sys
+from pathlib import Path
+
+# Assure que le dossier parent 'backend' est dans sys.path pour résoudre les imports 'src.*'
+_backend_dir = str(Path(__file__).resolve().parent.parent)
+if _backend_dir not in sys.path:
+    sys.path.insert(0, _backend_dir)
+
+# ruff: noqa: E402
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
 
+from src.controller import caviardage_controller
 from utils.env_variables import display_values, load_environment_variables
 from utils.log_utils import LogMiddleware, get_logger, initialize_logs
 from utils.reset_database import ResetDatabase
@@ -47,10 +57,9 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 #
 # Register every router here, once, so that this file never has to be modified
 # again while the application grows:
-#
-#     from controller import xxx_controller
-#     app.include_router(xxx_controller.router, prefix="/xxx", tags=["Xxx"])
 # ---------------------------------------------------------------------------
+
+app.include_router(caviardage_controller.router)
 
 
 @app.get("/", include_in_schema=False)
