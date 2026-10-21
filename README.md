@@ -100,7 +100,96 @@ uv run --project backend bandit -r backend/src
 
 # Frontend : linting et tests unitaires
 uv run --project frontend ruff check frontend/src frontend/tests
-uv run --project frontend pytest -c frontend/pyproject.toml frontend/tests
+uv run --project frontend pytest frontend/tests
+
+# Rapport : mise a jour automatique des metriques de tests dans le README
+python scripts/update_readme_tests.py --run --clean
 ```
 
-L'etat du pipeline est consultable dans l'onglet **Actions** du depot GitHub.
+L'etat du pipeline est consultable dans l'onglet **Actions** du depot GitHub. A chaque *push* sur la branche principale, le pipeline execute l'integralite des tests et met a jour automatiquement les tableaux ci-dessous.
+
+<!-- TESTS_REPORT_START -->
+## Rapport d'Exécution des Tests et Couverture
+
+> *Dernière mise à jour automatique effectuée le **21/10/2026 à 16:52**.*
+
+### 1. Synthèse par dossier
+
+| Dossier | Nb tests | Réussis | Échoués | Ignorés / Skippés | Taux de succès | Couverture du code |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **backend** | 277 | **211** | 0 | 66 | **100%** | **84%** |
+| **frontend** | 28 | **28** | 0 | 0 | **100%** | **66%** |
+| **TOTAL** | **305** | **239** | **0** | **66** | **100%** | **81%** |
+
+### 2. Tableau des fichiers groupés par dossier
+
+| Dossier / Fichier | Nb tests | Réussis | Échoués | Ignorés / Skippés | Taux de succès | Couverture du code |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **📁 backend/src (fichiers sources)** | | | | | | |
+| `src/business_object/document.py` | — | — | — | — | — | **100%** |
+| `src/business_object/pii_entity.py` | — | — | — | — | — | **100%** |
+| `src/business_object/pii_type.py` | — | — | — | — | — | **97%** |
+| `src/controller/caviardage_controller.py` | — | — | — | — | — | **91%** |
+| `src/dao/db_connection.py` | — | — | — | — | — | **80%** |
+| `src/main.py` | — | — | — | — | — | **66%** |
+| `src/service/base_detector.py` | — | — | — | — | — | **90%** |
+| `src/service/detecteur_regex.py` | — | — | — | — | — | **100%** |
+| `src/service/detection_service.py` | — | — | — | — | — | **64%** |
+| `src/service/llm/injection_prefilter.py` | — | — | — | — | — | **100%** |
+| `src/service/llm/llm_client.py` | — | — | — | — | — | **98%** |
+| `src/service/llm/llm_detector.py` | — | — | — | — | — | **99%** |
+| `src/service/llm/output_validator.py` | — | — | — | — | — | **100%** |
+| `src/service/llm/system_prompt.py` | — | — | — | — | — | **100%** |
+| `src/service/redaction_service.py` | — | — | — | — | — | **92%** |
+| `src/service/validators.py` | — | — | — | — | — | **83%** |
+| `src/utils/env_variables.py` | — | — | — | — | — | **47%** |
+| `src/utils/log_utils.py` | — | — | — | — | — | **50%** |
+| `src/utils/reset_database.py` | — | — | — | — | — | **30%** |
+| `src/utils/security.py` | — | — | — | — | — | **0%** |
+| `src/utils/singleton.py` | — | — | — | — | — | **43%** |
+| **📁 backend/tests/test_service** | | | | | | |
+| `test_integration_pipeline.py` | 8 | 8 | 0 | 0 | 100% | 100% (`Pipeline API (global)`) |
+| `test_regex_detector_oop.py` | 6 | 6 | 0 | 0 | 100% | 83% (`validators.py`) |
+| **📁 backend/tests/test_service/tests_llm** | | | | | | |
+| `test_adresse_postale.py` | 15 | 1 | 0 | 14 *(live)* | 100% | 99% (`llm_detector.py (live)`) |
+| `test_association.py` | 3 | 0 | 0 | 3 *(live)* | N/A | 99% (`llm_detector.py (live)`) |
+| `test_date.py` | 5 | 0 | 0 | 5 *(live)* | N/A | 99% (`llm_detector.py (live)`) |
+| `test_date_naissance.py` | 10 | 2 | 0 | 8 *(live)* | 100% | 99% (`llm_detector.py (live)`) |
+| `test_entreprise.py` | 4 | 0 | 0 | 4 *(live)* | N/A | 99% (`llm_detector.py (live)`) |
+| `test_injection_prefilter.py` | 41 | 41 | 0 | 0 | 100% | 100% (`injection_prefilter.py`) |
+| `test_llm_client.py` | 40 | 40 | 0 | 0 | 100% | 98% (`llm_client.py`) |
+| `test_llm_detector.py` | 32 | 32 | 0 | 0 | 100% | 99% (`llm_detector.py`) |
+| `test_nationalite.py` | 3 | 0 | 0 | 3 *(live)* | N/A | 99% (`llm_detector.py (live)`) |
+| `test_nom_prenom.py` | 21 | 1 | 0 | 20 *(live)* | 100% | 99% (`llm_detector.py (live)`) |
+| `test_output_validator.py` | 14 | 14 | 0 | 0 | 100% | 100% (`output_validator.py`) |
+| `test_poste.py` | 3 | 0 | 0 | 3 *(live)* | N/A | 99% (`llm_detector.py (live)`) |
+| `test_pseudo.py` | 3 | 0 | 0 | 3 *(live)* | N/A | 99% (`llm_detector.py (live)`) |
+| `test_system_prompt.py` | 7 | 7 | 0 | 0 | 100% | 100% (`system_prompt.py`) |
+| `test_ville.py` | 3 | 0 | 0 | 3 *(live)* | N/A | 99% (`llm_detector.py (live)`) |
+| **📁 backend/tests/test_service/tests_regex** | | | | | | |
+| `test_adresse_ip.py` | 4 | 4 | 0 | 0 | 100% | 100% (`detecteur_regex.py`) |
+| `test_carte_bancaire.py` | 6 | 6 | 0 | 0 | 100% | 100% (`detecteur_regex.py`) |
+| `test_carte_identite.py` | 3 | 3 | 0 | 0 | 100% | 100% (`detecteur_regex.py`) |
+| `test_coordonnees_gps.py` | 3 | 3 | 0 | 0 | 100% | 100% (`detecteur_regex.py`) |
+| `test_email.py` | 5 | 5 | 0 | 0 | 100% | 100% (`detecteur_regex.py`) |
+| `test_iban.py` | 5 | 5 | 0 | 0 | 100% | 100% (`detecteur_regex.py`) |
+| `test_num_etudiant.py` | 3 | 3 | 0 | 0 | 100% | 100% (`detecteur_regex.py`) |
+| `test_num_tel.py` | 3 | 3 | 0 | 0 | 100% | 100% (`detecteur_regex.py`) |
+| `test_passeport.py` | 3 | 3 | 0 | 0 | 100% | 100% (`detecteur_regex.py`) |
+| `test_permis_conduire.py` | 3 | 3 | 0 | 0 | 100% | 100% (`detecteur_regex.py`) |
+| `test_plaque_immatriculation.py` | 5 | 5 | 0 | 0 | 100% | 100% (`detecteur_regex.py`) |
+| `test_regex_detector_edge_cases.py` | 6 | 6 | 0 | 0 | 100% | — |
+| `test_securite_sociale.py` | 5 | 5 | 0 | 0 | 100% | 100% (`detecteur_regex.py`) |
+| `test_telephone.py` | 5 | 5 | 0 | 0 | 100% | 100% (`detecteur_regex.py`) |
+| **📁 frontend/src (fichiers sources)** | | | | | | |
+| `src/app.py` | — | — | — | — | — | **0%** |
+| `src/utils/api_client.py` | — | — | — | — | — | **90%** |
+| `src/utils/auth_guard.py` | — | — | — | — | — | **94%** |
+| `src/utils/env_variables.py` | — | — | — | — | — | **100%** |
+| `src/utils/log_init.py` | — | — | — | — | — | **100%** |
+| **📁 frontend/tests** | | | | | | |
+| `test_api_client.py` | 9 | 9 | 0 | 0 | 100% | 90% (`api_client.py`) |
+| `test_auth_guard.py` | 11 | 11 | 0 | 0 | 100% | 94% (`auth_guard.py`) |
+| `test_env_variables.py` | 4 | 4 | 0 | 0 | 100% | 47% (`env_variables.py`) |
+| `test_log_init.py` | 4 | 4 | 0 | 0 | 100% | 100% (`log_init.py`) |
+<!-- TESTS_REPORT_END -->

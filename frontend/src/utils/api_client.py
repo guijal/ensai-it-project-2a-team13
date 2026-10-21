@@ -76,8 +76,8 @@ class APIClient:
         except requests.exceptions.RequestException as e:
             return {"status_code": 0, "data": str(e)}
         finally:
-            # Only log if a response was actually received to avoid errors in the finally block
-            if "response" in locals():
+            # Only log if a response was actually received and logger is configured
+            if logger and "response" in locals():
                 logger.info(f"  {response.status_code} {response.reason}")
                 logger.debug(f"  {data}")
 

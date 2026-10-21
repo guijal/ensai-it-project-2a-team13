@@ -104,5 +104,43 @@ jobs:
       - name: Lint frontend with Ruff
         run: uv run --project frontend ruff check frontend/src
 
+      - name: Run frontend tests
+        run: uv run --project frontend pytest frontend/tests
+
       - name: Security scan frontend
         run: uv run --project frontend bandit -r frontend/src
+
+  update-readme:
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install uv
+        run: |
+          curl -Ls https://astral.sh/uv/install.sh | sh
+          echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Sync dependencies
+        run: |
+          uv sync --project backend --all-extras
+          uv sync --project frontend --all-extras
+
+      - name: Generate test report and update README
+        run: |
+          python scripts/update_readme_tests.py --run --clean
+
+      - name: Commit and push if README changed
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git diff --quiet README.md || (git add README.md && git commit -m "docs(ci): mise à jour automatique du rapport de tests [skip ci]" && git push)

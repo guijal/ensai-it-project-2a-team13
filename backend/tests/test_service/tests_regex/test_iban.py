@@ -83,3 +83,30 @@ def test_iban_ne_detecte_pas_une_sous_chaine():
 
     # THEN
     assert not matches
+
+
+def test_iban_allemand_avec_espaces_et_minuscules():
+    """
+    Vérifier que les IBAN allemands avec espaces et les IBAN français en minuscules sont détectés.
+    """
+    # GIVEN : IBAN allemand avec blocs d'espaces
+    text_de = "IBAN: DE89 3704 0044 0532 0130 00"
+    match_de = iban_regex.search(text_de)
+    assert match_de is not None
+    assert match_de.group() == "DE89 3704 0044 0532 0130 00"
+
+    # GIVEN : IBAN français écrit en minuscules
+    text_fr_min = "Virement vers fr76 3000 6000 0112 3456 7890 189"
+    match_fr = iban_regex.search(text_fr_min)
+    assert match_fr is not None
+    assert match_fr.group() == "fr76 3000 6000 0112 3456 7890 189"
+
+
+def test_iban_pays_non_pris_en_charge():
+    """
+    Vérifier que les IBAN de pays non pris en charge par le motif FR/DE ne sont pas capturés.
+    """
+    # GIVEN : IBAN espagnol (ES) valide en Espagne mais non ciblé par la regex FR/DE
+    text_es = "IBAN espagnol : ES91 2100 0418 4502 0005 1332"
+    match_es = iban_regex.search(text_es)
+    assert match_es is None

@@ -77,3 +77,36 @@ def test_securite_sociale_ne_detecte_pas_une_sous_chaine():
     matches = list(securite_sociale_regex.finditer(text))
     # THEN
     assert not matches
+
+
+def test_securite_sociale_corse_et_separateurs_tirets():
+    """
+    Vérifier la détection des départements corses (2A, 2B) et des séparateurs par tirets.
+    """
+    # GIVEN : NIR Corse 2A avec espaces
+    text_corse_2a = "Dossier NIR : 1 85 05 2A 115 123 45"
+    match_2a = securite_sociale_regex.search(text_corse_2a)
+    assert match_2a is not None
+    assert match_2a.group() == "1 85 05 2A 115 123 45"
+
+    # GIVEN : NIR Corse 2B avec tirets
+    text_corse_2b = "Dossier NIR : 2-90-08-2B-004-567-89"
+    match_2b = securite_sociale_regex.search(text_corse_2b)
+    assert match_2b is not None
+    assert match_2b.group() == "2-90-08-2B-004-567-89"
+
+    # GIVEN : NIR continental avec séparateurs tirets
+    text_tirets = "NIR : 1-85-12-75-108-123-45"
+    match_tirets = securite_sociale_regex.search(text_tirets)
+    assert match_tirets is not None
+    assert match_tirets.group() == "1-85-12-75-108-123-45"
+
+
+def test_securite_sociale_premier_chiffre_invalide():
+    """
+    Vérifier qu'un NIR commençant par un chiffre autre que 1 ou 2 est rejeté.
+    """
+    # GIVEN : commence par 3 (sexe non valide en France)
+    text_invalide = "NIR non valide : 3 85 12 75 108 123 45"
+    match = securite_sociale_regex.search(text_invalide)
+    assert match is None

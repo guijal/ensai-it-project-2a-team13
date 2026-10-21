@@ -68,3 +68,38 @@ def test_telephone_ne_detecte_pas_une_sous_chaine():
     matches = list(telephone_regex.finditer(text))
     # THEN
     assert not matches
+
+
+def test_telephone_formats_points_tirets_et_fixes():
+    """
+    Tester les séparateurs points, tirets, les indicatifs internationaux et les lignes fixes.
+    """
+    # GIVEN : Ligne fixe avec séparateurs points
+    text_point = "Téléphone fixe : 01.23.45.67.89"
+    match_point = telephone_regex.search(text_point)
+    assert match_point is not None
+    assert match_point.group() == "01.23.45.67.89"
+
+    # GIVEN : Fixe breton avec tirets
+    text_tiret = "Standard ENSAI : 02-99-05-32-00"
+    match_tiret = telephone_regex.search(text_tiret)
+    assert match_tiret is not None
+    assert match_tiret.group() == "02-99-05-32-00"
+
+    # GIVEN : Indicatif 0033
+    text_int = "Numéro international : 0033 6 12 34 56 78"
+    match_int = telephone_regex.search(text_int)
+    assert match_int is not None
+    assert match_int.group() == "0033 6 12 34 56 78"
+
+
+def test_telephone_fin_de_phrase_sans_ponctuation():
+    """
+    Vérifier que le point final en fin de phrase n'est pas inclus dans le numéro.
+    """
+    # GIVEN : numéro suivi d'un point final
+    text = "Joignable au 06 12 34 56 78."
+    match = telephone_regex.search(text)
+    assert match is not None
+    assert match.group() == "06 12 34 56 78"
+    assert not match.group().endswith(".")

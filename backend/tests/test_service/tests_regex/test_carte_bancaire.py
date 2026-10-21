@@ -120,3 +120,14 @@ def test_carte_bancaire_ne_detecte_pas_une_sous_chaine():
 
     # THEN
     assert len(matches) == 0
+
+
+def test_carte_bancaire_avec_tirets():
+    """
+    Vérifier que les cartes bancaires séparées par des tirets sont reconnues.
+    """
+    # GIVEN : carte bancaire séparée par des tirets
+    text = "Paiement CB : 4970-1234-5678-9012 validé."
+    match = carte_bancaire_regex.search(text)
+    assert match is not None
+    assert match.group() == "4970-1234-5678-9012"

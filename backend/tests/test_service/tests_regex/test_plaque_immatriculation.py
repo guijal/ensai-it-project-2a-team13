@@ -94,3 +94,29 @@ def test_plaque_immatriculation_ne_detecte_pas_une_sous_chaine():
 
     # THEN
     assert not matches
+
+
+def test_plaque_immatriculation_minuscules():
+    """
+    Vérifier que les plaques au format SIV saisies en minuscules sont correctement détectées.
+    """
+    # GIVEN : plaque en minuscules
+    text = "Véhicule immatriculé ab-123-cd garé sur place."
+    match = plaque_immatriculation_regex.search(text)
+    assert match is not None
+    assert match.group() == "ab-123-cd"
+
+
+def test_plaque_immatriculation_anciens_formats_rejet():
+    """
+    Vérifier que les anciens formats FNI français (sans tirets SIV) sont ignorés.
+    """
+    # GIVEN : ancien format FNI (ex: 1234 AB 35)
+    text_fni = "Ancienne plaque : 1234 AB 35"
+    match_fni = plaque_immatriculation_regex.search(text_fni)
+    assert match_fni is None
+
+    # GIVEN : format avec espaces au lieu de tirets
+    text_espaces = "Immatriculation : AA 123 AA"
+    match_espaces = plaque_immatriculation_regex.search(text_espaces)
+    assert match_espaces is None
