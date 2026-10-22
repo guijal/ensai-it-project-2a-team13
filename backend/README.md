@@ -11,7 +11,21 @@ uv sync --project backend --all-extras          # --all-extras inclut les dépen
 uv run --project backend python backend/src/main.py
 ```
 
-La documentation interactive est ensuite disponible sur `/docs` et `/redoc`.
+La documentation interactive est ensuite disponible sur `/docs` (Swagger UI) et `/redoc` (ReDoc).
+
+Au premier lancement, appeler `GET /reset_database` pour initialiser le schéma.
+
+## Documentation de l'API
+
+Une documentation technique détaillée et exhaustive de l'API est disponible dans :
+👉 **[`doc/api_documentation.md`](../doc/api_documentation.md)**
+
+Elle détaille :
+* Les spécifications de l'ensemble des endpoints (`/api/v1/sanitize`, `/api/v1/config/llm`, `/health`, etc.).
+* Les formats précis des requêtes et réponses JSON avec exemples concrets.
+* Le catalogue des types de PII gérés (expressions régulières et modèles LLM souverains).
+* Le système de sécurité anti-injection de prompt (Couche 2) et la gestion automatique du mode dégradé.
+* Des exemples d'intégration prêts à l'emploi en `curl`, Python (`requests`, `httpx`).
 
 Au premier lancement, appeler `GET /reset_database` pour initialiser le schéma.
 

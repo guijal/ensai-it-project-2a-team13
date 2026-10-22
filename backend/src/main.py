@@ -31,7 +31,40 @@ load_environment_variables()
 display_values()
 
 
-app = FastAPI(title="Webservice")
+tags_metadata = [
+    {
+        "name": "Caviardage",
+        "description": "Endpoints d'analyse, détection de PII (hybride Regex + LLM) et caviardage de documents textuels.",
+    },
+    {
+        "name": "Configuration LLM",
+        "description": "Endpoints de consultation, modification dynamique et test du modèle LLM souverain.",
+    },
+    {
+        "name": "Système & Maintenance",
+        "description": "Endpoints d'état de santé du service et réinitialisation de la base de données.",
+    },
+]
+
+app = FastAPI(
+    title="Anonymia API",
+    description="""
+API REST souveraine pour la détection et le caviardage automatique de données à caractère personnel (PII).
+
+### Fonctionnalités principales :
+* **Détection Hybride** : combinaison d'expressions régulières haute fidélité (emails, téléphones, IBAN, NIR, etc.) et de modèles de langage souverains (LLM) pour les entités contextuelles (noms, adresses, entreprises...).
+* **Protection anti-injection (Couche 2)** : détection préventive et blocage immédiat des tentatives d'injection de prompt.
+* **Stratégies de caviardage** : masquage structuré par balises indexées (`[NOM_1]`, `[EMAIL_1]`) ou pseudonymisation contextuelle avec conservation de cohérence.
+* **Résilience & mode dégradé** : bascule automatique transparente sur les règles regex en cas d'indisponibilité du service LLM.
+* **Configuration dynamique du LLM** : réglage en temps réel du fournisseur (Ollama local ou SSP Cloud), du modèle et des timeouts.
+
+### Documentation interactive :
+* **Swagger UI** : `/docs`
+* **ReDoc** : `/redoc`
+""",
+    version="1.0.0",
+    openapi_tags=tags_metadata,
+)
 
 app.add_middleware(LogMiddleware)
 
@@ -68,13 +101,23 @@ async def redirect_to_docs():
     return RedirectResponse(url="/docs")
 
 
-@app.get("/health", tags=["Misc"])
+@app.get(
+    "/health",
+    tags=["Système & Maintenance"],
+    summary="Sonde de disponibilité (Healthcheck)",
+    description="Vérifie la disponibilité et le bon fonctionnement du service web FastAPI.",
+)
 async def health():
     """Liveness probe"""
     return {"status": "ok"}
 
 
-@app.get("/reset_database", tags=["Misc"])
+@app.get(
+    "/reset_database",
+    tags=["Système & Maintenance"],
+    summary="Réinitialisation de la base de données",
+    description="Réinitialise le schéma relationnel et recharge les tables de référence PostgreSQL.",
+)
 async def reset_database():
     """Reset the database"""
     logger.info("Database reset")

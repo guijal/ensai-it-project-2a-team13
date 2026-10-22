@@ -23,36 +23,60 @@ injection_prefilter = InjectionPrefilter()
 class SanitizeRequest(BaseModel):
     """Corps de la requête de caviardage de document."""
 
-    text: str = Field(..., description="Contenu textuel du document à anonymiser")
-    filename: str = Field(default="document.txt", description="Nom du fichier source")
+    text: str = Field(
+        ...,
+        description="Contenu textuel brut du document administratif à analyser et anonymiser",
+        examples=["M. Jean Dupont, joignable au 06 12 34 56 78 ou jean.dupont@ensai.fr, réside à Paris."],
+    )
+    filename: str = Field(
+        default="document.txt",
+        description="Nom du fichier source pour la traçabilité",
+        examples=["rapport_annuel.txt"],
+    )
     detection_method: Literal["hybrid", "regex"] = Field(
-        default="hybrid", description="Méthode de détection ('hybrid' ou 'regex')"
+        default="hybrid",
+        description=(
+            "Méthode de détection souhaitée : 'hybrid' combine détection Regex et LLM souverain, "
+            "'regex' utilise uniquement les expressions régulières haute fidélité."
+        ),
+        examples=["hybrid"],
     )
     redaction_strategy: Literal["masking", "pseudonym"] = Field(
-        default="masking", description="Stratégie de substitution ('masking' ou 'pseudonym')"
+        default="masking",
+        description=(
+            "Stratégie de caviardage appliquée : 'masking' pour des balises indexées type [NOM_1], "
+            "'pseudonym' pour des pseudonymes synthétiques et cohérents."
+        ),
+        examples=["masking"],
     )
     population_size: str | None = Field(
-        default=None, description="Contexte de taille de population (ex: 'Petite structure (< 50)')"
+        default=None,
+        description="Contexte d'échelle de l'organisation pour ajuster le risque de ré-identification",
+        examples=["Petite structure (< 50)"],
     )
 
 
 class PiiEntityResponse(BaseModel):
-    type: str
-    valeur: str
-    masque: str
-    debut: int
-    fin: int
-    detecteur: str
-    confiance: float
+    """Entité personnelle (PII) détectée dans le document."""
+
+    type: str = Field(..., description="Type de l'entité PII (ex: EMAIL, NOM, TELEPHONE, IBAN)", examples=["EMAIL"])
+    valeur: str = Field(..., description="Valeur originale du texte détecté", examples=["jean.dupont@ensai.fr"])
+    masque: str = Field(..., description="Valeur de substitution appliquée", examples=["[EMAIL_1]"])
+    debut: int = Field(..., description="Indice de début (caractère) dans le texte original", examples=[35])
+    fin: int = Field(..., description="Indice de fin (caractère) dans le texte original", examples=[56])
+    detecteur: str = Field(..., description="Nom du détecteur ayant repéré l'entité (RegexDetector ou LlmDetector)", examples=["RegexDetector"])
+    confiance: float = Field(..., description="Indice de confiance de la détection (de 0.0 à 1.0)", examples=[1.0])
 
 
 class SanitizeResponse(BaseModel):
-    txt_caviarde: str
-    pii_detectees: list[PiiEntityResponse]
-    detecteurs_utilises: list[str]
-    mode_degrade: bool
-    degraded_reason: str | None = None
-    doc_hash: str
+    """Résultat complet du processus de détection et de caviardage."""
+
+    txt_caviarde: str = Field(..., description="Texte intégral caviardé après masquage ou pseudonymisation")
+    pii_detectees: list[PiiEntityResponse] = Field(..., description="Liste détaillée des entités PII détectées")
+    detecteurs_utilises: list[str] = Field(..., description="Liste des détecteurs effectivement sollicités", examples=[["RegexDetector", "LlmDetector"]])
+    mode_degrade: bool = Field(..., description="Indique si le système a basculé en mode dégradé (LLM indisponible, regex seules)", examples=[False])
+    degraded_reason: str | None = Field(default=None, description="Motif de la bascule en mode dégradé, si applicable")
+    doc_hash: str = Field(..., description="Empreinte SHA-256 du texte brut avant traitement pour le registre d'audit", examples=["a591a6d40bf420404a011733cfb7b190d62c65bf0bcda32b57b277d9ad9f146e"])
 
 
 def _parse_population_size(raw_size: str | None) -> int | None:
@@ -65,7 +89,30 @@ def _parse_population_size(raw_size: str | None) -> int | None:
     return 10000
 
 
-@router.post("/sanitize", response_model=SanitizeResponse)
+@router.post(
+    "/sanitize",
+    response_model=SanitizeResponse,
+    tags=["Caviardage"],
+    summary="Analyser et caviarder un document textuel",
+    description=(
+        "Traite et caviarde un document textuel conformément aux règles RGPD et de sécurité.\n\n"
+        "1. **Sécurité (Couche 2)** : Interception préventive des motifs d'injection de prompt.\n"
+        "2. **Détection parallèle** : Analyse concurrente via Regex haute fidélité et LLM souverain.\n"
+        "3. **Résilience** : Bascule transparente en mode dégradé (Regex uniquement) si le LLM est indisponible.\n"
+        "4. **Caviardage** : Application de la stratégie choisie (masquage par balises indexées ou pseudonymisation cohérente)."
+    ),
+    responses={
+        200: {
+            "description": "Document caviardé avec succès et rapport des entités PII détectées.",
+        },
+        400: {
+            "description": "Alerte de sécurité : Tentative d'injection de prompt interceptée dans le document.",
+        },
+        422: {
+            "description": "Erreur de validation du format de requête (champs obligatoires manquants ou invalides).",
+        },
+    },
+)
 async def sanitize_document(request: SanitizeRequest):
     """
     Traite et caviarde un document textuel conformément aux règles RGPD et de sécurité.
@@ -145,35 +192,83 @@ async def sanitize_document(request: SanitizeRequest):
 
 
 class LlmConfigRequest(BaseModel):
-    base_url: str = Field(default="http://localhost:11434/v1")
-    model: str = Field(default="qwen3.5:2b")
-    timeout: float = Field(default=30.0, ge=1.0)
-    api_key: str | None = None
+    """Paramètres de configuration du service d'inférence LLM souverain."""
+
+    base_url: str = Field(
+        default="http://localhost:11434/v1",
+        description="URL de base de l'API compatible OpenAI (Ollama local ou plateforme SSP Cloud)",
+        examples=["http://localhost:11434/v1"],
+    )
+    model: str = Field(
+        default="qwen3.5:2b",
+        description="Identifiant ou tag du modèle de langage utilisé pour l'extraction de PII contextuelles",
+        examples=["qwen3.5:2b"],
+    )
+    timeout: float = Field(
+        default=30.0,
+        ge=1.0,
+        description="Délai d'attente maximal en secondes avant bascule en mode dégradé",
+        examples=[30.0],
+    )
+    api_key: str | None = Field(
+        default=None,
+        description="Jeton d'authentification Bearer (obligatoire pour SSP Cloud / API distante, optionnel pour Ollama local)",
+        examples=[None],
+    )
 
 
 class LlmConfigResponse(BaseModel):
-    base_url: str
-    model: str
-    timeout: float
-    is_available: bool
-    installed_models: list[str]
+    """État actuel de la configuration et de la disponibilité du service LLM."""
+
+    base_url: str = Field(..., description="URL de base active de l'API LLM", examples=["http://localhost:11434/v1"])
+    model: str = Field(..., description="Nom du modèle actuellement actif", examples=["qwen3.5:2b"])
+    timeout: float = Field(..., description="Délai d'attente actif en secondes", examples=[30.0])
+    is_available: bool = Field(..., description="Indique si le modèle est actuellement opérationnel et joignable", examples=[True])
+    installed_models: list[str] = Field(..., description="Liste des modèles installés et disponibles localement", examples=[["qwen3.5:2b", "gemma2:2b"]])
 
 
 class LlmTestResponse(BaseModel):
-    success: bool
-    model: str
-    latency_ms: int
-    message: str
+    """Résultat du test de connectivité et de latence."""
+
+    success: bool = Field(..., description="Statut de la connexion au LLM", examples=[True])
+    model: str = Field(..., description="Modèle testé", examples=["qwen3.5:2b"])
+    latency_ms: int = Field(..., description="Latence aller-retour mesurée en millisecondes", examples=[45])
+    message: str = Field(..., description="Message d'information ou diagnostic d'erreur", examples=["Modèle 'qwen3.5:2b' opérationnel sur http://localhost:11434/v1."])
 
 
-@router.get("/config/llm", response_model=LlmConfigResponse)
+@router.get(
+    "/config/llm",
+    response_model=LlmConfigResponse,
+    tags=["Configuration LLM"],
+    summary="Consulter la configuration LLM",
+    description="Récupère les paramètres actuels du modèle LLM souverain, son état de disponibilité et la liste des modèles installés.",
+    responses={
+        200: {
+            "description": "Configuration LLM active et statut de disponibilité.",
+        },
+    },
+)
 async def get_llm_configuration():
     """Récupère la configuration actuelle du modèle LLM et la liste des modèles installés."""
     config = detection_service.get_llm_config()
     return LlmConfigResponse(**config)
 
 
-@router.post("/config/llm", response_model=LlmConfigResponse)
+@router.post(
+    "/config/llm",
+    response_model=LlmConfigResponse,
+    tags=["Configuration LLM"],
+    summary="Mettre à jour la configuration LLM",
+    description="Met à jour dynamiquement à chaud le fournisseur LLM (Ollama / SSP Cloud), le modèle sélectionné et les délais de temporisation.",
+    responses={
+        200: {
+            "description": "Nouvelle configuration LLM appliquée avec succès.",
+        },
+        400: {
+            "description": "Paramètres de configuration invalides ou rejetés.",
+        },
+    },
+)
 async def update_llm_configuration(request: LlmConfigRequest):
     """Met à jour dynamiquement le modèle LLM et ses paramètres de connexion."""
     try:
@@ -191,7 +286,18 @@ async def update_llm_configuration(request: LlmConfigRequest):
         ) from exc
 
 
-@router.post("/config/llm/test", response_model=LlmTestResponse)
+@router.post(
+    "/config/llm/test",
+    response_model=LlmTestResponse,
+    tags=["Configuration LLM"],
+    summary="Tester la connectivité et la latence du LLM",
+    description="Effectue une requête de diagnostic en direct vers le LLM configuré et mesure la latence réseau en millisecondes.",
+    responses={
+        200: {
+            "description": "Résultat du diagnostic de connexion et mesure de latence.",
+        },
+    },
+)
 async def test_llm_connection():
     """Teste la connectivité réelle et mesure la latence avec le modèle actuellement configuré."""
     t0 = time.perf_counter()

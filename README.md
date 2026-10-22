@@ -11,7 +11,7 @@
 | `backend/` | API REST asynchrone FastAPI, organisee en couches decouplees |
 | `frontend/` | Interface graphique Streamlit multi-pages avec controle d'acces (RBAC) |
 | `data/` | Scripts SQL de creation et de peuplement de la base PostgreSQL |
-| `doc/` | Suivi de projet, diagrammes UML (cas d'utilisation, classes, sequence) et rapports |
+| `doc/` | Documentation de l'API (`doc/api_documentation.md`), suivi de projet, diagrammes UML et rapports |
 | `.github/workflows/` | Pipeline d'integration continue (linting, tests et securite) |
 
 ### Architecture du Frontend (Streamlit)
@@ -70,6 +70,13 @@ cd frontend && uv run --project . streamlit run src/app.py    # http://localhost
 ```
 
 Au premier lancement, appeler `GET http://localhost:5000/reset_database` pour initialiser le schema.
+
+## Documentation de l'API
+
+L'API REST d'Anonymia dispose de plusieurs niveaux de documentation :
+- **Documentation technique complète :** [Guide de l'API REST (`doc/api_documentation.md`)](doc/api_documentation.md) — spécifications des routes, schémas de requêtes/réponses, catalogue des PII, sécurité anti-injection et exemples de code (`curl`, Python).
+- **Documentation interactive Swagger UI :** accessible sur `http://localhost:5000/docs` dès le lancement du backend.
+- **Documentation alternative ReDoc :** accessible sur `http://localhost:5000/redoc`.
 
 ### Avec Docker
 
