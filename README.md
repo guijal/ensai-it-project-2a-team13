@@ -118,15 +118,15 @@ L'etat du pipeline est consultable dans l'onglet **Actions** du depot GitHub. A 
 <!-- TESTS_REPORT_START -->
 ## Rapport d'Exécution des Tests et Couverture
 
-> *Dernière mise à jour automatique effectuée le **21/10/2026 à 16:52**.*
+> *Dernière mise à jour automatique effectuée le **22/10/2026 à 16:39**.*
 
 ### 1. Synthèse par dossier
 
 | Dossier | Nb tests | Réussis | Échoués | Ignorés / Skippés | Taux de succès | Couverture du code |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **backend** | 277 | **211** | 0 | 66 | **100%** | **84%** |
+| **backend** | 280 | **214** | 0 | 66 | **100%** | **84%** |
 | **frontend** | 28 | **28** | 0 | 0 | **100%** | **66%** |
-| **TOTAL** | **305** | **239** | **0** | **66** | **100%** | **81%** |
+| **TOTAL** | **308** | **242** | **0** | **66** | **100%** | **81%** |
 
 ### 2. Tableau des fichiers groupés par dossier
 
@@ -138,9 +138,9 @@ L'etat du pipeline est consultable dans l'onglet **Actions** du depot GitHub. A 
 | `src/business_object/pii_type.py` | — | — | — | — | — | **97%** |
 | `src/controller/caviardage_controller.py` | — | — | — | — | — | **91%** |
 | `src/dao/db_connection.py` | — | — | — | — | — | **80%** |
-| `src/main.py` | — | — | — | — | — | **66%** |
+| `src/main.py` | — | — | — | — | — | **67%** |
 | `src/service/base_detector.py` | — | — | — | — | — | **90%** |
-| `src/service/detecteur_regex.py` | — | — | — | — | — | **100%** |
+| `src/service/detecteur_regex.py` | — | — | — | — | — | **96%** |
 | `src/service/detection_service.py` | — | — | — | — | — | **64%** |
 | `src/service/llm/injection_prefilter.py` | — | — | — | — | — | **100%** |
 | `src/service/llm/llm_client.py` | — | — | — | — | — | **98%** |
@@ -148,7 +148,7 @@ L'etat du pipeline est consultable dans l'onglet **Actions** du depot GitHub. A 
 | `src/service/llm/output_validator.py` | — | — | — | — | — | **100%** |
 | `src/service/llm/system_prompt.py` | — | — | — | — | — | **100%** |
 | `src/service/redaction_service.py` | — | — | — | — | — | **92%** |
-| `src/service/validators.py` | — | — | — | — | — | **83%** |
+| `src/service/validators.py` | — | — | — | — | — | **82%** |
 | `src/utils/env_variables.py` | — | — | — | — | — | **47%** |
 | `src/utils/log_utils.py` | — | — | — | — | — | **50%** |
 | `src/utils/reset_database.py` | — | — | — | — | — | **30%** |
@@ -156,7 +156,7 @@ L'etat du pipeline est consultable dans l'onglet **Actions** du depot GitHub. A 
 | `src/utils/singleton.py` | — | — | — | — | — | **43%** |
 | **📁 backend/tests/test_service** | | | | | | |
 | `test_integration_pipeline.py` | 8 | 8 | 0 | 0 | 100% | 100% (`Pipeline API (global)`) |
-| `test_regex_detector_oop.py` | 6 | 6 | 0 | 0 | 100% | 83% (`validators.py`) |
+| `test_regex_detector_oop.py` | 6 | 6 | 0 | 0 | 100% | 82% (`validators.py`) |
 | **📁 backend/tests/test_service/tests_llm** | | | | | | |
 | `test_adresse_postale.py` | 15 | 1 | 0 | 14 *(live)* | 100% | 99% (`llm_detector.py (live)`) |
 | `test_association.py` | 3 | 0 | 0 | 3 *(live)* | N/A | 99% (`llm_detector.py (live)`) |
@@ -174,20 +174,20 @@ L'etat du pipeline est consultable dans l'onglet **Actions** du depot GitHub. A 
 | `test_system_prompt.py` | 7 | 7 | 0 | 0 | 100% | 100% (`system_prompt.py`) |
 | `test_ville.py` | 3 | 0 | 0 | 3 *(live)* | N/A | 99% (`llm_detector.py (live)`) |
 | **📁 backend/tests/test_service/tests_regex** | | | | | | |
-| `test_adresse_ip.py` | 4 | 4 | 0 | 0 | 100% | 100% (`detecteur_regex.py`) |
-| `test_carte_bancaire.py` | 6 | 6 | 0 | 0 | 100% | 100% (`detecteur_regex.py`) |
-| `test_carte_identite.py` | 3 | 3 | 0 | 0 | 100% | 100% (`detecteur_regex.py`) |
-| `test_coordonnees_gps.py` | 3 | 3 | 0 | 0 | 100% | 100% (`detecteur_regex.py`) |
-| `test_email.py` | 5 | 5 | 0 | 0 | 100% | 100% (`detecteur_regex.py`) |
-| `test_iban.py` | 5 | 5 | 0 | 0 | 100% | 100% (`detecteur_regex.py`) |
-| `test_num_etudiant.py` | 3 | 3 | 0 | 0 | 100% | 100% (`detecteur_regex.py`) |
-| `test_num_tel.py` | 3 | 3 | 0 | 0 | 100% | 100% (`detecteur_regex.py`) |
-| `test_passeport.py` | 3 | 3 | 0 | 0 | 100% | 100% (`detecteur_regex.py`) |
-| `test_permis_conduire.py` | 3 | 3 | 0 | 0 | 100% | 100% (`detecteur_regex.py`) |
-| `test_plaque_immatriculation.py` | 5 | 5 | 0 | 0 | 100% | 100% (`detecteur_regex.py`) |
+| `test_adresse_ip.py` | 4 | 4 | 0 | 0 | 100% | 96% (`detecteur_regex.py`) |
+| `test_carte_bancaire.py` | 6 | 6 | 0 | 0 | 100% | 96% (`detecteur_regex.py`) |
+| `test_carte_identite.py` | 3 | 3 | 0 | 0 | 100% | 96% (`detecteur_regex.py`) |
+| `test_coordonnees_gps.py` | 3 | 3 | 0 | 0 | 100% | 96% (`detecteur_regex.py`) |
+| `test_email.py` | 5 | 5 | 0 | 0 | 100% | 96% (`detecteur_regex.py`) |
+| `test_iban.py` | 5 | 5 | 0 | 0 | 100% | 96% (`detecteur_regex.py`) |
+| `test_num_etudiant.py` | 3 | 3 | 0 | 0 | 100% | 96% (`detecteur_regex.py`) |
+| `test_num_tel.py` | 3 | 3 | 0 | 0 | 100% | 96% (`detecteur_regex.py`) |
+| `test_passeport.py` | 3 | 3 | 0 | 0 | 100% | 96% (`detecteur_regex.py`) |
+| `test_permis_conduire.py` | 3 | 3 | 0 | 0 | 100% | 96% (`detecteur_regex.py`) |
+| `test_plaque_immatriculation.py` | 5 | 5 | 0 | 0 | 100% | 96% (`detecteur_regex.py`) |
 | `test_regex_detector_edge_cases.py` | 6 | 6 | 0 | 0 | 100% | — |
-| `test_securite_sociale.py` | 5 | 5 | 0 | 0 | 100% | 100% (`detecteur_regex.py`) |
-| `test_telephone.py` | 5 | 5 | 0 | 0 | 100% | 100% (`detecteur_regex.py`) |
+| `test_securite_sociale.py` | 8 | 8 | 0 | 0 | 100% | 96% (`detecteur_regex.py`) |
+| `test_telephone.py` | 5 | 5 | 0 | 0 | 100% | 96% (`detecteur_regex.py`) |
 | **📁 frontend/src (fichiers sources)** | | | | | | |
 | `src/app.py` | — | — | — | — | — | **0%** |
 | `src/utils/api_client.py` | — | — | — | — | — | **90%** |
