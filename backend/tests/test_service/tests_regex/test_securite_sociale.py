@@ -110,3 +110,77 @@ def test_securite_sociale_premier_chiffre_invalide():
     text_invalide = "NIR non valide : 3 85 12 75 108 123 45"
     match = securite_sociale_regex.search(text_invalide)
     assert match is None
+
+
+def test_securite_sociale_detector_cle_valide_confiance_100():
+    """
+    Vérifier que RegexDetector assigne une confiance de 1.0 (100%) lorsque
+    la clé de contrôle INSEE est arithmétiquement exacte.
+    """
+    from src.business_object.pii_type import PiiType
+    from src.service.detecteur_regex import RegexDetector
+
+    detector = RegexDetector()
+    # 1 82 05 35 123 456 -> 1820535123456 % 97 = 58 -> clé = 97 - 58 = 39
+    text = "Numéro officiel : 1 82 05 35 123 456 39."
+    entities = detector.detect(text)
+
+    nir_entities = [e for e in entities if e.pii_type == PiiType.SECURITE_SOCIALE]
+    assert len(nir_entities) == 1
+    assert nir_entities[0].confidence == 1.0
+    assert nir_entities[0].get_text(text) == "1 82 05 35 123 456 39"
+
+
+def test_securite_sociale_detector_cle_invalide_confiance_70():
+    """
+    Vérifier que RegexDetector assigne une confiance assouplie de 0.7 (70%)
+    lorsque la clé est erronée ou issue d'un numéro de test.
+    """
+    from src.business_object.pii_type import PiiType
+    from src.service.detecteur_regex import RegexDetector
+
+    detector = RegexDetector()
+    # Clé '78' au lieu de '39'
+    text = "Numéro test : 1 82 05 35 123 456 78."
+    entities = detector.detect(text)
+
+    nir_entities = [e for e in entities if e.pii_type == PiiType.SECURITE_SOCIALE]
+    assert len(nir_entities) == 1
+    assert nir_entities[0].confidence == 0.7
+    assert nir_entities[0].get_text(text) == "1 82 05 35 123 456 78"
+
+
+def test_securite_sociale_texte_utilisateur_caviardage():
+    """
+    Vérifier que le texte complet fourni par l'utilisateur est correctement détecté
+    et caviardé en masquage par balise.
+    """
+    from src.business_object.document import Document
+    from src.business_object.pii_type import PiiType
+    from src.service.detecteur_regex import RegexDetector
+    from src.service.redaction_service import RedactionService
+
+    user_text = (
+        "Bonjour,\n\n"
+        "Je soussigne Jean Dupont, ne le 14/05/1982 a Rennes, residant au 12 rue des Fleurs 35000 Rennes, "
+        "titulaire du numero de securite sociale 1 82 05 35 123 456 78 et du compte IBAN [IBAN_1].\n"
+        "Mon adresse email professionnelle est [EMAIL_1] et mon numero est le [TELEPHONE_1].\n\n"
+        "Cordialement,\n"
+        "Jean Dupont"
+    )
+
+    detector = RegexDetector()
+    entities = detector.detect(user_text)
+
+    nir_entities = [e for e in entities if e.pii_type == PiiType.SECURITE_SOCIALE]
+    assert len(nir_entities) == 1
+    assert nir_entities[0].confidence == 0.7
+    assert nir_entities[0].get_text(user_text) == "1 82 05 35 123 456 78"
+
+    redaction = RedactionService()
+    doc = Document(user_text)
+    result = redaction.redact(doc, entities, strategy_name="masking")
+
+    assert "[SECURITE_SOCIALE_1]" in result.text
+    assert "1 82 05 35 123 456 78" not in result.text
+

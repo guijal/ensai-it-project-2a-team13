@@ -42,7 +42,8 @@ def test_detect_filtre_luhn_faux_positif():
 
 def test_detect_filtre_nir_cle_invalide():
     """
-    Vérifier qu'un numéro à 15 chiffres avec une clé INSEE invalide n'est pas retenu comme NIR.
+    Vérifier qu'un numéro à 15 chiffres avec une clé INSEE invalide est quand même retenu
+    comme NIR pour le caviardage préventif (RGPD), avec une confiance assouplie de 0.7 (70%).
     """
     # GIVEN : NIR avec clé délibérément erronée
     detector = RegexDetector()
@@ -54,9 +55,11 @@ def test_detect_filtre_nir_cle_invalide():
     # WHEN
     entities = detector.detect(text)
 
-    # THEN : Aucune entité SECURITE_SOCIALE ne doit être retournée
+    # THEN : L'entité SECURITE_SOCIALE doit être détectée avec un score de confiance de 0.7
     nir_entities = [e for e in entities if e.pii_type == PiiType.SECURITE_SOCIALE]
-    assert len(nir_entities) == 0
+    assert len(nir_entities) == 1
+    assert nir_entities[0].confidence == 0.7
+    assert nir_entities[0].get_text(text) == invalid_nir
 
 
 def test_detect_anti_collision_nir_sur_cni():

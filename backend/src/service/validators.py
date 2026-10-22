@@ -42,6 +42,29 @@ class Validators:
         return cle == cle_attendue
 
     @staticmethod
+    def validate_nir_confidence(value: str) -> float | None:
+        """
+        Évalue la confiance d'un candidat au numéro de sécurité sociale pour le caviardage :
+        - 1.0 (100%) si la structure et la clé arithmétique INSEE sont toutes deux valides.
+        - 0.7 (70%) si la structure à 15 chiffres est plausible mais que la clé est erronée.
+        - None si la structure est fondamentalement invalide.
+        """
+        clean = re.sub(r"[\s.-]", "", value).strip()
+        if len(clean) != 15:
+            return None
+
+        # Sexe : 1 (homme) ou 2 (femme)
+        if clean[0] not in ("1", "2"):
+            return None
+
+        # Clé INSEE arithmétiquement exacte -> Confiance maximale (100%)
+        if Validators.is_valid_nir(value):
+            return 1.0
+
+        # Clé erronée ou faute de frappe mais structure générale de NIR -> Confiance assouplie (70%)
+        return 0.7
+
+    @staticmethod
     def is_valid_iban(value: str) -> bool:
         """
         Valide un IBAN selon la norme ISO 7064 (algorithme Modulo 97).

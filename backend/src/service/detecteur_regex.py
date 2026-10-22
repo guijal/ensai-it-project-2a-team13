@@ -77,7 +77,7 @@ class RegexPattern:
     pii_type: PiiType
     regex: re.Pattern
     confidence: float = 1.0
-    validator: Callable[[str], bool] | None = None
+    validator: Callable[[str], bool | float | None] | None = None
 
 
 class RegexDetector(PiiDetector):
@@ -100,7 +100,7 @@ class RegexDetector(PiiDetector):
                 PiiType.SECURITE_SOCIALE,
                 securite_sociale_regex,
                 confidence=1.0,
-                validator=Validators.is_valid_nir,
+                validator=Validators.validate_nir_confidence,
             ),
             RegexPattern(
                 PiiType.CARTE_BANCAIRE,
@@ -128,16 +128,24 @@ class RegexDetector(PiiDetector):
         for p in self.patterns:
             for match in p.regex.finditer(text):
                 matched_str = match.group()
+                confidence = p.confidence
 
-                # Si un validateur arithmétique est défini, on filtre les faux positifs
-                if p.validator is not None and not p.validator(matched_str):
-                    continue
+                # Si un validateur arithmétique ou d'intégrité est défini
+                if p.validator is not None:
+                    val_result = p.validator(matched_str)
+                    if isinstance(val_result, bool):
+                        if not val_result:
+                            continue
+                    elif isinstance(val_result, int | float):
+                        confidence = float(val_result)
+                    elif val_result is None:
+                        continue
 
                 entity = PiiEntity(
                     start=match.start(),
                     end=match.end(),
                     pii_type=p.pii_type,
-                    confidence=p.confidence,
+                    confidence=confidence,
                     detector=self.name,
                 )
 

@@ -349,22 +349,22 @@ Réinitialise le schéma relationnel et insère les jeux de données initiaux de
 
 L'API combine deux moteurs d'extraction complémentaires :
 
-### Entités normées (Détecteur Regex — Confiance 1.0)
+### Entités normées (Détecteur Regex)
 
-| Type PII | Format cible | Exemple détecté | Masquage indexé |
-| :--- | :--- | :--- | :--- |
-| `EMAIL` | Format RFC 5322 | `jean.dupont@ensai.fr` | `[EMAIL_1]` |
-| `TELEPHONE` | Formats français (fixe, mobile, international `+33`) | `06 12 34 56 78` | `[TELEPHONE_1]` |
-| `SECU_SOCIALE` | Numéro NIR français à 13 ou 15 chiffres avec clé | `1 85 05 75 123 456 78` | `[SECU_SOCIALE_1]` |
-| `IBAN` | IBAN français / SEPA | `FR76 3000 6000 0112 3456 7890 189` | `[IBAN_1]` |
-| `CARTE_BANCAIRE` | Cartes Visa / Mastercard (validation Luhn) | `4970 1234 5678 9012` | `[CARTE_BANCAIRE_1]` |
-| `CARTE_IDENTITE` | CNI française ancienne (12 car.) ou nouveau format | `120475123456` | `[CARTE_IDENTITE_1]` |
-| `PASSEPORT` | Numéro de passeport français (9 caractères) | `14AB12345` | `[PASSEPORT_1]` |
-| `PERMIS_CONDUIRE`| Permis français à 12 chiffres | `123456789012` | `[PERMIS_CONDUIRE_1]` |
-| `PLAQUE_IMMATRICULATION` | SIV (`AA-123-AA`) ou FNI (`1234 AB 75`) | `AB-123-CD` | `[PLAQUE_IMMATRICULATION_1]` |
-| `COORDONNEES_GPS`| Paires de coordonnées géographiques décimales | `48.8566, 2.3522` | `[COORDONNEES_GPS_1]` |
-| `NUM_ETUDIANT` | Identifiants universitaires (7 ou 8 chiffres) | `22104567` | `[NUM_ETUDIANT_1]` |
-| `ADRESSE_IP` | Adresses IPv4 | `192.168.1.42` | `[ADRESSE_IP_1]` |
+| Type PII | Format cible | Exemple détecté | Confiance | Masquage indexé |
+| :--- | :--- | :--- | :---: | :--- |
+| `EMAIL` | Format RFC 5322 | `jean.dupont@ensai.fr` | 1.0 | `[EMAIL_1]` |
+| `TELEPHONE` | Formats français (fixe, mobile, international `+33`) | `06 12 34 56 78` | 1.0 | `[TELEPHONE_1]` |
+| `SECU_SOCIALE` | Numéro NIR français à 15 chiffres | `1 82 05 35 123 456 78` | 1.0 *(clé exacte)*<br>0.7 *(clé erronée)* | `[SECU_SOCIALE_1]` |
+| `IBAN` | IBAN français / SEPA (Modulo 97) | `FR76 3000 6000 0112 3456 7890 189` | 1.0 | `[IBAN_1]` |
+| `CARTE_BANCAIRE` | Cartes Visa / Mastercard (validation Luhn) | `4970 1234 5678 9012` | 1.0 | `[CARTE_BANCAIRE_1]` |
+| `CARTE_IDENTITE` | CNI française ancienne (12 car.) ou nouveau format | `120475123456` | 0.85 | `[CARTE_IDENTITE_1]` |
+| `PASSEPORT` | Numéro de passeport français (9 caractères) | `14AB12345` | 1.0 | `[PASSEPORT_1]` |
+| `PERMIS_CONDUIRE`| Permis français à 12 chiffres | `123456789012` | 0.85 | `[PERMIS_CONDUIRE_1]` |
+| `PLAQUE_IMMATRICULATION` | SIV (`AA-123-AA`) ou FNI (`1234 AB 75`) | `AB-123-CD` | 1.0 | `[PLAQUE_IMMATRICULATION_1]` |
+| `COORDONNEES_GPS`| Paires de coordonnées géographiques décimales | `48.8566, 2.3522` | 1.0 | `[COORDONNEES_GPS_1]` |
+| `NUM_ETUDIANT` | Identifiants universitaires (9 chiffres) | `221045678` | 0.9 | `[NUM_ETUDIANT_1]` |
+| `ADRESSE_IP` | Adresses IPv4 | `192.168.1.42` | 1.0 | `[ADRESSE_IP_1]` |
 
 ### Entités contextuelles (Détecteur LLM Souverain)
 

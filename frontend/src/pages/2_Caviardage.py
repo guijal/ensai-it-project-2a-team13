@@ -38,11 +38,29 @@ with col_input:
     )
 
     sample_text = (
-        "Bonjour,\n\n"
-        "Je soussigne Jean Dupont, ne le 14/05/1982 a Rennes, residant au 12 rue des Fleurs 35000 Rennes, "
-        "titulaire du numero de securite sociale 1 82 05 35 123 456 78 et du compte IBAN FR7630006000011234567890189.\n"
-        "Mon adresse email professionnelle est jean.dupont@ensai.fr et mon numero est le 06 12 34 56 78.\n\n"
-        "Cordialement,\nJean Dupont"
+        "DOSSIER ADMINISTRATIF DE RECRUTEMENT ET DECLARATION RGPD\n"
+        "Reference dossier : DOS-2026-9874 | Date de soumission : 15 octobre 2026\n\n"
+        "Je soussigne Jean Dupont, ne le 14/05/1982 a Rennes (35000), de nationalite francaise,\n"
+        "demeurant actuellement au 12 rue des Fleurs, 35000 Rennes (coordonnees GPS : 48.0512, -1.7423).\n"
+        "Titulaire du profil professionnel @jdupont_35 (linkedin.com/in/jean-dupont-35).\n\n"
+        "Situation professionnelle actuelle :\n"
+        "Chef de projet Data au sein de l'entreprise Orange Business Services, ancien etudiant ENSAI (matricule 221045678).\n"
+        "Benevole aupres de l'association Croix-Rouge francaise.\n\n"
+        "Pieces d'identite et coordonnees bancaires :\n"
+        "- Numero de securite sociale (NIR) : 1 82 05 35 123 456 78\n"
+        "- Carte nationale d'identite : 120475123456\n"
+        "- Permis de conduire : 980175123456\n"
+        "- Passeport biometrique : 14AB12345\n"
+        "- Compte bancaire professionnel (IBAN) : FR76 3000 6000 0112 3456 7890 189\n"
+        "- Reglement des frais de mission (Carte bancaire) : 4970 1234 5678 9013\n"
+        "- Remuneration mensuelle brute convenue : 3 450,00 € / mois\n\n"
+        "Contacts et equipements informatiques :\n"
+        "- Telephone mobile professionnel : 06 12 34 56 78 | Ligne directe : +33 2 99 05 32 00\n"
+        "- Email principal : jean.dupont@ensai.fr | Contact d'urgence : Sophie Martin (sophie.martin@wanadoo.fr, 01 40 50 60 70)\n"
+        "- Vehicule de fonction : Peugeot 308 immatriculee AB-123-CD\n"
+        "- Adresse IP attribuee en teletravail : 192.168.10.42\n\n"
+        "Fait pour servir et valoir ce que de droit, a Rennes le 15/10/2026.\n"
+        "Jean Dupont"
     )
 
     source_text = ""
@@ -52,7 +70,7 @@ with col_input:
         source_text = st.text_area(
             "Contenu du document a caviarder :",
             value=sample_text,
-            height=260,
+            height=380,
             help="Saisissez ou collez ici le texte contenant des donnees personnelles.",
         )
     else:
