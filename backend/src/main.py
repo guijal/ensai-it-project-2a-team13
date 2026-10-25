@@ -17,7 +17,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
 
-from src.controller import caviardage_controller
+from src.controller import admin_controller, auth_controller, caviardage_controller
 from utils.env_variables import display_values, load_environment_variables
 from utils.log_utils import LogMiddleware, get_logger, initialize_logs
 from utils.reset_database import ResetDatabase
@@ -35,6 +35,14 @@ tags_metadata = [
     {
         "name": "Caviardage",
         "description": "Endpoints d'analyse, détection de PII (hybride Regex + LLM) et caviardage de documents textuels.",
+    },
+    {
+        "name": "Authentification",
+        "description": "Endpoints de connexion et d'inscription des utilisateurs.",
+    },
+    {
+        "name": "Administration & Audit",
+        "description": "Gestion des utilisateurs, habilitations et registre d'audit des caviardages.",
     },
     {
         "name": "Configuration LLM",
@@ -57,6 +65,7 @@ API REST souveraine pour la détection et le caviardage automatique de données 
 * **Stratégies de caviardage** : masquage structuré par balises indexées (`[NOM_1]`, `[EMAIL_1]`) ou pseudonymisation contextuelle avec conservation de cohérence.
 * **Résilience & mode dégradé** : bascule automatique transparente sur les règles regex en cas d'indisponibilité du service LLM.
 * **Configuration dynamique du LLM** : réglage en temps réel du fournisseur (Ollama local ou SSP Cloud), du modèle et des timeouts.
+* **Administration & Audit (DAO)** : gestion des comptes et rôles utilisateurs, journalisation sécurisée des caviardages.
 
 ### Documentation interactive :
 * **Swagger UI** : `/docs`
@@ -93,6 +102,8 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 # ---------------------------------------------------------------------------
 
 app.include_router(caviardage_controller.router)
+app.include_router(auth_controller.router)
+app.include_router(admin_controller.router)
 
 
 @app.get("/", include_in_schema=False)

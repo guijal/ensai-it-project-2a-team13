@@ -1,43 +1,62 @@
+import logging
 import os
+from pathlib import Path
 
 import psycopg2
 from psycopg2.extras import RealDictCursor
 
+from src.dao.sqlite_adapter import SQLiteConnectionAdapter
 from utils.singleton import Singleton
+
+logger = logging.getLogger(__name__)
 
 
 class DBConnection(metaclass=Singleton):
     """Database connection manager implementing the Singleton pattern.
 
-    This class ensures that only a single connection to the PostgreSQL
-    database is opened and shared throughout the application lifecycle.
-
-    Attributes:
-        connection (psycopg2.extensions.connection): The active database
-            connection instance.
+    Ensures a single connection to PostgreSQL when configured and reachable,
+    or provides a seamless fallback to a local SQLite database (data/anonymia.db)
+    when running in local standalone development without Docker/PostgreSQL.
     """
 
     def __init__(self):
-        """Initializes the database connection using environment variables.
-        Raises:
-            KeyError: If any of the required POSTGRES_* environment variables are missing.
-            psycopg2.Error: If the connection to the database fails.
-        """
+        self.__is_sqlite = False
+        pg_host = os.environ.get("POSTGRES_HOST", "").strip()
 
-        self.__connection = psycopg2.connect(
-            host=os.environ["POSTGRES_HOST"],
-            port=os.environ["POSTGRES_PORT"],
-            database=os.environ["POSTGRES_DATABASE"],
-            user=os.environ["POSTGRES_USER"],
-            password=os.environ["POSTGRES_PASSWORD"],
-            options=f"-c search_path={os.environ['POSTGRES_SCHEMA']}",
-            cursor_factory=RealDictCursor,
-        )
+        if pg_host:
+            try:
+                self.__connection = psycopg2.connect(
+                    host=pg_host,
+                    port=os.environ.get("POSTGRES_PORT", "5432"),
+                    database=os.environ.get("POSTGRES_DATABASE", "defaultdb"),
+                    user=os.environ.get("POSTGRES_USER", "user"),
+                    password=os.environ.get("POSTGRES_PASSWORD", "password"),
+                    options=f"-c search_path={os.environ.get('POSTGRES_SCHEMA', 'project')}",
+                    cursor_factory=RealDictCursor,
+                    connect_timeout=3,
+                )
+                logger.info("Connexion réussie à PostgreSQL sur %s", pg_host)
+                return
+            except Exception as e:
+                logger.warning(
+                    "Échec de connexion à PostgreSQL (%s) : bascule sur la base SQLite locale",
+                    e,
+                )
+
+        # Mode autonome SQLite
+        self.__is_sqlite = True
+        base_path = Path(__file__).resolve().parents[3]
+        db_path = base_path / "data" / "anonymia.db"
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        self.__connection = SQLiteConnectionAdapter(db_path)
+        logger.info("Base de données active : SQLite locale (%s)", db_path)
 
     @property
     def connection(self):
-        """Provides access to the underlying database connection.
-        Returns:
-            The established database connection.
-        """
+        """Provides access to the underlying database connection."""
         return self.__connection
+
+    @property
+    def is_sqlite(self) -> bool:
+        """Indicates if the active backend is SQLite fallback."""
+        return self.__is_sqlite

@@ -26,6 +26,11 @@ class ResetDatabase(metaclass=Singleton):
         """Run the database reset
         If test_dao=True: reset test data
         """
+        # Si la base active est le mode autonome SQLite
+        if hasattr(DBConnection(), "is_sqlite") and DBConnection().is_sqlite:
+            logger.info("Réinitialisation de la base SQLite locale...")
+            return DBConnection().connection.reset_database()
+
         if test_dao:
             mock.patch.dict(os.environ, {"POSTGRES_SCHEMA": "project_test_dao"}).start()
             pop_data_path = self.base_path / "data" / "pop_db_test.sql"
@@ -36,7 +41,7 @@ class ResetDatabase(metaclass=Singleton):
 
         dotenv.load_dotenv()
 
-        schema = os.environ["POSTGRES_SCHEMA"]
+        schema = os.environ.get("POSTGRES_SCHEMA", "project")
         create_schema = f"DROP SCHEMA IF EXISTS {schema} CASCADE; CREATE SCHEMA {schema};"
 
         try:

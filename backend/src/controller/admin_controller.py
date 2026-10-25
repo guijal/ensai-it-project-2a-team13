@@ -1,0 +1,143 @@
+import logging
+
+from fastapi import APIRouter, HTTPException, status
+from pydantic import BaseModel, Field
+
+from src.dao.database_dao import DatabaseDao
+from src.service.audit_service import AuditService
+from src.service.utilisateur_service import UtilisateurService
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(tags=["Administration & Audit"])
+utilisateur_service = UtilisateurService()
+audit_service = AuditService()
+database_dao = DatabaseDao()
+
+
+class UpdateUserRequest(BaseModel):
+    """Mise à jour des informations d'un utilisateur par l'administrateur."""
+
+    role: str | None = Field(default=None, description="Nouveau rôle : utilisateur, superviseur, administrateur")
+    actif: bool | None = Field(default=None, description="Statut actif (désactivation logique si False)")
+
+
+@router.get(
+    "/admin/users",
+    summary="Lister les utilisateurs (Administration)",
+    description="Récupère la liste de tous les comptes utilisateurs avec leurs rôles et statuts.",
+    responses={200: {"description": "Liste des utilisateurs."}},
+)
+@router.get("/api/v1/admin/users", include_in_schema=False)
+async def list_users():
+    """Retourne la liste complète des utilisateurs."""
+    try:
+        return utilisateur_service.list_all_users()
+    except Exception as exc:
+        logger.error("Erreur lors de la récupération des utilisateurs : %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Impossible de récupérer les utilisateurs.",
+        ) from exc
+
+
+@router.put(
+    "/admin/users/{user_id}",
+    summary="Modifier un utilisateur (Rôle ou Statut actif)",
+    description="Permet à l'administrateur de modifier le rôle d'un compte ou d'activer/désactiver ce compte.",
+    responses={
+        200: {"description": "Utilisateur mis à jour avec succès."},
+        400: {"description": "Paramètres invalides."},
+        404: {"description": "Utilisateur introuvable."},
+    },
+)
+@router.put("/api/v1/admin/users/{user_id}", include_in_schema=False)
+async def update_user(user_id: int, request: UpdateUserRequest):
+    """Met à jour le rôle ou le statut actif d'un utilisateur."""
+    updated = False
+    if request.role is not None:
+        try:
+            ok = utilisateur_service.update_user_role(user_id, request.role)
+            if not ok:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"Utilisateur {user_id} introuvable.",
+                )
+            updated = True
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(exc),
+            ) from exc
+
+    if request.actif is not None:
+        ok = utilisateur_service.update_user_status(user_id, request.actif)
+        if not ok:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Utilisateur {user_id} introuvable.",
+            )
+        updated = True
+
+    if not updated:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Aucun champ à modifier fourni (role ou actif).",
+        )
+
+    return {"message": f"Utilisateur {user_id} mis à jour avec succès."}
+
+
+@router.get(
+    "/audit/logs",
+    summary="Consulter le registre d'audit",
+    description="Récupère l'historique et les métadonnées de caviardage sans stocker de texte brut.",
+    responses={200: {"description": "Liste des entrées du journal d'audit."}},
+)
+@router.get("/api/v1/audit/logs", include_in_schema=False)
+async def get_audit_logs(limit: int = 200):
+    """Retourne la liste des opérations de caviardage enregistrées."""
+    try:
+        return audit_service.get_logs(limit=limit)
+    except Exception as exc:
+        logger.error("Erreur lors de la récupération des logs d'audit : %s", exc)
+        return []
+
+
+@router.get(
+    "/admin/db/info",
+    summary="Informations et volumétrie de la base de données",
+    description="Récupère les informations techniques et le nombre de lignes par table.",
+    responses={200: {"description": "Statistiques et informations de la base."}},
+)
+@router.get("/api/v1/admin/db/info", include_in_schema=False)
+async def get_database_info():
+    """Retourne le résumé technique de la base de données."""
+    return database_dao.get_database_info()
+
+
+@router.get(
+    "/admin/db/table/{table_name}",
+    summary="Consulter une table de la base de données (Administrateur)",
+    description="Permet à l'administrateur de consulter le contenu complet de n'importe quelle table de la BDD.",
+    responses={
+        200: {"description": "Contenu de la table sous forme de liste de dictionnaires."},
+        400: {"description": "Nom de table non autorisé."},
+    },
+)
+@router.get("/api/v1/admin/db/table/{table_name}", include_in_schema=False)
+async def get_table_data(table_name: str, limit: int = 200):
+    """Retourne les données brutes d'une table."""
+    try:
+        return database_dao.get_table_data(table_name, limit=limit)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+    except Exception as exc:
+        logger.error("Erreur lors de la lecture de la table %s : %s", table_name, exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Impossible de lire les données de la table.",
+        ) from exc

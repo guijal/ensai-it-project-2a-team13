@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
 
 from src.business_object.document import Document, RedactionContext
+from src.service.audit_service import AuditService
 from src.service.detection_service import DetectionService
 from src.service.llm.injection_prefilter import InjectionPrefilter
 from src.service.redaction_service import RedactionService
@@ -18,6 +19,7 @@ router = APIRouter(prefix="/api/v1", tags=["Caviardage"])
 detection_service = DetectionService()
 redaction_service = RedactionService()
 injection_prefilter = InjectionPrefilter()
+audit_service = AuditService()
 
 
 class SanitizeRequest(BaseModel):
@@ -120,6 +122,7 @@ async def sanitize_document(request: SanitizeRequest):
     2. Détection asynchrone concurrente (Regex + LLM).
     3. Caviardage selon la stratégie choisie (Masquage indexé ou Pseudonymisation).
     """
+    t_start = time.perf_counter()
     text = request.text
     if not text.strip():
         return SanitizeResponse(
@@ -136,6 +139,22 @@ async def sanitize_document(request: SanitizeRequest):
         logger.warning(
             "Tentative de Prompt Injection interceptée : %s", sorted(suspected_rules)
         )
+        try:
+            audit_service.record(
+                doc_hash=Document(text).sha256(),
+                nom_fichier=request.filename,
+                statut="Rejete (Prompt Injection)",
+                nb_pii=0,
+                types_pii="Aucun (interception couche 2)",
+                detecteurs="InjectionPrefilter",
+                strategie=request.redaction_strategy,
+                methode_detection=request.detection_method,
+                mode_degrade=False,
+                latence_ms=int((time.perf_counter() - t_start) * 1000),
+            )
+        except Exception as exc:
+            logger.debug("Échec journalisation audit injection : %s", exc)
+
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
@@ -175,6 +194,26 @@ async def sanitize_document(request: SanitizeRequest):
                 confiance=entity.confidence,
             )
         )
+
+    latence = int((time.perf_counter() - t_start) * 1000)
+
+    # 6. Enregistrement d'audit (métadonnées uniquement)
+    try:
+        types_summary = ", ".join(sorted({p.type for p in pii_responses}))
+        audit_service.record(
+            doc_hash=doc.sha256(),
+            nom_fichier=request.filename,
+            statut="Succes" if not outcome.degraded() else "Succes (Mode degrade)",
+            nb_pii=len(pii_responses),
+            types_pii=types_summary,
+            detecteurs=", ".join(outcome.detectors_used),
+            strategie=request.redaction_strategy,
+            methode_detection=request.detection_method,
+            mode_degrade=outcome.degraded(),
+            latence_ms=latence,
+        )
+    except Exception as exc:
+        logger.debug("Échec enregistrement audit_log : %s", exc)
 
     return SanitizeResponse(
         txt_caviarde=result.text,
@@ -319,4 +358,3 @@ async def test_llm_connection():
         latency_ms=latency,
         message=msg,
     )
-
