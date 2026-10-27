@@ -49,13 +49,17 @@ uv sync --project backend
 uv sync --project frontend --all-extras
 ```
 
-## Configuration
+## Configuration & Base de données
 
 ```bash
 cp .env.example .env
 ```
 
-Puis completer les valeurs. **`.env` n'est jamais commite.**
+Puis compléter les valeurs. **`.env` et les fichiers `.db` ne sont jamais commités (voir `.gitignore`).**
+
+### Modes de base de données
+- **Mode autonome SQLite (par défaut en local) :** Si `POSTGRES_HOST` n'est pas renseigné dans `.env`, l'application s'exécute immédiatement sur une base SQLite locale (`data/anonymia.db`) sans nécessiter d'installation externe ni Docker.
+- **Mode PostgreSQL (Production / Docker) :** Renseigner les variables `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DATABASE` et `POSTGRES_SCHEMA` dans votre `.env`, ou démarrer le conteneur avec `docker compose up -d postgres`.
 
 ## Lancement
 
@@ -66,7 +70,7 @@ Dans deux terminaux distincts :
 uv run --project backend python backend/src/main.py           # http://localhost:5000/docs
 
 # Terminal 2 : Interface Frontend (Streamlit)
-cd frontend && uv run --project . streamlit run src/app.py    # http://localhost:8000
+cd frontend && uv run --project . streamlit run src/app.py    # http://localhost:8501
 ```
 
 Au premier lancement, appeler `GET http://localhost:5000/reset_database` pour initialiser le schema.
@@ -118,45 +122,65 @@ L'etat du pipeline est consultable dans l'onglet **Actions** du depot GitHub. A 
 <!-- TESTS_REPORT_START -->
 ## Rapport d'Exécution des Tests et Couverture
 
-> *Dernière mise à jour automatique effectuée le **22/10/2026 à 16:39**.*
+> *Dernière mise à jour automatique effectuée le **27/10/2026 à 12:42**.*
 
 ### 1. Synthèse par dossier
 
 | Dossier | Nb tests | Réussis | Échoués | Ignorés / Skippés | Taux de succès | Couverture du code |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **backend** | 280 | **214** | 0 | 66 | **100%** | **84%** |
+| **backend** | 322 | **256** | 0 | 66 | **100%** | **87%** |
+| **data** | 3 | **3** | 0 | 0 | **100%** | **100%** |
 | **frontend** | 28 | **28** | 0 | 0 | **100%** | **66%** |
-| **TOTAL** | **308** | **242** | **0** | **66** | **100%** | **81%** |
+| **TOTAL** | **353** | **287** | **0** | **66** | **100%** | **84%** |
 
 ### 2. Tableau des fichiers groupés par dossier
 
 | Dossier / Fichier | Nb tests | Réussis | Échoués | Ignorés / Skippés | Taux de succès | Couverture du code |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **📁 backend/src (fichiers sources)** | | | | | | |
+| `src/business_object/audit_log.py` | — | — | — | — | — | **100%** |
 | `src/business_object/document.py` | — | — | — | — | — | **100%** |
 | `src/business_object/pii_entity.py` | — | — | — | — | — | **100%** |
 | `src/business_object/pii_type.py` | — | — | — | — | — | **97%** |
-| `src/controller/caviardage_controller.py` | — | — | — | — | — | **91%** |
-| `src/dao/db_connection.py` | — | — | — | — | — | **80%** |
-| `src/main.py` | — | — | — | — | — | **67%** |
+| `src/business_object/utilisateur.py` | — | — | — | — | — | **100%** |
+| `src/controller/admin_controller.py` | — | — | — | — | — | **78%** |
+| `src/controller/auth_controller.py` | — | — | — | — | — | **100%** |
+| `src/controller/caviardage_controller.py` | — | — | — | — | — | **89%** |
+| `src/dao/audit_log_dao.py` | — | — | — | — | — | **94%** |
+| `src/dao/database_dao.py` | — | — | — | — | — | **86%** |
+| `src/dao/db_connection.py` | — | — | — | — | — | **45%** |
+| `src/dao/sqlite_adapter.py` | — | — | — | — | — | **34%** |
+| `src/dao/utilisateur_dao.py` | — | — | — | — | — | **98%** |
+| `src/main.py` | — | — | — | — | — | **68%** |
+| `src/service/audit_service.py` | — | — | — | — | — | **100%** |
 | `src/service/base_detector.py` | — | — | — | — | — | **90%** |
 | `src/service/detecteur_regex.py` | — | — | — | — | — | **96%** |
 | `src/service/detection_service.py` | — | — | — | — | — | **64%** |
 | `src/service/llm/injection_prefilter.py` | — | — | — | — | — | **100%** |
-| `src/service/llm/llm_client.py` | — | — | — | — | — | **98%** |
+| `src/service/llm/llm_client.py` | — | — | — | — | — | **97%** |
 | `src/service/llm/llm_detector.py` | — | — | — | — | — | **99%** |
 | `src/service/llm/output_validator.py` | — | — | — | — | — | **100%** |
 | `src/service/llm/system_prompt.py` | — | — | — | — | — | **100%** |
 | `src/service/redaction_service.py` | — | — | — | — | — | **92%** |
+| `src/service/utilisateur_service.py` | — | — | — | — | — | **91%** |
 | `src/service/validators.py` | — | — | — | — | — | **82%** |
 | `src/utils/env_variables.py` | — | — | — | — | — | **47%** |
-| `src/utils/log_utils.py` | — | — | — | — | — | **50%** |
-| `src/utils/reset_database.py` | — | — | — | — | — | **30%** |
-| `src/utils/security.py` | — | — | — | — | — | **0%** |
-| `src/utils/singleton.py` | — | — | — | — | — | **43%** |
+| `src/utils/log_utils.py` | — | — | — | — | — | **92%** |
+| `src/utils/reset_database.py` | — | — | — | — | — | **79%** |
+| `src/utils/security.py` | — | — | — | — | — | **100%** |
+| `src/utils/singleton.py` | — | — | — | — | — | **100%** |
+| **📁 backend/tests/test_dao** | | | | | | |
+| `test_audit_log_dao.py` | 3 | 3 | 0 | 0 | 100% | 94% (`audit_log_dao.py`) |
+| `test_data_sql.py` | 3 | 3 | 0 | 0 | 100% | 86% (`data/*.sql`) |
+| `test_database_dao.py` | 3 | 3 | 0 | 0 | 100% | 86% (`database_dao.py`) |
+| `test_reset_database.py` | 2 | 2 | 0 | 0 | 100% | 79% (`reset_database.py`) |
+| `test_utilisateur_dao.py` | 10 | 10 | 0 | 0 | 100% | 98% (`utilisateur_dao.py`) |
 | **📁 backend/tests/test_service** | | | | | | |
-| `test_integration_pipeline.py` | 8 | 8 | 0 | 0 | 100% | 100% (`Pipeline API (global)`) |
+| `test_audit_service.py` | 4 | 4 | 0 | 0 | 100% | 100% (`audit_service.py`) |
+| `test_auth_admin_api.py` | 10 | 10 | 0 | 0 | 100% | 100% (`auth_controller.py`) |
+| `test_integration_pipeline.py` | 9 | 9 | 0 | 0 | 100% | 100% (`Pipeline API (global)`) |
 | `test_regex_detector_oop.py` | 6 | 6 | 0 | 0 | 100% | 82% (`validators.py`) |
+| `test_utilisateur_service.py` | 9 | 9 | 0 | 0 | 100% | 91% (`utilisateur_service.py`) |
 | **📁 backend/tests/test_service/tests_llm** | | | | | | |
 | `test_adresse_postale.py` | 15 | 1 | 0 | 14 *(live)* | 100% | 99% (`llm_detector.py (live)`) |
 | `test_association.py` | 3 | 0 | 0 | 3 *(live)* | N/A | 99% (`llm_detector.py (live)`) |
@@ -164,7 +188,7 @@ L'etat du pipeline est consultable dans l'onglet **Actions** du depot GitHub. A 
 | `test_date_naissance.py` | 10 | 2 | 0 | 8 *(live)* | 100% | 99% (`llm_detector.py (live)`) |
 | `test_entreprise.py` | 4 | 0 | 0 | 4 *(live)* | N/A | 99% (`llm_detector.py (live)`) |
 | `test_injection_prefilter.py` | 41 | 41 | 0 | 0 | 100% | 100% (`injection_prefilter.py`) |
-| `test_llm_client.py` | 40 | 40 | 0 | 0 | 100% | 98% (`llm_client.py`) |
+| `test_llm_client.py` | 40 | 40 | 0 | 0 | 100% | 97% (`llm_client.py`) |
 | `test_llm_detector.py` | 32 | 32 | 0 | 0 | 100% | 99% (`llm_detector.py`) |
 | `test_nationalite.py` | 3 | 0 | 0 | 3 *(live)* | N/A | 99% (`llm_detector.py (live)`) |
 | `test_nom_prenom.py` | 21 | 1 | 0 | 20 *(live)* | 100% | 99% (`llm_detector.py (live)`) |
@@ -188,6 +212,10 @@ L'etat du pipeline est consultable dans l'onglet **Actions** du depot GitHub. A 
 | `test_regex_detector_edge_cases.py` | 6 | 6 | 0 | 0 | 100% | — |
 | `test_securite_sociale.py` | 8 | 8 | 0 | 0 | 100% | 96% (`detecteur_regex.py`) |
 | `test_telephone.py` | 5 | 5 | 0 | 0 | 100% | 96% (`detecteur_regex.py`) |
+| **📁 data (scripts SQL)** | | | | | | |
+| `init_db.sql` | — | — | — | — | — | **100%** |
+| `pop_db.sql` | — | — | — | — | — | **100%** |
+| `pop_db_test.sql` | — | — | — | — | — | **100%** |
 | **📁 frontend/src (fichiers sources)** | | | | | | |
 | `src/app.py` | — | — | — | — | — | **0%** |
 | `src/utils/api_client.py` | — | — | — | — | — | **90%** |

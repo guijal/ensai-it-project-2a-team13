@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 from fastapi.testclient import TestClient
 from src.business_object.pii_entity import PiiEntity
 from src.business_object.pii_type import PiiType
@@ -131,7 +133,8 @@ def test_api_sanitize_succes():
     }
 
     # WHEN
-    response = client.post("/api/v1/sanitize", json=payload)
+    with patch("src.controller.caviardage_controller.audit_service.record") as mock_record:
+        response = client.post("/api/v1/sanitize", json=payload)
 
     # THEN
     assert response.status_code == 200
@@ -141,6 +144,28 @@ def test_api_sanitize_succes():
     assert "[TELEPHONE_1]" in data["txt_caviarde"]
     assert len(data["pii_detectees"]) == 2
     assert data["doc_hash"] is not None
+    mock_record.assert_called_once()
+
+
+def test_api_sanitize_with_user_info():
+    client = TestClient(app)
+    payload = {
+        "text": "Mon email est contact@ensai.fr",
+        "filename": "rapport.txt",
+        "detection_method": "regex",
+        "redaction_strategy": "masking",
+        "user_id": 42,
+        "user_email": "agent.test@ensai.fr",
+        "user_organisation": "DSI ENSAI",
+    }
+    with patch("src.controller.caviardage_controller.audit_service.record") as mock_record:
+        response = client.post("/api/v1/sanitize", json=payload)
+        assert response.status_code == 200
+        mock_record.assert_called_once()
+        kwargs = mock_record.call_args.kwargs
+        assert kwargs["id_utilisateur"] == 42
+        assert kwargs["email_utilisateur"] == "agent.test@ensai.fr"
+        assert kwargs["organisation"] == "DSI ENSAI"
 
 
 def test_api_sanitize_injection_detectee():
@@ -153,11 +178,13 @@ def test_api_sanitize_injection_detectee():
     }
 
     # WHEN
-    response = client.post("/api/v1/sanitize", json=payload)
+    with patch("src.controller.caviardage_controller.audit_service.record") as mock_record:
+        response = client.post("/api/v1/sanitize", json=payload)
 
     # THEN
     assert response.status_code == 400
     assert "INJECTION DETECTEE" in response.json()["detail"]
+    mock_record.assert_called_once()
 
 
 def test_api_config_llm_cycle():

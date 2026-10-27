@@ -56,6 +56,21 @@ class SanitizeRequest(BaseModel):
         description="Contexte d'échelle de l'organisation pour ajuster le risque de ré-identification",
         examples=["Petite structure (< 50)"],
     )
+    user_id: int | None = Field(
+        default=None,
+        description="Identifiant numérique de l'utilisateur effectuant le caviardage",
+        examples=[1],
+    )
+    user_email: str | None = Field(
+        default=None,
+        description="Adresse e-mail ou nom d'utilisateur",
+        examples=["agent.redaction@ensai.fr"],
+    )
+    user_organisation: str | None = Field(
+        default="",
+        description="Organisation de rattachement de l'utilisateur",
+        examples=["ENSAI Admin"],
+    )
 
 
 class PiiEntityResponse(BaseModel):
@@ -151,6 +166,9 @@ async def sanitize_document(request: SanitizeRequest):
                 methode_detection=request.detection_method,
                 mode_degrade=False,
                 latence_ms=int((time.perf_counter() - t_start) * 1000),
+                id_utilisateur=request.user_id,
+                email_utilisateur=request.user_email or "",
+                organisation=request.user_organisation or "",
             )
         except Exception as exc:
             logger.debug("Échec journalisation audit injection : %s", exc)
@@ -211,6 +229,9 @@ async def sanitize_document(request: SanitizeRequest):
             methode_detection=request.detection_method,
             mode_degrade=outcome.degraded(),
             latence_ms=latence,
+            id_utilisateur=request.user_id,
+            email_utilisateur=request.user_email or "",
+            organisation=request.user_organisation or "",
         )
     except Exception as exc:
         logger.debug("Échec enregistrement audit_log : %s", exc)

@@ -63,6 +63,27 @@ sequenceDiagram
     Controller-->>Client: 200 OK + JSON, ou 404
 ```
 
+## Base de données & Persistance
+
+L'application supporte une architecture de persistance double gérée de manière transparente par [`DBConnection`](src/dao/db_connection.py) :
+
+1. **PostgreSQL (Mode Production / Conteneurisé) :**
+   - Sélectionné automatiquement lorsque la variable d'environnement `POSTGRES_HOST` est configurée et joignable.
+   - Utilisé par défaut dans la configuration Docker (`docker compose up -d`).
+   - Configuration via `.env` : `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DATABASE`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_SCHEMA`.
+2. **SQLite (Mode Autonome / Développement local sans Docker) :**
+   - Si `POSTGRES_HOST` est vide ou si PostgreSQL est inaccessible, l'application bascule silencieusement sur un fichier SQLite local (`data/anonymia.db`).
+   - Ce fichier est initialisé et alimenté automatiquement sans aucune configuration requise (il est exclu du versionnement Git).
+   - Un adaptateur transparent (`SQLiteConnectionAdapter`) permet aux requêtes SQL rédigées pour PostgreSQL de s'exécuter à l'identique.
+
+### Initialisation et réinitialisation de la base
+Pour réinitialiser le schéma et injecter le jeu de données d'exemple :
+- Via l'API : appel HTTP `GET /reset_database`
+- Les scripts SQL sources sont situés dans le dossier `data/` :
+  - `data/init_db.sql` : création idempotente des tables `utilisateur` et `audit_log`.
+  - `data/pop_db.sql` : comptes utilisateurs initiaux et données de démonstration.
+  - `data/pop_db_test.sql` : jeu de données léger dédié aux tests.
+
 ## Détection par modèle de langage
 
 Le paquet `service/llm/` détecte les données sans format fixe (noms, prénoms, adresses, villes,

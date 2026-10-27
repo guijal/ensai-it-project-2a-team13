@@ -38,7 +38,7 @@ class UtilisateurService:
         if len(password_or_hash) != 64 or not all(c in "0123456789abcdefABCDEF" for c in password_or_hash):
             candidate_hash = hash_password(password_or_hash)
 
-        if candidate_hash.lower() != expected_hash.lower():
+        if not secrets.compare_digest(candidate_hash.lower(), expected_hash.lower()):
             logger.warning("Mot de passe incorrect pour %s", email)
             return None
 

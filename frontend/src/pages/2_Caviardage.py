@@ -4,7 +4,7 @@ import re
 import streamlit as st
 
 from utils.api_client import api_client
-from utils.auth_guard import check_authentication, render_user_sidebar
+from utils.auth_guard import check_authentication, get_current_user, render_user_sidebar
 from utils.log_init import get_page_logger
 
 st.set_page_config(
@@ -161,6 +161,9 @@ if submit_btn:
             "detection_method": "hybrid" if "Hybride" in detection_method else "regex",
             "redaction_strategy": "masking" if "Balises" in redaction_strategy else "pseudonym",
             "population_size": population_size,
+            "user_id": get_current_user().get("user_id"),
+            "user_email": get_current_user().get("email"),
+            "user_organisation": get_current_user().get("organisation", ""),
         }
 
         with st.spinner("Traitement en cours (anti-injection, detection et substitution)..."):

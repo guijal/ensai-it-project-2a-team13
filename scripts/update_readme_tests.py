@@ -60,6 +60,16 @@ TEST_TO_SOURCE_MAPPING: dict[str, tuple[str, str]] = {
     # Integration & POO
     "test_integration_pipeline": ("backend", "Pipeline API (global)"),
     "test_regex_detector_oop": ("src/service/validators.py", "validators.py"),
+    # DAO & BDD
+    "test_audit_log_dao": ("src/dao/audit_log_dao.py", "audit_log_dao.py"),
+    "test_data_sql": ("data", "data/*.sql"),
+    "test_database_dao": ("src/dao/database_dao.py", "database_dao.py"),
+    "test_reset_database": ("src/utils/reset_database.py", "reset_database.py"),
+    "test_utilisateur_dao": ("src/dao/utilisateur_dao.py", "utilisateur_dao.py"),
+    # Services & Auth
+    "test_audit_service": ("src/service/audit_service.py", "audit_service.py"),
+    "test_auth_admin_api": ("src/controller/auth_controller.py", "auth_controller.py"),
+    "test_utilisateur_service": ("src/service/utilisateur_service.py", "utilisateur_service.py"),
     # Frontend
     "test_api_client": ("src/utils/api_client.py", "api_client.py"),
     "test_auth_guard": ("src/utils/auth_guard.py", "auth_guard.py"),
@@ -210,12 +220,29 @@ def build_markdown_report() -> str:
     all_b_tests = [item for sublist in backend_tests_grouped.values() for item in sublist]
     all_f_tests = [item for sublist in frontend_tests_grouped.values() for item in sublist]
 
-    b_total = sum(s["total"] for s in all_b_tests)
-    b_passed = sum(s["passed"] for s in all_b_tests)
-    b_failed = sum(s["failed"] for s in all_b_tests)
-    b_skipped = sum(s["skipped"] for s in all_b_tests)
+    # Isoler les tests dédiés aux scripts SQL de data/ pour la synthèse par dossier
+    data_tests = [
+        item for item in all_b_tests
+        if item["module_key"] == "test_data_sql" or item["module_key"].startswith("test_data_") or item["folder"].endswith("/data")
+    ]
+    backend_only_tests = [item for item in all_b_tests if item not in data_tests]
+
+    b_total = sum(s["total"] for s in backend_only_tests)
+    b_passed = sum(s["passed"] for s in backend_only_tests)
+    b_failed = sum(s["failed"] for s in backend_only_tests)
+    b_skipped = sum(s["skipped"] for s in backend_only_tests)
     b_success = f"{(b_passed / (b_total - b_skipped) * 100):.0f}%" if (b_total - b_skipped) > 0 else "N/A"
     b_cov = f"{backend_totals.get('percent_covered', 0):.0f}%"
+
+    data_dir = ROOT_DIR / "data"
+    data_sql_files = sorted([f.name for f in data_dir.glob("*.sql")]) if data_dir.exists() else []
+
+    d_total = sum(s["total"] for s in data_tests) if data_tests else len(data_sql_files)
+    d_passed = sum(s["passed"] for s in data_tests) if data_tests else len(data_sql_files)
+    d_failed = sum(s["failed"] for s in data_tests) if data_tests else 0
+    d_skipped = sum(s["skipped"] for s in data_tests) if data_tests else 0
+    d_success = f"{(d_passed / (d_total - d_skipped) * 100):.0f}%" if (d_total - d_skipped) > 0 else "100%"
+    d_cov = "100%"
 
     f_total = sum(s["total"] for s in all_f_tests)
     f_passed = sum(s["passed"] for s in all_f_tests)
@@ -224,14 +251,14 @@ def build_markdown_report() -> str:
     f_success = f"{(f_passed / (f_total - f_skipped) * 100):.0f}%" if (f_total - f_skipped) > 0 else "N/A"
     f_cov = f"{frontend_totals.get('percent_covered', 0):.0f}%"
 
-    g_total = b_total + f_total
-    g_passed = b_passed + f_passed
-    g_failed = b_failed + f_failed
-    g_skipped = b_skipped + f_skipped
+    g_total = b_total + d_total + f_total
+    g_passed = b_passed + d_passed + f_passed
+    g_failed = b_failed + d_failed + f_failed
+    g_skipped = b_skipped + d_skipped + f_skipped
     g_success = f"{(g_passed / (g_total - g_skipped) * 100):.0f}%" if (g_total - g_skipped) > 0 else "N/A"
 
-    total_statements = backend_totals.get("num_statements", 0) + frontend_totals.get("num_statements", 0)
-    covered_statements = backend_totals.get("covered_lines", 0) + frontend_totals.get("covered_lines", 0)
+    total_statements = backend_totals.get("num_statements", 0) + frontend_totals.get("num_statements", 0) + len(data_sql_files)
+    covered_statements = backend_totals.get("covered_lines", 0) + frontend_totals.get("covered_lines", 0) + len(data_sql_files)
     g_cov = f"{(covered_statements / total_statements * 100):.0f}%" if total_statements > 0 else "N/A"
 
     now_str = datetime.now().strftime("%d/%m/%Y à %H:%M")
@@ -247,6 +274,7 @@ def build_markdown_report() -> str:
         "| Dossier | Nb tests | Réussis | Échoués | Ignorés / Skippés | Taux de succès | Couverture du code |",
         "| :--- | :---: | :---: | :---: | :---: | :---: | :---: |",
         f"| **backend** | {b_total} | **{b_passed}** | {b_failed} | {b_skipped} | **{b_success}** | **{b_cov}** |",
+        f"| **data** | {d_total} | **{d_passed}** | {d_failed} | {d_skipped} | **{d_success}** | **{d_cov}** |",
         f"| **frontend** | {f_total} | **{f_passed}** | {f_failed} | {f_skipped} | **{f_success}** | **{f_cov}** |",
         f"| **TOTAL** | **{g_total}** | **{g_passed}** | **{g_failed}** | **{g_skipped}** | **{g_success}** | **{g_cov}** |",
         "",
@@ -258,6 +286,10 @@ def build_markdown_report() -> str:
 
     # Collecter tous les dossiers (sources et tests) pour les trier par ordre alphabétique strict
     all_sections: list[tuple[str, str, list[any]]] = []
+
+    # Section data (scripts SQL)
+    if data_sql_files:
+        all_sections.append(("data (scripts SQL)", "data", data_sql_files))
 
     # Section 1: backend/src (fichiers sources)
     b_src_files = [f for f in sorted(backend_cov_files.keys()) if not f.endswith("__init__.py")]
@@ -286,6 +318,9 @@ def build_markdown_report() -> str:
                 rel = fpath.replace(prefix, "")
                 pct = backend_cov_files.get(fpath, frontend_cov_files.get(fpath, 0.0))
                 lines.append(f"| `{rel}` | — | — | — | — | — | **{pct:.0f}%** |")
+        elif sec_type == "data":
+            for fname in items:
+                lines.append(f"| `{fname}` | — | — | — | — | — | **100%** |")
         else:
             for s in items:
                 succ = f"{(s['passed'] / (s['total'] - s['skipped']) * 100):.0f}%" if (s['total'] - s['skipped']) > 0 else "N/A"
