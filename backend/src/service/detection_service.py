@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from src.business_object.pii_entity import PiiEntity
 from src.business_object.pii_type import PiiCategory
 from src.service.base_detector import PiiDetector
-from src.service.detecteur_regex import RegexDetector
+from src.service.regex_detector import RegexDetector
 from src.service.llm.llm_detector import LlmDetector
 
 logger = logging.getLogger(__name__)

@@ -10,8 +10,8 @@ logger = logging.getLogger(__name__)
 ALLOWED_TABLES = {"utilisateur", "audit_log"}
 
 
-class DatabaseDao:
-    """DAO dédié à l'inspection de la base de données pour les administrateurs."""
+class DbMetadataDao:
+    """DAO dédié à l'inspection et aux métadonnées de la base de données pour l'administration."""
 
     @log
     def get_database_info(self) -> dict[str, Any]:
@@ -48,19 +48,19 @@ class DatabaseDao:
         Raises:
             ValueError: Si le nom de la table n'est pas autorisé.
         """
-        table_clean = table_name.strip().lower()
-        if table_clean not in ALLOWED_TABLES:
-            raise ValueError(f"Table non autorisée : {table_name}")
+        if table_name not in ALLOWED_TABLES:
+            raise ValueError(f"Table '{table_name}' non autorisée pour la consultation directe.")
 
         try:
             with DBConnection().connection as connection:
                 with connection.cursor() as cursor:
-                    cursor.execute(
-                        f"SELECT * FROM {table_clean} LIMIT %(limit)s",
-                        {"limit": limit},
-                    )
+                    cursor.execute(f"SELECT * FROM {table_name} LIMIT %(limit)s", {"limit": limit})
                     rows = cursor.fetchall()
-                    return [dict(row) for row in rows]
+            return [dict(r) for r in rows]
         except Exception as exc:
-            logger.error("Erreur lors de la lecture de la table %s : %s", table_clean, exc)
+            logger.error("Erreur lors de la récupération de la table %s : %s", table_name, exc)
             raise
+
+
+# Alias de rétro-compatibilité
+DatabaseDao = DbMetadataDao

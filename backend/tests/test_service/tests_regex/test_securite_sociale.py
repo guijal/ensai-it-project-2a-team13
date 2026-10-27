@@ -1,4 +1,4 @@
-from src.service.detecteur_regex import securite_sociale_regex
+from src.service.regex_detector import securite_sociale_regex
 
 
 def test_securite_sociale_valide():
@@ -118,7 +118,7 @@ def test_securite_sociale_detector_cle_valide_confiance_100():
     la clé de contrôle INSEE est arithmétiquement exacte.
     """
     from src.business_object.pii_type import PiiType
-    from src.service.detecteur_regex import RegexDetector
+    from src.service.regex_detector import RegexDetector
 
     detector = RegexDetector()
     # 1 82 05 35 123 456 -> 1820535123456 % 97 = 58 -> clé = 97 - 58 = 39
@@ -137,7 +137,7 @@ def test_securite_sociale_detector_cle_invalide_confiance_70():
     lorsque la clé est erronée ou issue d'un numéro de test.
     """
     from src.business_object.pii_type import PiiType
-    from src.service.detecteur_regex import RegexDetector
+    from src.service.regex_detector import RegexDetector
 
     detector = RegexDetector()
     # Clé '78' au lieu de '39'
@@ -157,7 +157,7 @@ def test_securite_sociale_texte_utilisateur_caviardage():
     """
     from src.business_object.document import Document
     from src.business_object.pii_type import PiiType
-    from src.service.detecteur_regex import RegexDetector
+    from src.service.regex_detector import RegexDetector
     from src.service.redaction_service import RedactionService
 
     user_text = (

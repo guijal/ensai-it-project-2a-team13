@@ -1,19 +1,30 @@
-"""Configuration pytest pour les tests de reconnaissance d'Anonymia.
+"""Configuration pytest pour les tests d'Anonymia.
 
-Le module de détection n'existe pas encore : TOUTE l'adaptation au vrai code
-se fait ici, dans la fixture `detect`. Les tests, eux, ne changent pas.
-
-Contrat attendu par les tests :
-    detect(texte: str) -> list[tuple[str, str]]
-    chaque élément = (label, texte_détecté), par exemple ("VILLE", "Rennes")
-
-Labels utilisés : VILLE, POSTE, PSEUDO, ENTREPRISE, NATIONALITE, DATE, ASSOCIATION
+Garantit l'étanchéité des tests :
+- Utilisation d'une base de données SQLite temporaire et isolée pour chaque session de test.
+- Protection stricte de la base de données locale (data/anonymia.db) contre toute pollution.
 """
+import os
 import pytest
 
 from utils.env_variables import load_environment_variables
 
 load_environment_variables()
+
+
+@pytest.fixture(autouse=True, scope="function")
+def isolate_test_database(tmp_path, monkeypatch):
+    """Garantit qu'aucun test n'écrit dans la vraie base de données de dev data/anonymia.db."""
+    from src.dao.db_connection import DBConnection
+
+    test_db = tmp_path / "test_anonymia.db"
+    monkeypatch.setenv("SQLITE_DB_PATH", str(test_db))
+    monkeypatch.setenv("POSTGRES_HOST", "")
+
+    # Réinitialisation de l'instance singleton
+    DBConnection.reset_instance()
+    yield
+    DBConnection.reset_instance()
 
 
 def pytest_configure(config):
@@ -25,7 +36,6 @@ def pytest_configure(config):
 
 @pytest.fixture(scope="session")
 def detect():
-    import os
     if os.getenv("LLM_LIVE_TESTS") != "1":
         pytest.skip("scénarios sur modèle réel désactivés (LLM_LIVE_TESTS=1 pour les lancer)")
     from src.service.llm import LlmDetector

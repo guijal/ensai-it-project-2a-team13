@@ -3,12 +3,12 @@ import logging
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
 
-from src.service.utilisateur_service import UtilisateurService
+from src.service.user_service import UserService
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["Authentification"])
-utilisateur_service = UtilisateurService()
+user_service = UserService()
 
 
 class LoginRequest(BaseModel):
@@ -54,7 +54,7 @@ class RegisterRequest(BaseModel):
 @router.post("/api/v1/auth/login", response_model=LoginResponse, include_in_schema=False)
 async def login(request: LoginRequest):
     """Vérifie les identifiants et renvoie la session."""
-    session = utilisateur_service.authenticate(
+    session = user_service.authenticate(
         email=request.email,
         password_or_hash=request.password,
     )
@@ -80,7 +80,7 @@ async def login(request: LoginRequest):
 async def register(request: RegisterRequest):
     """Enregistre un nouvel utilisateur."""
     try:
-        user = utilisateur_service.register(
+        user = user_service.register(
             email=request.email,
             mdp_hash_or_plain=request.mdp_hash,
             prenom=request.prenom,

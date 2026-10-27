@@ -4,17 +4,17 @@ try:
     from src.dao.db_connection import DBConnection
 except ImportError:
     from dao.db_connection import DBConnection
-from src.business_object.utilisateur import Utilisateur
+from src.business_object.user import User
 from utils.log_utils import log
 
 logger = logging.getLogger(__name__)
 
 
-class UtilisateurDao:
+class UserDao:
     """Data Access Object pour la table utilisateur."""
 
     @log
-    def get_by_email(self, email: str) -> Utilisateur | None:
+    def get_by_email(self, email: str) -> User | None:
         """Recherche un utilisateur par son adresse e-mail.
 
         Args:
@@ -40,7 +40,7 @@ class UtilisateurDao:
         return self._row_to_utilisateur(row)
 
     @log
-    def get_by_id(self, id_utilisateur: int) -> Utilisateur | None:
+    def get_by_id(self, id_utilisateur: int) -> User | None:
         """Recherche un utilisateur par son identifiant.
 
         Args:
@@ -66,7 +66,7 @@ class UtilisateurDao:
         return self._row_to_utilisateur(row)
 
     @log
-    def list_all(self) -> list[Utilisateur]:
+    def list_all(self) -> list[User]:
         """Retourne la liste de tous les utilisateurs.
 
         Returns:
@@ -86,11 +86,11 @@ class UtilisateurDao:
         return [self._row_to_utilisateur(row) for row in rows]
 
     @log
-    def create(self, utilisateur: Utilisateur) -> Utilisateur:
+    def create(self, utilisateur: User) -> User:
         """Insère un nouvel utilisateur en base de données.
 
         Args:
-            utilisateur: Objet Utilisateur à insérer.
+            utilisateur: Objet User à insérer.
 
         Returns:
             L'utilisateur créé avec son identifiant généré.
@@ -207,9 +207,9 @@ class UtilisateurDao:
             raise
 
     @staticmethod
-    def _row_to_utilisateur(row: dict) -> Utilisateur:
-        """Convertit une ligne de résultat PostgreSQL en objet Utilisateur."""
-        return Utilisateur(
+    def _row_to_utilisateur(row: dict) -> User:
+        """Convertit une ligne de résultat PostgreSQL en objet User."""
+        return User(
             id_utilisateur=row["id_utilisateur"],
             email=row["email"],
             mdp_hash=row["mdp_hash"],
@@ -221,3 +221,7 @@ class UtilisateurDao:
             date_creation=row.get("date_creation"),
             derniere_connexion=row.get("derniere_connexion"),
         )
+
+
+# Alias
+UtilisateurDao = UserDao

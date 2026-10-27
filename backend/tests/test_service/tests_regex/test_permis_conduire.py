@@ -1,4 +1,4 @@
-from src.service.detecteur_regex import permis_conduire_regex
+from src.service.regex_detector import permis_conduire_regex
 
 
 def test_permis_conduire_valide():

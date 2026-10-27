@@ -1,7 +1,7 @@
 from unittest.mock import MagicMock, patch
 
 import pytest
-from src.dao.database_dao import DatabaseDao
+from src.dao.db_metadata_dao import DatabaseDao, DbMetadataDao
 
 
 def test_database_dao_get_info():
@@ -10,9 +10,9 @@ def test_database_dao_get_info():
     mock_conn = MagicMock()
     mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
 
-    with patch("src.dao.database_dao.DBConnection") as mock_db:
+    with patch("src.dao.db_metadata_dao.DBConnection") as mock_db:
         mock_db.return_value.connection.__enter__.return_value = mock_conn
-        dao = DatabaseDao()
+        dao = DbMetadataDao()
         info = dao.get_database_info()
 
         assert "tables" in info
@@ -26,7 +26,7 @@ def test_database_dao_get_table_data_success():
     mock_conn = MagicMock()
     mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
 
-    with patch("src.dao.database_dao.DBConnection") as mock_db:
+    with patch("src.dao.db_metadata_dao.DBConnection") as mock_db:
         mock_db.return_value.connection.__enter__.return_value = mock_conn
         dao = DatabaseDao()
         rows = dao.get_table_data("utilisateur", limit=10)
@@ -36,6 +36,6 @@ def test_database_dao_get_table_data_success():
 
 
 def test_database_dao_get_table_data_unauthorized():
-    dao = DatabaseDao()
-    with pytest.raises(ValueError, match="Table non autorisée"):
+    dao = DbMetadataDao()
+    with pytest.raises(ValueError, match="non autorisée"):
         dao.get_table_data("table_inconnue")

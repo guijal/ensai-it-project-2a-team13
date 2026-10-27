@@ -17,7 +17,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
 
-from src.controller import admin_controller, auth_controller, caviardage_controller
+from src.controller import admin_controller, auth_controller, redaction_controller
 from utils.env_variables import display_values, load_environment_variables
 from utils.log_utils import LogMiddleware, get_logger, initialize_logs
 from utils.reset_database import ResetDatabase
@@ -101,7 +101,7 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 # again while the application grows:
 # ---------------------------------------------------------------------------
 
-app.include_router(caviardage_controller.router)
+app.include_router(redaction_controller.router)
 app.include_router(auth_controller.router)
 app.include_router(admin_controller.router)
 

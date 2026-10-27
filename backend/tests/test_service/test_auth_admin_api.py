@@ -1,7 +1,7 @@
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
-from src.business_object.utilisateur import Utilisateur
+from src.business_object.user import Utilisateur
 from src.main import app
 
 client = TestClient(app)
@@ -17,7 +17,7 @@ def test_auth_login_api_success():
         "nom": "Principal",
         "organisation": "ENSAI",
     }
-    with patch("src.controller.auth_controller.utilisateur_service.authenticate", return_value=mock_session):
+    with patch("src.controller.auth_controller.user_service.authenticate", return_value=mock_session):
         res = client.post(
             "/auth/login",
             json={"email": "admin@anonymia.ensai.fr", "password": "correct_password"},
@@ -30,7 +30,7 @@ def test_auth_login_api_success():
 
 
 def test_auth_login_api_failure():
-    with patch("src.controller.auth_controller.utilisateur_service.authenticate", return_value=None):
+    with patch("src.controller.auth_controller.user_service.authenticate", return_value=None):
         res = client.post(
             "/auth/login",
             json={"email": "inconnu@anonymia.ensai.fr", "password": "wrong"},
@@ -46,7 +46,7 @@ def test_auth_register_api_success():
         mdp_hash="hash",
         role="utilisateur",
     )
-    with patch("src.controller.auth_controller.utilisateur_service.register", return_value=fake_user):
+    with patch("src.controller.auth_controller.user_service.register", return_value=fake_user):
         res = client.post(
             "/auth/register",
             json={
@@ -63,7 +63,7 @@ def test_auth_register_api_success():
 
 def test_auth_register_api_duplicate():
     with patch(
-        "src.controller.auth_controller.utilisateur_service.register",
+        "src.controller.auth_controller.user_service.register",
         side_effect=ValueError("Un compte existe déjà"),
     ):
         res = client.post(
@@ -86,7 +86,7 @@ def test_admin_list_users_api():
             "derniere_connexion": "2026-10-15 14:10",
         }
     ]
-    with patch("src.controller.admin_controller.utilisateur_service.list_all_users", return_value=mock_users):
+    with patch("src.controller.admin_controller.user_service.list_all_users", return_value=mock_users):
         res = client.get("/admin/users")
         assert res.status_code == 200
         data = res.json()
@@ -95,11 +95,11 @@ def test_admin_list_users_api():
 
 
 def test_admin_update_user_api():
-    with patch("src.controller.admin_controller.utilisateur_service.update_user_role", return_value=True):
+    with patch("src.controller.admin_controller.user_service.update_user_role", return_value=True):
         res = client.put("/admin/users/1", json={"role": "superviseur"})
         assert res.status_code == 200
 
-    with patch("src.controller.admin_controller.utilisateur_service.update_user_status", return_value=True):
+    with patch("src.controller.admin_controller.user_service.update_user_status", return_value=True):
         res = client.put("/admin/users/1", json={"actif": False})
         assert res.status_code == 200
 
@@ -132,7 +132,7 @@ def test_admin_db_info_api():
         "schema": "project",
         "tables": {"utilisateur": 4, "audit_log": 4},
     }
-    with patch("src.controller.admin_controller.database_dao.get_database_info", return_value=mock_info):
+    with patch("src.controller.admin_controller.db_metadata_dao.get_database_info", return_value=mock_info):
         res = client.get("/admin/db/info")
         assert res.status_code == 200
         assert res.json()["schema"] == "project"
@@ -140,7 +140,7 @@ def test_admin_db_info_api():
 
 def test_admin_db_table_api_success():
     mock_rows = [{"id_utilisateur": 1, "email": "admin@anonymia.ensai.fr"}]
-    with patch("src.controller.admin_controller.database_dao.get_table_data", return_value=mock_rows):
+    with patch("src.controller.admin_controller.db_metadata_dao.get_table_data", return_value=mock_rows):
         res = client.get("/admin/db/table/utilisateur")
         assert res.status_code == 200
         assert len(res.json()) == 1

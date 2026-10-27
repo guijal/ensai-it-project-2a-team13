@@ -41,7 +41,7 @@ Requête HTTP -> Controller -> Service -> Détecteurs (Regex & LLM) -> Rédactio
 
 - **Controller (`src/controller/`) :** Réceptionne la requête HTTP, applique la validation de schéma Pydantic et sérialise la réponse.
 - **Service (`src/service/`) :** Contient la logique d'orchestration (pré-filtrage sécurité, exécution concurrente des détecteurs, fusion des entités, masquage/pseudonymisation).
-- **Détecteurs (`src/service/detecteur_regex.py` & `src/service/llm/`) :**
+- **Détecteurs (`src/service/regex_detector.py` & `src/service/llm/`) :**
   - **Regex :** Détection déterministe et instantanée des formats normés (NIR, IBAN, emails, téléphones...).
   - **LLM :** Détection contextuelle des entités sémantiques (noms, adresses, entreprises...).
 

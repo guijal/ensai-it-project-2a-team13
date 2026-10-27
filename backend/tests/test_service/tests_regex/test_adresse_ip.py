@@ -1,4 +1,4 @@
-from src.service.detecteur_regex import adresse_ip_regex
+from src.service.regex_detector import adresse_ip_regex
 
 
 def test_adresse_ip_valide():

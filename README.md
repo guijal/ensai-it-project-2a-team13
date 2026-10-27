@@ -122,16 +122,16 @@ L'etat du pipeline est consultable dans l'onglet **Actions** du depot GitHub. A 
 <!-- TESTS_REPORT_START -->
 ## Rapport d'Exécution des Tests et Couverture
 
-> *Dernière mise à jour automatique effectuée le **27/10/2026 à 12:42**.*
+> *Dernière mise à jour automatique effectuée le **27/10/2026 à 13:44**.*
 
 ### 1. Synthèse par dossier
 
 | Dossier | Nb tests | Réussis | Échoués | Ignorés / Skippés | Taux de succès | Couverture du code |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **backend** | 322 | **256** | 0 | 66 | **100%** | **87%** |
+| **backend** | 323 | **257** | 0 | 66 | **100%** | **89%** |
 | **data** | 3 | **3** | 0 | 0 | **100%** | **100%** |
-| **frontend** | 28 | **28** | 0 | 0 | **100%** | **66%** |
-| **TOTAL** | **353** | **287** | **0** | **66** | **100%** | **84%** |
+| **frontend** | 39 | **39** | 0 | 0 | **100%** | **63%** |
+| **TOTAL** | **365** | **299** | **0** | **66** | **100%** | **83%** |
 
 ### 2. Tableau des fichiers groupés par dossier
 
@@ -142,19 +142,18 @@ L'etat du pipeline est consultable dans l'onglet **Actions** du depot GitHub. A 
 | `src/business_object/document.py` | — | — | — | — | — | **100%** |
 | `src/business_object/pii_entity.py` | — | — | — | — | — | **100%** |
 | `src/business_object/pii_type.py` | — | — | — | — | — | **97%** |
-| `src/business_object/utilisateur.py` | — | — | — | — | — | **100%** |
+| `src/business_object/user.py` | — | — | — | — | — | **100%** |
 | `src/controller/admin_controller.py` | — | — | — | — | — | **78%** |
 | `src/controller/auth_controller.py` | — | — | — | — | — | **100%** |
-| `src/controller/caviardage_controller.py` | — | — | — | — | — | **89%** |
+| `src/controller/redaction_controller.py` | — | — | — | — | — | **89%** |
 | `src/dao/audit_log_dao.py` | — | — | — | — | — | **94%** |
-| `src/dao/database_dao.py` | — | — | — | — | — | **86%** |
-| `src/dao/db_connection.py` | — | — | — | — | — | **45%** |
-| `src/dao/sqlite_adapter.py` | — | — | — | — | — | **34%** |
-| `src/dao/utilisateur_dao.py` | — | — | — | — | — | **98%** |
+| `src/dao/db_connection.py` | — | — | — | — | — | **74%** |
+| `src/dao/db_metadata_dao.py` | — | — | — | — | — | **86%** |
+| `src/dao/sqlite_adapter.py` | — | — | — | — | — | **78%** |
+| `src/dao/user_dao.py` | — | — | — | — | — | **98%** |
 | `src/main.py` | — | — | — | — | — | **68%** |
 | `src/service/audit_service.py` | — | — | — | — | — | **100%** |
 | `src/service/base_detector.py` | — | — | — | — | — | **90%** |
-| `src/service/detecteur_regex.py` | — | — | — | — | — | **96%** |
 | `src/service/detection_service.py` | — | — | — | — | — | **64%** |
 | `src/service/llm/injection_prefilter.py` | — | — | — | — | — | **100%** |
 | `src/service/llm/llm_client.py` | — | — | — | — | — | **97%** |
@@ -162,25 +161,27 @@ L'etat du pipeline est consultable dans l'onglet **Actions** du depot GitHub. A 
 | `src/service/llm/output_validator.py` | — | — | — | — | — | **100%** |
 | `src/service/llm/system_prompt.py` | — | — | — | — | — | **100%** |
 | `src/service/redaction_service.py` | — | — | — | — | — | **92%** |
-| `src/service/utilisateur_service.py` | — | — | — | — | — | **91%** |
+| `src/service/regex_detector.py` | — | — | — | — | — | **96%** |
+| `src/service/user_service.py` | — | — | — | — | — | **91%** |
 | `src/service/validators.py` | — | — | — | — | — | **82%** |
 | `src/utils/env_variables.py` | — | — | — | — | — | **47%** |
-| `src/utils/log_utils.py` | — | — | — | — | — | **92%** |
+| `src/utils/log_utils.py` | — | — | — | — | — | **89%** |
 | `src/utils/reset_database.py` | — | — | — | — | — | **79%** |
 | `src/utils/security.py` | — | — | — | — | — | **100%** |
 | `src/utils/singleton.py` | — | — | — | — | — | **100%** |
 | **📁 backend/tests/test_dao** | | | | | | |
 | `test_audit_log_dao.py` | 3 | 3 | 0 | 0 | 100% | 94% (`audit_log_dao.py`) |
 | `test_data_sql.py` | 3 | 3 | 0 | 0 | 100% | 86% (`data/*.sql`) |
-| `test_database_dao.py` | 3 | 3 | 0 | 0 | 100% | 86% (`database_dao.py`) |
+| `test_db_metadata_dao.py` | 3 | 3 | 0 | 0 | 100% | 86% (`db_metadata_dao.py`) |
 | `test_reset_database.py` | 2 | 2 | 0 | 0 | 100% | 79% (`reset_database.py`) |
-| `test_utilisateur_dao.py` | 10 | 10 | 0 | 0 | 100% | 98% (`utilisateur_dao.py`) |
+| `test_user_dao.py` | 10 | 10 | 0 | 0 | 100% | 98% (`user_dao.py`) |
 | **📁 backend/tests/test_service** | | | | | | |
 | `test_audit_service.py` | 4 | 4 | 0 | 0 | 100% | 100% (`audit_service.py`) |
 | `test_auth_admin_api.py` | 10 | 10 | 0 | 0 | 100% | 100% (`auth_controller.py`) |
+| `test_e2e_contract.py` | 1 | 1 | 0 | 0 | 100% | 100% (`Pipeline E2E (Contrat API)`) |
 | `test_integration_pipeline.py` | 9 | 9 | 0 | 0 | 100% | 100% (`Pipeline API (global)`) |
 | `test_regex_detector_oop.py` | 6 | 6 | 0 | 0 | 100% | 82% (`validators.py`) |
-| `test_utilisateur_service.py` | 9 | 9 | 0 | 0 | 100% | 91% (`utilisateur_service.py`) |
+| `test_user_service.py` | 9 | 9 | 0 | 0 | 100% | 91% (`user_service.py`) |
 | **📁 backend/tests/test_service/tests_llm** | | | | | | |
 | `test_adresse_postale.py` | 15 | 1 | 0 | 14 *(live)* | 100% | 99% (`llm_detector.py (live)`) |
 | `test_association.py` | 3 | 0 | 0 | 3 *(live)* | N/A | 99% (`llm_detector.py (live)`) |
@@ -198,33 +199,39 @@ L'etat du pipeline est consultable dans l'onglet **Actions** du depot GitHub. A 
 | `test_system_prompt.py` | 7 | 7 | 0 | 0 | 100% | 100% (`system_prompt.py`) |
 | `test_ville.py` | 3 | 0 | 0 | 3 *(live)* | N/A | 99% (`llm_detector.py (live)`) |
 | **📁 backend/tests/test_service/tests_regex** | | | | | | |
-| `test_adresse_ip.py` | 4 | 4 | 0 | 0 | 100% | 96% (`detecteur_regex.py`) |
-| `test_carte_bancaire.py` | 6 | 6 | 0 | 0 | 100% | 96% (`detecteur_regex.py`) |
-| `test_carte_identite.py` | 3 | 3 | 0 | 0 | 100% | 96% (`detecteur_regex.py`) |
-| `test_coordonnees_gps.py` | 3 | 3 | 0 | 0 | 100% | 96% (`detecteur_regex.py`) |
-| `test_email.py` | 5 | 5 | 0 | 0 | 100% | 96% (`detecteur_regex.py`) |
-| `test_iban.py` | 5 | 5 | 0 | 0 | 100% | 96% (`detecteur_regex.py`) |
-| `test_num_etudiant.py` | 3 | 3 | 0 | 0 | 100% | 96% (`detecteur_regex.py`) |
-| `test_num_tel.py` | 3 | 3 | 0 | 0 | 100% | 96% (`detecteur_regex.py`) |
-| `test_passeport.py` | 3 | 3 | 0 | 0 | 100% | 96% (`detecteur_regex.py`) |
-| `test_permis_conduire.py` | 3 | 3 | 0 | 0 | 100% | 96% (`detecteur_regex.py`) |
-| `test_plaque_immatriculation.py` | 5 | 5 | 0 | 0 | 100% | 96% (`detecteur_regex.py`) |
+| `test_adresse_ip.py` | 4 | 4 | 0 | 0 | 100% | 96% (`regex_detector.py`) |
+| `test_carte_bancaire.py` | 6 | 6 | 0 | 0 | 100% | 96% (`regex_detector.py`) |
+| `test_carte_identite.py` | 3 | 3 | 0 | 0 | 100% | 96% (`regex_detector.py`) |
+| `test_coordonnees_gps.py` | 3 | 3 | 0 | 0 | 100% | 96% (`regex_detector.py`) |
+| `test_email.py` | 5 | 5 | 0 | 0 | 100% | 96% (`regex_detector.py`) |
+| `test_iban.py` | 5 | 5 | 0 | 0 | 100% | 96% (`regex_detector.py`) |
+| `test_num_etudiant.py` | 3 | 3 | 0 | 0 | 100% | 96% (`regex_detector.py`) |
+| `test_num_tel.py` | 3 | 3 | 0 | 0 | 100% | 96% (`regex_detector.py`) |
+| `test_passeport.py` | 3 | 3 | 0 | 0 | 100% | 96% (`regex_detector.py`) |
+| `test_permis_conduire.py` | 3 | 3 | 0 | 0 | 100% | 96% (`regex_detector.py`) |
+| `test_plaque_immatriculation.py` | 5 | 5 | 0 | 0 | 100% | 96% (`regex_detector.py`) |
 | `test_regex_detector_edge_cases.py` | 6 | 6 | 0 | 0 | 100% | — |
-| `test_securite_sociale.py` | 8 | 8 | 0 | 0 | 100% | 96% (`detecteur_regex.py`) |
-| `test_telephone.py` | 5 | 5 | 0 | 0 | 100% | 96% (`detecteur_regex.py`) |
+| `test_securite_sociale.py` | 8 | 8 | 0 | 0 | 100% | 96% (`regex_detector.py`) |
+| `test_telephone.py` | 5 | 5 | 0 | 0 | 100% | 96% (`regex_detector.py`) |
 | **📁 data (scripts SQL)** | | | | | | |
 | `init_db.sql` | — | — | — | — | — | **100%** |
 | `pop_db.sql` | — | — | — | — | — | **100%** |
 | `pop_db_test.sql` | — | — | — | — | — | **100%** |
 | **📁 frontend/src (fichiers sources)** | | | | | | |
 | `src/app.py` | — | — | — | — | — | **0%** |
-| `src/utils/api_client.py` | — | — | — | — | — | **90%** |
+| `src/pages/1_Authentification.py` | — | — | — | — | — | **66%** |
+| `src/pages/2_Caviardage.py` | — | — | — | — | — | **34%** |
+| `src/pages/3_Historique_Audit.py` | — | — | — | — | — | **79%** |
+| `src/utils/api_client.py` | — | — | — | — | — | **92%** |
 | `src/utils/auth_guard.py` | — | — | — | — | — | **94%** |
 | `src/utils/env_variables.py` | — | — | — | — | — | **100%** |
 | `src/utils/log_init.py` | — | — | — | — | — | **100%** |
 | **📁 frontend/tests** | | | | | | |
-| `test_api_client.py` | 9 | 9 | 0 | 0 | 100% | 90% (`api_client.py`) |
+| `test_api_client.py` | 9 | 9 | 0 | 0 | 100% | 92% (`api_client.py`) |
 | `test_auth_guard.py` | 11 | 11 | 0 | 0 | 100% | 94% (`auth_guard.py`) |
 | `test_env_variables.py` | 4 | 4 | 0 | 0 | 100% | 47% (`env_variables.py`) |
 | `test_log_init.py` | 4 | 4 | 0 | 0 | 100% | 100% (`log_init.py`) |
+| `test_pages_audit.py` | 4 | 4 | 0 | 0 | 100% | 79% (`3_Historique_Audit.py`) |
+| `test_pages_auth.py` | 4 | 4 | 0 | 0 | 100% | 66% (`1_Authentification.py`) |
+| `test_pages_caviardage.py` | 3 | 3 | 0 | 0 | 100% | 34% (`2_Caviardage.py`) |
 <!-- TESTS_REPORT_END -->

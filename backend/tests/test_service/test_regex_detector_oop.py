@@ -1,6 +1,6 @@
 from src.business_object.pii_entity import PiiEntity
 from src.business_object.pii_type import PiiCategory, PiiType
-from src.service.detecteur_regex import RegexDetector
+from src.service.regex_detector import RegexDetector
 from src.service.validators import Validators
 
 

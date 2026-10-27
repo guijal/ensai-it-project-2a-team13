@@ -33,13 +33,13 @@ Au premier lancement, appeler `GET /reset_database` pour initialiser le schéma.
 
 Architecture **en couches**, pour séparer les responsabilités :
 
-| Couche | Répertoire | Rôle |
-| --- | --- | --- |
-| Contrôleur | `controller/` | Reçoit les requêtes HTTP, valide, renvoie les codes de retour |
-| Service | `service/` | Logique métier — ne connaît ni HTTP ni SQL |
-| DAO | `dao/` | Accès aux données, SQL écrit à la main |
-| Objet métier | `business_object/` | Entités du domaine, sans dépendance technique |
-| Schéma | `schema/` | Contrat d'échange [Pydantic](https://pydantic.dev/) avec le frontend |
+| Couche | Répertoire | Modules principaux (anglais / canonique) | Rôle |
+| --- | --- | --- | --- |
+| Contrôleur | `src/controller/` | `redaction_controller.py`, `auth_controller.py`, `admin_controller.py` | Reçoit les requêtes HTTP, valide, renvoie les codes de retour |
+| Service | `src/service/` | `redaction_service.py`, `detection_service.py`, `regex_detector.py`, `user_service.py`, `audit_service.py` | Logique métier — ne connaît ni HTTP ni SQL |
+| DAO | `src/dao/` | `db_connection.py`, `sqlite_adapter.py`, `user_dao.py`, `audit_log_dao.py`, `db_metadata_dao.py` | Accès aux données, transactions, requêtes SQL |
+| Objet métier | `src/business_object/` | `user.py`, `document.py`, `pii_entity.py`, `pii_type.py`, `audit_log.py` | Entités du domaine, sans dépendance technique |
+| Schémas API | `src/controller/` | Modèles Pydantic (`SanitizeRequest`, `LoginRequest`, etc.) | Contrat d'échange typé avec le frontend |
 
 Le sens des dépendances est toujours le même. Une couche n'appelle jamais celle du dessus.
 

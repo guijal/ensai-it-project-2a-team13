@@ -1,4 +1,4 @@
-from src.service.detecteur_regex import email_regex
+from src.service.regex_detector import email_regex
 
 
 def test_email_valide():

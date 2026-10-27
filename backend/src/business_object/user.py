@@ -3,7 +3,7 @@ from datetime import datetime
 
 
 @dataclass
-class Utilisateur:
+class User:
     """Représente un utilisateur de la plateforme Anonymia."""
 
     email: str
@@ -16,3 +16,7 @@ class Utilisateur:
     id_utilisateur: int | None = None
     date_creation: datetime | None = None
     derniere_connexion: datetime | None = None
+
+
+# Alias de rétro-compatibilité
+Utilisateur = User

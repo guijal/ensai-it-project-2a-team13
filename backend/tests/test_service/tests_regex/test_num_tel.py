@@ -1,4 +1,4 @@
-from src.service.detecteur_regex import numero_telephone_regex
+from src.service.regex_detector import numero_telephone_regex
 
 
 def test_numero_telephone_valide():

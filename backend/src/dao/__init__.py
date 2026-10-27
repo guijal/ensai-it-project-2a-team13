@@ -1,6 +1,14 @@
 from src.dao.audit_log_dao import AuditLogDao
-from src.dao.database_dao import DatabaseDao
 from src.dao.db_connection import DBConnection
-from src.dao.utilisateur_dao import UtilisateurDao
+from src.dao.db_metadata_dao import DbMetadataDao
+from src.dao.sqlite_adapter import SQLiteConnectionAdapter, SQLiteCursorAdapter
+from src.dao.user_dao import UserDao
 
-__all__ = ["AuditLogDao", "DBConnection", "DatabaseDao", "UtilisateurDao"]
+__all__ = [
+    "AuditLogDao",
+    "DBConnection",
+    "DbMetadataDao",
+    "SQLiteConnectionAdapter",
+    "SQLiteCursorAdapter",
+    "UserDao",
+]

@@ -2,11 +2,11 @@ from datetime import datetime
 from unittest.mock import MagicMock, patch
 
 import pytest
-from src.business_object.utilisateur import Utilisateur
-from src.dao.utilisateur_dao import UtilisateurDao
+from src.business_object.user import User
+from src.dao.user_dao import UserDao
 
 
-def test_utilisateur_dao_get_by_email():
+def test_user_dao_get_by_email():
     mock_row = {
         "id_utilisateur": 1,
         "email": "test@ensai.fr",
@@ -25,9 +25,9 @@ def test_utilisateur_dao_get_by_email():
     mock_conn = MagicMock()
     mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
 
-    with patch("src.dao.utilisateur_dao.DBConnection") as mock_db:
+    with patch("src.dao.user_dao.DBConnection") as mock_db:
         mock_db.return_value.connection.__enter__.return_value = mock_conn
-        dao = UtilisateurDao()
+        dao = UserDao()
         user = dao.get_by_email("test@ensai.fr")
 
         assert user is not None
@@ -36,30 +36,31 @@ def test_utilisateur_dao_get_by_email():
         assert user.actif is True
 
 
-def test_utilisateur_dao_get_by_email_not_found():
+def test_user_dao_get_by_email_not_found():
     mock_cursor = MagicMock()
     mock_cursor.fetchone.return_value = None
     mock_conn = MagicMock()
     mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
 
-    with patch("src.dao.utilisateur_dao.DBConnection") as mock_db:
+    with patch("src.dao.user_dao.DBConnection") as mock_db:
         mock_db.return_value.connection.__enter__.return_value = mock_conn
-        dao = UtilisateurDao()
+        dao = UserDao()
         user = dao.get_by_email("inconnu@ensai.fr")
+
         assert user is None
 
 
-def test_utilisateur_dao_get_by_id():
+def test_user_dao_get_by_id():
     mock_row = {
         "id_utilisateur": 42,
-        "email": "admin@ensai.fr",
-        "mdp_hash": "adminhash",
-        "prenom": "Admin",
-        "nom": "Boss",
-        "role": "administrateur",
-        "organisation": "DSI",
+        "email": "id42@ensai.fr",
+        "mdp_hash": "hash42",
+        "prenom": "Camille",
+        "nom": "Martin",
+        "role": "superviseur",
+        "organisation": "Direction DPO",
         "actif": True,
-        "date_creation": datetime(2026, 1, 1),
+        "date_creation": datetime(2026, 2, 1),
         "derniere_connexion": None,
     }
 
@@ -68,38 +69,39 @@ def test_utilisateur_dao_get_by_id():
     mock_conn = MagicMock()
     mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
 
-    with patch("src.dao.utilisateur_dao.DBConnection") as mock_db:
+    with patch("src.dao.user_dao.DBConnection") as mock_db:
         mock_db.return_value.connection.__enter__.return_value = mock_conn
-        dao = UtilisateurDao()
+        dao = UserDao()
         user = dao.get_by_id(42)
 
         assert user is not None
         assert user.id_utilisateur == 42
-        assert user.role == "administrateur"
+        assert user.role == "superviseur"
 
 
-def test_utilisateur_dao_get_by_id_not_found():
+def test_user_dao_get_by_id_not_found():
     mock_cursor = MagicMock()
     mock_cursor.fetchone.return_value = None
     mock_conn = MagicMock()
     mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
 
-    with patch("src.dao.utilisateur_dao.DBConnection") as mock_db:
+    with patch("src.dao.user_dao.DBConnection") as mock_db:
         mock_db.return_value.connection.__enter__.return_value = mock_conn
-        dao = UtilisateurDao()
+        dao = UserDao()
         user = dao.get_by_id(999)
+
         assert user is None
 
 
-def test_utilisateur_dao_list_all():
+def test_user_dao_list_all():
     mock_rows = [
         {
             "id_utilisateur": 1,
-            "email": "user1@ensai.fr",
-            "mdp_hash": "hash1",
-            "prenom": "U1",
-            "nom": "N1",
-            "role": "utilisateur",
+            "email": "admin@ensai.fr",
+            "mdp_hash": "h1",
+            "prenom": "Admin",
+            "nom": "User",
+            "role": "administrateur",
             "organisation": "ENSAI",
             "actif": True,
             "date_creation": datetime(2026, 1, 1),
@@ -107,13 +109,13 @@ def test_utilisateur_dao_list_all():
         },
         {
             "id_utilisateur": 2,
-            "email": "admin@ensai.fr",
-            "mdp_hash": "hash2",
-            "prenom": "Admin",
-            "nom": "A",
-            "role": "administrateur",
+            "email": "agent@ensai.fr",
+            "mdp_hash": "h2",
+            "prenom": "Agent",
+            "nom": "User",
+            "role": "utilisateur",
             "organisation": "ENSAI",
-            "actif": True,
+            "actif": False,
             "date_creation": datetime(2026, 1, 2),
             "derniere_connexion": None,
         },
@@ -124,86 +126,83 @@ def test_utilisateur_dao_list_all():
     mock_conn = MagicMock()
     mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
 
-    with patch("src.dao.utilisateur_dao.DBConnection") as mock_db:
+    with patch("src.dao.user_dao.DBConnection") as mock_db:
         mock_db.return_value.connection.__enter__.return_value = mock_conn
-        dao = UtilisateurDao()
+        dao = UserDao()
         users = dao.list_all()
 
         assert len(users) == 2
-        assert users[0].email == "user1@ensai.fr"
-        assert users[1].role == "administrateur"
+        assert users[0].email == "admin@ensai.fr"
+        assert users[1].actif is False
 
 
-def test_utilisateur_dao_create():
+def test_user_dao_create():
     mock_cursor = MagicMock()
     mock_cursor.fetchone.return_value = {
-        "id_utilisateur": 10,
+        "id_utilisateur": 100,
         "date_creation": datetime(2026, 3, 1),
     }
     mock_conn = MagicMock()
     mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
 
-    with patch("src.dao.utilisateur_dao.DBConnection") as mock_db:
+    with patch("src.dao.user_dao.DBConnection") as mock_db:
         mock_db.return_value.connection.__enter__.return_value = mock_conn
-        dao = UtilisateurDao()
-        new_u = Utilisateur(
-            email="nouveau@ensai.fr",
-            mdp_hash="hash321",
+        dao = UserDao()
+        new_user = User(
+            email="cree@ensai.fr",
+            mdp_hash="hash",
             prenom="Nouveau",
-            nom="Membre",
+            nom="Test",
         )
-        created = dao.create(new_u)
+        saved = dao.create(new_user)
 
-        assert created.id_utilisateur == 10
-        assert created.date_creation is not None
+        assert saved.id_utilisateur == 100
+        assert saved.date_creation is not None
 
 
-def test_utilisateur_dao_update_role():
+def test_user_dao_update_role():
     mock_cursor = MagicMock()
     mock_cursor.rowcount = 1
     mock_conn = MagicMock()
     mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
 
-    with patch("src.dao.utilisateur_dao.DBConnection") as mock_db:
+    with patch("src.dao.user_dao.DBConnection") as mock_db:
         mock_db.return_value.connection.__enter__.return_value = mock_conn
-        dao = UtilisateurDao()
-        success = dao.update_role(1, "superviseur")
-        assert success is True
+        dao = UserDao()
+        assert dao.update_role(1, "superviseur") is True
 
 
-def test_utilisateur_dao_update_actif():
+def test_user_dao_update_actif():
     mock_cursor = MagicMock()
     mock_cursor.rowcount = 1
     mock_conn = MagicMock()
     mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
 
-    with patch("src.dao.utilisateur_dao.DBConnection") as mock_db:
+    with patch("src.dao.user_dao.DBConnection") as mock_db:
         mock_db.return_value.connection.__enter__.return_value = mock_conn
-        dao = UtilisateurDao()
-        success = dao.update_actif(1, False)
-        assert success is True
+        dao = UserDao()
+        assert dao.update_actif(1, False) is True
 
 
-def test_utilisateur_dao_update_derniere_connexion():
+def test_user_dao_update_derniere_connexion():
     mock_cursor = MagicMock()
     mock_cursor.rowcount = 1
     mock_conn = MagicMock()
     mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
 
-    with patch("src.dao.utilisateur_dao.DBConnection") as mock_db:
+    with patch("src.dao.user_dao.DBConnection") as mock_db:
         mock_db.return_value.connection.__enter__.return_value = mock_conn
-        dao = UtilisateurDao()
-        success = dao.update_derniere_connexion(1)
-        assert success is True
+        dao = UserDao()
+        assert dao.update_derniere_connexion(1) is True
 
 
-def test_utilisateur_dao_exceptions():
+def test_user_dao_exceptions():
     mock_conn = MagicMock()
-    mock_conn.cursor.side_effect = RuntimeError("DB connection failure")
+    mock_conn.cursor.side_effect = RuntimeError("DB error")
 
-    with patch("src.dao.utilisateur_dao.DBConnection") as mock_db:
+    with patch("src.dao.user_dao.DBConnection") as mock_db:
         mock_db.return_value.connection.__enter__.return_value = mock_conn
-        dao = UtilisateurDao()
+        dao = UserDao()
 
         with pytest.raises(RuntimeError):
             dao.get_by_email("err@ensai.fr")
@@ -212,9 +211,9 @@ def test_utilisateur_dao_exceptions():
         with pytest.raises(RuntimeError):
             dao.list_all()
         with pytest.raises(RuntimeError):
-            dao.create(Utilisateur(email="err@ensai.fr", mdp_hash="hash"))
+            dao.create(User(email="err@ensai.fr", mdp_hash="h"))
         with pytest.raises(RuntimeError):
-            dao.update_role(1, "superviseur")
+            dao.update_role(1, "role")
         with pytest.raises(RuntimeError):
             dao.update_actif(1, True)
         with pytest.raises(RuntimeError):

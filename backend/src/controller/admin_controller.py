@@ -3,16 +3,16 @@ import logging
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
 
-from src.dao.database_dao import DatabaseDao
+from src.dao.db_metadata_dao import DbMetadataDao
 from src.service.audit_service import AuditService
-from src.service.utilisateur_service import UtilisateurService
+from src.service.user_service import UserService
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["Administration & Audit"])
-utilisateur_service = UtilisateurService()
+user_service = UserService()
 audit_service = AuditService()
-database_dao = DatabaseDao()
+db_metadata_dao = DbMetadataDao()
 
 
 class UpdateUserRequest(BaseModel):
@@ -32,7 +32,7 @@ class UpdateUserRequest(BaseModel):
 async def list_users():
     """Retourne la liste complète des utilisateurs."""
     try:
-        return utilisateur_service.list_all_users()
+        return user_service.list_all_users()
     except Exception as exc:
         logger.error("Erreur lors de la récupération des utilisateurs : %s", exc)
         raise HTTPException(
@@ -57,7 +57,7 @@ async def update_user(user_id: int, request: UpdateUserRequest):
     updated = False
     if request.role is not None:
         try:
-            ok = utilisateur_service.update_user_role(user_id, request.role)
+            ok = user_service.update_user_role(user_id, request.role)
             if not ok:
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND,
@@ -71,7 +71,7 @@ async def update_user(user_id: int, request: UpdateUserRequest):
             ) from exc
 
     if request.actif is not None:
-        ok = utilisateur_service.update_user_status(user_id, request.actif)
+        ok = user_service.update_user_status(user_id, request.actif)
         if not ok:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -113,7 +113,7 @@ async def get_audit_logs(limit: int = 200):
 @router.get("/api/v1/admin/db/info", include_in_schema=False)
 async def get_database_info():
     """Retourne le résumé technique de la base de données."""
-    return database_dao.get_database_info()
+    return db_metadata_dao.get_database_info()
 
 
 @router.get(
@@ -129,7 +129,7 @@ async def get_database_info():
 async def get_table_data(table_name: str, limit: int = 200):
     """Retourne les données brutes d'une table."""
     try:
-        return database_dao.get_table_data(table_name, limit=limit)
+        return db_metadata_dao.get_table_data(table_name, limit=limit)
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

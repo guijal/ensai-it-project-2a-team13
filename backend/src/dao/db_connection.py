@@ -45,11 +45,23 @@ class DBConnection(metaclass=Singleton):
 
         # Mode autonome SQLite
         self.__is_sqlite = True
-        base_path = Path(__file__).resolve().parents[3]
-        db_path = base_path / "data" / "anonymia.db"
-        db_path.parent.mkdir(parents=True, exist_ok=True)
+        custom_sqlite = os.environ.get("SQLITE_DB_PATH", "").strip()
+        if custom_sqlite:
+            db_path = Path(custom_sqlite) if custom_sqlite != ":memory:" else ":memory:"
+            if isinstance(db_path, Path):
+                db_path.parent.mkdir(parents=True, exist_ok=True)
+        else:
+            base_path = Path(__file__).resolve().parents[3]
+            db_path = base_path / "data" / "anonymia.db"
+            db_path.parent.mkdir(parents=True, exist_ok=True)
+
         self.__connection = SQLiteConnectionAdapter(db_path)
         logger.info("Base de données active : SQLite locale (%s)", db_path)
+
+    @classmethod
+    def reset_instance(cls):
+        """Réinitialise l'instance singleton pour les tests ou la reconnexion."""
+        Singleton._instances.pop(cls, None)
 
     @property
     def connection(self):

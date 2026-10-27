@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 from src.business_object.pii_entity import PiiEntity
 from src.business_object.pii_type import PiiType
 from src.main import app
-from src.service.detecteur_regex import RegexDetector
+from src.service.regex_detector import RegexDetector
 from src.service.detection_service import DetectionService
 from src.service.redaction_service import (
     MaskingStrategy,
@@ -133,7 +133,7 @@ def test_api_sanitize_succes():
     }
 
     # WHEN
-    with patch("src.controller.caviardage_controller.audit_service.record") as mock_record:
+    with patch("src.controller.redaction_controller.audit_service.record") as mock_record:
         response = client.post("/api/v1/sanitize", json=payload)
 
     # THEN
@@ -158,7 +158,7 @@ def test_api_sanitize_with_user_info():
         "user_email": "agent.test@ensai.fr",
         "user_organisation": "DSI ENSAI",
     }
-    with patch("src.controller.caviardage_controller.audit_service.record") as mock_record:
+    with patch("src.controller.redaction_controller.audit_service.record") as mock_record:
         response = client.post("/api/v1/sanitize", json=payload)
         assert response.status_code == 200
         mock_record.assert_called_once()
@@ -178,7 +178,7 @@ def test_api_sanitize_injection_detectee():
     }
 
     # WHEN
-    with patch("src.controller.caviardage_controller.audit_service.record") as mock_record:
+    with patch("src.controller.redaction_controller.audit_service.record") as mock_record:
         response = client.post("/api/v1/sanitize", json=payload)
 
     # THEN

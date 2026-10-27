@@ -2,19 +2,19 @@ import logging
 import secrets
 from typing import Any
 
-from src.business_object.utilisateur import Utilisateur
-from src.dao.utilisateur_dao import UtilisateurDao
+from src.business_object.user import User
+from src.dao.user_dao import UserDao
 from utils.log_utils import log
 from utils.security import hash_password
 
 logger = logging.getLogger(__name__)
 
 
-class UtilisateurService:
+class UserService:
     """Service de gestion des utilisateurs et d'authentification."""
 
-    def __init__(self, utilisateur_dao: UtilisateurDao | None = None) -> None:
-        self.dao = utilisateur_dao if utilisateur_dao is not None else UtilisateurDao()
+    def __init__(self, user_dao: UserDao | None = None) -> None:
+        self.dao = user_dao if user_dao is not None else UserDao()
 
     @log
     def authenticate(self, email: str, password_or_hash: str) -> dict[str, Any] | None:
@@ -68,7 +68,7 @@ class UtilisateurService:
         nom: str = "",
         organisation: str = "",
         role: str = "utilisateur",
-    ) -> Utilisateur:
+    ) -> User:
         """Enregistre un nouvel utilisateur.
 
         Args:
@@ -99,7 +99,7 @@ class UtilisateurService:
         if role not in valid_roles:
             role = "utilisateur"
 
-        user = Utilisateur(
+        user = User(
             email=email,
             mdp_hash=final_hash,
             prenom=prenom.strip(),
@@ -143,3 +143,7 @@ class UtilisateurService:
     def update_user_status(self, user_id: int, actif: bool) -> bool:
         """Active ou désactive un utilisateur."""
         return self.dao.update_actif(user_id, actif)
+
+
+# Alias
+UtilisateurService = UserService
