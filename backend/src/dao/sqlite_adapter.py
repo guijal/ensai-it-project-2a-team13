@@ -38,6 +38,17 @@ CREATE TABLE IF NOT EXISTS audit_log (
     mode_degrade       BOOLEAN NOT NULL DEFAULT 0,
     latence_ms         INTEGER DEFAULT 0
 );
+
+CREATE TABLE IF NOT EXISTS session_utilisateur (
+    session_id          TEXT PRIMARY KEY,
+    user_id             INTEGER NOT NULL REFERENCES utilisateur(id_utilisateur),
+    token_hash          TEXT NOT NULL UNIQUE,
+    ip_addresse         TEXT NOT NULL DEFAULT '',
+    user_agent          TEXT NOT NULL DEFAULT '',
+    expire_a            TIMESTAMP NOT NULL,
+    fait_le             TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    actif               BOOLEAN NOT NULL DEFAULT 1
+);
 """
 
 SQLITE_POP_DATA = [
@@ -156,6 +167,7 @@ class SQLiteConnectionAdapter:
         """Réinitialise la base SQLite avec le schéma et les données initiales."""
         with self._conn:
             self._conn.execute("DROP TABLE IF EXISTS audit_log")
+            self._conn.execute("DROP TABLE IF EXISTS session_utilisateur")
             self._conn.execute("DROP TABLE IF EXISTS utilisateur")
             self._conn.executescript(SQLITE_INIT_SCHEMA)
             cur = self._conn.cursor()

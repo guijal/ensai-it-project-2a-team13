@@ -7,6 +7,7 @@
 -- Gestion des comptes, rôles et habilitations de l'application Anonymia.
 -- ============================================================================
 DROP TABLE IF EXISTS audit_log;
+DROP TABLE IF EXISTS session_utilisateur;
 DROP TABLE IF EXISTS utilisateur;
 
 CREATE TABLE utilisateur (
@@ -44,4 +45,19 @@ CREATE TABLE audit_log (
     methode_detection  VARCHAR(20)  DEFAULT 'hybrid',
     mode_degrade       BOOLEAN      NOT NULL DEFAULT FALSE,
     latence_ms         INTEGER      DEFAULT 0
+);
+
+-- ============================================================================
+-- TABLE : session_utilisateur
+-- Sessions persistées, expirables et révocables. Seul le hash du jeton est stocké.
+-- ============================================================================
+CREATE TABLE session_utilisateur (
+    session_id  VARCHAR(36) PRIMARY KEY,
+    user_id     INTEGER NOT NULL REFERENCES utilisateur(id_utilisateur),
+    token_hash  VARCHAR(64) NOT NULL UNIQUE,
+    ip_addresse TEXT NOT NULL DEFAULT '',
+    user_agent  TEXT NOT NULL DEFAULT '',
+    expire_a    TIMESTAMP NOT NULL,
+    fait_le     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    actif       BOOLEAN NOT NULL DEFAULT TRUE
 );

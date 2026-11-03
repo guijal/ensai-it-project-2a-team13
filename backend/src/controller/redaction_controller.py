@@ -2,10 +2,11 @@ import logging
 import time
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from src.business_object.document import Document, RedactionContext
+from src.controller.dependencies import require_administrator, require_authenticated_user
 from src.service.audit_service import AuditService
 from src.service.detection_service import DetectionService
 from src.service.llm.injection_prefilter import InjectionPrefilter
@@ -138,7 +139,7 @@ def _parse_population_size(raw_size: str | None) -> int | None:
         },
     },
 )
-async def sanitize_document(request: SanitizeRequest):
+async def sanitize_document(request: SanitizeRequest, current_user=Depends(require_authenticated_user)):
     """
     Traite et caviarde un document textuel conformément aux règles RGPD et de sécurité.
     1. Couche 2 : Contrôle anti-injection de prompt.
@@ -146,6 +147,10 @@ async def sanitize_document(request: SanitizeRequest):
     3. Caviardage selon la stratégie choisie (Masquage indexé ou Pseudonymisation).
     """
     t_start = time.perf_counter()
+    # Never trust identity or organization fields supplied in the request body.
+    request.user_id = current_user.id_utilisateur
+    request.user_email = current_user.email
+    request.user_organisation = current_user.organisation
     text = request.text
     if not text.strip():
         return SanitizeResponse(
@@ -316,7 +321,7 @@ class LlmTestResponse(BaseModel):
         },
     },
 )
-async def get_llm_configuration(base_url: str | None = None):
+async def get_llm_configuration(base_url: str | None = None, _user=Depends(require_authenticated_user)):
     """Récupère la configuration actuelle du modèle LLM et la liste des modèles installés."""
     if base_url:
         from src.service.llm.llm_client import LlmClient
@@ -352,7 +357,7 @@ async def get_llm_configuration(base_url: str | None = None):
         },
     },
 )
-async def update_llm_configuration(request: LlmConfigRequest):
+async def update_llm_configuration(request: LlmConfigRequest, _admin=Depends(require_administrator)):
     """Met à jour dynamiquement le modèle LLM et ses paramètres de connexion."""
     try:
         updated = detection_service.configure_llm(
@@ -381,7 +386,7 @@ async def update_llm_configuration(request: LlmConfigRequest):
         },
     },
 )
-async def test_llm_connection():
+async def test_llm_connection(_user=Depends(require_authenticated_user)):
     """Teste la connectivité réelle et mesure la latence avec le modèle actuellement configuré."""
     t0 = time.perf_counter()
     config = detection_service.get_llm_config()

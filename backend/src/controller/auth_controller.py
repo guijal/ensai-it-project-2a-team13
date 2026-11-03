@@ -1,6 +1,6 @@
 import logging
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
 from src.service.user_service import UserService
@@ -52,11 +52,13 @@ class RegisterRequest(BaseModel):
     },
 )
 @router.post("/api/v1/auth/login", response_model=LoginResponse, include_in_schema=False)
-async def login(request: LoginRequest):
+async def login(request: LoginRequest, http_request: Request):
     """Vérifie les identifiants et renvoie la session."""
     session = user_service.authenticate(
         email=request.email,
         password_or_hash=request.password,
+        ip_address=http_request.client.host if http_request.client else "",
+        user_agent=http_request.headers.get("user-agent", ""),
     )
     if not session:
         raise HTTPException(
@@ -86,7 +88,8 @@ async def register(request: RegisterRequest):
             prenom=request.prenom,
             nom=request.nom,
             organisation=request.organisation,
-            role=request.role,
+            # Public registration must never grant elevated permissions.
+            role="utilisateur",
         )
         return {
             "message": "Compte créé avec succès.",

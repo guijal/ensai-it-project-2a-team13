@@ -1,9 +1,10 @@
 import logging
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from src.dao.db_metadata_dao import DbMetadataDao
+from src.controller.dependencies import require_administrator
 from src.service.audit_service import AuditService
 from src.service.user_service import UserService
 
@@ -29,7 +30,7 @@ class UpdateUserRequest(BaseModel):
     responses={200: {"description": "Liste des utilisateurs."}},
 )
 @router.get("/api/v1/admin/users", include_in_schema=False)
-async def list_users():
+async def list_users(_admin=Depends(require_administrator)):
     """Retourne la liste complète des utilisateurs."""
     try:
         return user_service.list_all_users()
@@ -52,7 +53,7 @@ async def list_users():
     },
 )
 @router.put("/api/v1/admin/users/{user_id}", include_in_schema=False)
-async def update_user(user_id: int, request: UpdateUserRequest):
+async def update_user(user_id: int, request: UpdateUserRequest, _admin=Depends(require_administrator)):
     """Met à jour le rôle ou le statut actif d'un utilisateur."""
     updated = False
     if request.role is not None:
@@ -95,7 +96,7 @@ async def update_user(user_id: int, request: UpdateUserRequest):
     responses={200: {"description": "Liste des entrées du journal d'audit."}},
 )
 @router.get("/api/v1/audit/logs", include_in_schema=False)
-async def get_audit_logs(limit: int = 200):
+async def get_audit_logs(limit: int = 200, _admin=Depends(require_administrator)):
     """Retourne la liste des opérations de caviardage enregistrées."""
     try:
         return audit_service.get_logs(limit=limit)
@@ -111,7 +112,7 @@ async def get_audit_logs(limit: int = 200):
     responses={200: {"description": "Statistiques et informations de la base."}},
 )
 @router.get("/api/v1/admin/db/info", include_in_schema=False)
-async def get_database_info():
+async def get_database_info(_admin=Depends(require_administrator)):
     """Retourne le résumé technique de la base de données."""
     return db_metadata_dao.get_database_info()
 
@@ -126,7 +127,7 @@ async def get_database_info():
     },
 )
 @router.get("/api/v1/admin/db/table/{table_name}", include_in_schema=False)
-async def get_table_data(table_name: str, limit: int = 200):
+async def get_table_data(table_name: str, limit: int = 200, _admin=Depends(require_administrator)):
     """Retourne les données brutes d'une table."""
     try:
         return db_metadata_dao.get_table_data(table_name, limit=limit)

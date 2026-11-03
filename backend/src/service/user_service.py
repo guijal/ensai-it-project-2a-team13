@@ -4,6 +4,7 @@ from typing import Any
 
 from src.business_object.user import User
 from src.dao.user_dao import UserDao
+from src.dao.session_dao import SessionDao
 from utils.log_utils import log
 from utils.security import hash_password
 
@@ -13,11 +14,14 @@ logger = logging.getLogger(__name__)
 class UserService:
     """Service de gestion des utilisateurs et d'authentification."""
 
-    def __init__(self, user_dao: UserDao | None = None) -> None:
+    def __init__(self, user_dao: UserDao | None = None, session_dao: SessionDao | None = None) -> None:
         self.dao = user_dao if user_dao is not None else UserDao()
+        self.session_dao = session_dao if session_dao is not None else SessionDao()
 
     @log
-    def authenticate(self, email: str, password_or_hash: str) -> dict[str, Any] | None:
+    def authenticate(
+        self, email: str, password_or_hash: str, ip_address: str = "", user_agent: str = ""
+    ) -> dict[str, Any] | None:
         """Authentifie un utilisateur par son email et son mot de passe (ou hash).
 
         Args:
@@ -48,7 +52,8 @@ class UserService:
         except Exception as e:
             logger.warning("Impossible de mettre à jour derniere_connexion : %s", e)
 
-        token = f"token_{secrets.token_hex(16)}"
+        token = f"token_{secrets.token_urlsafe(32)}"
+        self.session_dao.create(user.id_utilisateur, token, ip_address, user_agent)
         return {
             "access_token": token,
             "user_id": user.id_utilisateur,
@@ -142,7 +147,10 @@ class UserService:
     @log
     def update_user_status(self, user_id: int, actif: bool) -> bool:
         """Active ou désactive un utilisateur."""
-        return self.dao.update_actif(user_id, actif)
+        updated = self.dao.update_actif(user_id, actif)
+        if updated and not actif:
+            self.session_dao.revoke_user_sessions(user_id)
+        return updated
 
 
 # Alias

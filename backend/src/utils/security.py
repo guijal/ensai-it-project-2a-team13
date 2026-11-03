@@ -1,6 +1,4 @@
 import hashlib
-
-
 def hash_password(password: str, salt: str = "") -> str:
     """Hashes a password using the SHA-256 algorithm.
 

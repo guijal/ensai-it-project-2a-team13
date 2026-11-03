@@ -54,7 +54,15 @@ class DbMetadataDao:
         try:
             with DBConnection().connection as connection:
                 with connection.cursor() as cursor:
-                    cursor.execute(f"SELECT * FROM {table_name} LIMIT %(limit)s", {"limit": limit})
+                    if table_name == "utilisateur":
+                        cursor.execute(
+                            """SELECT id_utilisateur, email, prenom, nom, role, organisation,
+                                      actif, date_creation, derniere_connexion
+                                 FROM utilisateur LIMIT %(limit)s""",
+                            {"limit": limit},
+                        )
+                    else:
+                        cursor.execute(f"SELECT * FROM {table_name} LIMIT %(limit)s", {"limit": limit})
                     rows = cursor.fetchall()
             return [dict(r) for r in rows]
         except Exception as exc:
