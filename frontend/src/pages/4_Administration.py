@@ -44,7 +44,6 @@ if res.get("status_code") != 200 or not isinstance(res.get("data"), list):
     st.stop()
 
 users = res.get("data")
-st.session_state["admin_users_list"] = users
 
 with tab_users:
     st.subheader("Liste des comptes")
@@ -75,10 +74,16 @@ with tab_users:
             index=["utilisateur", "superviseur", "administrateur"].index(target_user["role"]),
         )
         if st.button("Enregistrer le role", use_container_width=True):
-            target_user["role"] = new_role
-            api_client.put(f"/admin/users/{target_user['user_id']}", json={"role": new_role})
-            st.success(f"Role de {selected_email} mis a jour : `{new_role}`")
-            st.rerun()
+            put_res = api_client.put(f"/admin/users/{target_user['user_id']}", json={"role": new_role})
+            if put_res.get("status_code") == 200:
+                target_user["role"] = new_role
+                st.success(f"Role de {selected_email} mis a jour : `{new_role}`")
+                st.rerun()
+            else:
+                err_detail = put_res.get("data")
+                if isinstance(err_detail, dict):
+                    err_detail = err_detail.get("detail", str(err_detail))
+                st.error(f"Echec de la mise a jour du role : {err_detail}")
 
     with col_action2:
         new_status = not target_user["actif"]
@@ -88,10 +93,16 @@ with tab_users:
         st.write("")
         st.write("")
         if st.button(btn_label, type=btn_type, use_container_width=True):
-            target_user["actif"] = new_status
-            api_client.put(f"/admin/users/{target_user['user_id']}", json={"actif": new_status})
-            st.info(f"Statut du compte {selected_email} : {'Actif' if new_status else 'Desactive'}")
-            st.rerun()
+            put_res = api_client.put(f"/admin/users/{target_user['user_id']}", json={"actif": new_status})
+            if put_res.get("status_code") == 200:
+                target_user["actif"] = new_status
+                st.info(f"Statut du compte {selected_email} : {'Actif' if new_status else 'Desactive'}")
+                st.rerun()
+            else:
+                err_detail = put_res.get("data")
+                if isinstance(err_detail, dict):
+                    err_detail = err_detail.get("detail", str(err_detail))
+                st.error(f"Echec du changement de statut : {err_detail}")
 
 with tab_database:
     st.subheader("Consultation directe de la Base de Données")
@@ -104,7 +115,7 @@ with tab_database:
     db_info = api_client.get("/admin/db/info")
     col_m1, col_m2, col_m3, col_m4 = st.columns(4)
 
-    info_data = db_info.get("data", {}) if db_info.get("status_code") == 200 else {}
+    info_data = db_info.get("data") if db_info.get("status_code") == 200 and isinstance(db_info.get("data"), dict) else {}
     schema_name = info_data.get("schema", "project")
     host_name = info_data.get("host", "postgres")
     tables_counts = info_data.get("tables", {})
@@ -195,5 +206,7 @@ with tab_create:
                     )
                     st.rerun()
                 else:
-                    err_reg = reg_res.get("data") or "Erreur lors de la creation."
-                    st.error(f"Echec de creation de l'utilisateur : {err_reg}")
+                    err_reg = reg_res.get("data")
+                    if isinstance(err_reg, dict):
+                        err_reg = err_reg.get("detail", str(err_reg))
+                    st.error(f"Echec de creation de l'utilisateur : {err_reg or 'Erreur lors de la creation.'}")
