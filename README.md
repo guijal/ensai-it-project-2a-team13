@@ -10,6 +10,7 @@
 | --- | --- |
 | `backend/` | API REST asynchrone FastAPI, organisee en couches decouplees |
 | `frontend/` | Interface graphique Streamlit multi-pages avec controle d'acces (RBAC) |
+| `benchmarks/` | Module unifie d'evaluation et de benchmark PII (REDACT & Corpus Professeur) |
 | `data/` | Scripts SQL de creation et de peuplement de la base PostgreSQL |
 | `doc/` | Documentation de l'API (`doc/api_documentation.md`), suivi de projet, diagrammes UML et rapports |
 | `.github/workflows/` | Pipeline d'integration continue (linting, tests et securite) |
@@ -95,6 +96,37 @@ docker compose down
 Lancer un service **VSCode-python** en ouvrant les ports 5000 et 8000, puis cloner ce depot et ouvrir le dossier comme racine de l'explorateur. Le script `onyxia_setup.sh` installe les extensions utiles.
 
 Les services ne sont pas accessibles via *localhost* depuis un navigateur local : utiliser les URL publiques fournies par Onyxia (**Mes services** → **Ouvrir**).
+
+---
+
+## Benchmarks & Evaluation de la Detection (REDACT)
+
+Anonymia integre un module d'evaluation unifie (`benchmarks/`) reposant sur un format pivot commun (`BenchmarkDocument` / `BenchmarkEntity`) permettant d'evaluer et comparer les performances de detection :
+1. **Benchmark standard international REDACT** (*EMNLP 2026*, arXiv 2606.19881) : evalue sur le corpus officiel en francais metropolitain (543 documents complets ou echantillon verrouille de 40 documents).
+2. **Corpus de reference enseignant** : corpus de 68 documents avec table de verite.
+
+### Modes d'evaluation (`scorer.py`)
+- **Partial Match (Defaut REDACT)** : chevauchement de span non vide (metrique de reference).
+- **Exact Match** : bornes `start` et `end` strictement identiques.
+- **Fuzzy Match** : Intersection sur Union (IoU) >= 0.5.
+- Calcul automatique des metriques globales et par type : **Precision**, **Rappel**, **F1-score**, **F2-score** (pondere favorablement pour la confidentialite).
+
+### Commandes d'execution
+```bash
+# Evaluation rapide sur l'echantillon officiel verrouille (40 documents FR)
+uv run --project backend python -m benchmarks.run_redact_benchmark --split sample --method regex
+
+# Evaluation complete sur les 543 documents francais
+uv run --project backend python -m benchmarks.run_redact_benchmark --split full --method regex
+
+# Evaluation restreinte aux entites divulguees reelles (disclosed=True)
+uv run --project backend python -m benchmarks.run_redact_benchmark --split full --method regex --only-disclosed
+
+# Evaluation avec detection hybride (Regex + LLM souverain)
+uv run --project backend python -m benchmarks.run_redact_benchmark --split sample --method hybrid
+```
+
+Pour plus de details sur l'alignement des 51 types de REDACT et la structure des adaptateurs, consultez la [documentation des benchmarks (`benchmarks/README.md`)](benchmarks/README.md).
 
 ---
 

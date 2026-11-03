@@ -1,0 +1,89 @@
+# ==============================================================================
+# Mapping REDACT <-> Anonymia (PiiType)
+# ==============================================================================
+
+# Correspondances directes et fusions depuis les 51 types canoniques de REDACT
+mappings:
+  # Identité & Noms
+  First_Given_Name: "PRENOM"
+  Preferred_Name: "PRENOM"
+  Last_Family_Name: "NOM"
+  Full_Name: "NOM_COMPLET"
+  Nationality: "NATIONALITE"
+  Citizenship_Status: "NATIONALITE"
+  Business_Title: "POSTE"
+  Social_Media_Identifiers: "PSEUDO"
+
+  # Coordonnées & Localisation
+  Personal_Email_Address: "EMAIL"
+  Work_Email_Address: "EMAIL"
+  Telephone_Numbers_Personal: "TELEPHONE"
+  Telephone_Numbers_Work: "TELEPHONE"
+  Address_Personal: "ADRESSE_POSTALE"
+  Address_Work: "ADRESSE_POSTALE"
+  City: "VILLE"
+  Geolocation_Data: "COORDONNEES_GPS"
+
+  # Identifiants & Documents administratifs
+  Static_IP_Address: "ADRESSE_IP"
+  Credit_Card_Numbers: "CARTE_BANCAIRE"
+  Driving_License_Number: "PERMIS_CONDUIRE"
+  Passport_Number: "PASSEPORT"
+  National_Identification_Number: "SECURITE_SOCIALE"
+
+  # Dates
+  Date_of_Birth: "DATE_NAISSANCE"
+  Date_Time: "DATE"
+
+  # Organisations (ENTREPRISE ou ASSOCIATION)
+  Org_Name: "ENTREPRISE"
+
+# Groupes d'équivalence / tolérance pour l'évaluation :
+# Permet par exemple d'accepter qu'une prédiction 'ASSOCIATION' matche une gold 'Org_Name' (mappée sur 'ENTREPRISE')
+equivalence_groups:
+  ENTREPRISE:
+    - "ENTREPRISE"
+    - "ASSOCIATION"
+  NOM_COMPLET:
+    - "NOM_COMPLET"
+    - "PRENOM"
+    - "NOM"
+
+# Types canoniques REDACT formellement exclus (hors du périmètre d'Anonymia)
+# Ces entités sont filtrées de la vérité terrain et leurs zones sont ignorées pour ne pas créer de faux positifs
+excluded_redact_types:
+  - "Account_Statements"
+  - "Age"
+  - "Allergy_Information"
+  - "Building_Badge_Card_Number"
+  - "Compensation_and_Salary"
+  - "Country_of_Residence"
+  - "Crime"
+  - "Customer_Reference_Number"
+  - "Disciplinary_Action"
+  - "Emergency_Contact_Details"
+  - "Employee_ID_Number"
+  - "Gender"
+  - "Location"
+  - "Marital_Status"
+  - "Medical_Information"
+  - "PEP_Status"
+  - "Password"
+  - "Performance_Assessment"
+  - "Place_of_Birth"
+  - "Political_Party"
+  - "Professional_Background"
+  - "Religion"
+  - "Sex_Orientation"
+  - "Sickness_Day_Records"
+  - "State"
+  - "Tax_Reference_Number"
+  - "Trade_Union_Membership"
+
+# Types Anonymia sans équivalent direct dans REDACT
+# (Réservés à l'évaluation sur le corpus enseignant)
+unsupported_in_redact:
+  - "IBAN"
+  - "PLAQUE_IMMATRICULATION"
+  - "NUMERO_ETUDIANT"
+  - "CARTE_IDENTITE"
