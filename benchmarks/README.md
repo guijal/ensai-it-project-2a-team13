@@ -25,16 +25,19 @@ Le module est conçu selon une architecture découplée reposant sur un **format
 ```text
 benchmarks/
 ├── config/
-│   └── redact_mapping.yaml       # Correspondances PiiType <-> 51 entités REDACT
+│   ├── redact_mapping.yaml       # Correspondances PiiType <-> 51 entités REDACT
+│   └── prof_mapping.yaml         # Correspondances PiiType <-> 15 entités corpus enseignant
 ├── adapters/
 │   ├── base_adapter.py           # Classes BenchmarkDocument, BenchmarkEntity & interface
 │   ├── redact_adapter.py         # Filtre FR, contrôle des offsets et conversion
-│   └── prof_adapter.py           # Squelette d'adaptateur pour le corpus enseignant
+│   └── prof_adapter.py           # Adaptateur pour le corpus enseignant (68 documents)
 ├── fetch_redact.py               # Téléchargement et vérification SHA-256 via Git LFS
 ├── scorer.py                     # Moteur de calcul (Exact, Partial, Fuzzy, F1, F2)
-├── run_redact_benchmark.py       # Script CLI d'exécution et de rapport
+├── run_redact_benchmark.py       # Script CLI d'évaluation REDACT
+├── run_prof_benchmark.py         # Script CLI d'évaluation du corpus enseignant (68 docs)
 ├── tests/
-│   └── test_benchmark.py         # Tests unitaires du scorer et des adapters
+│   ├── test_benchmark.py         # Tests unitaires du scorer et des adapters
+│   └── test_prof_benchmark.py    # Tests unitaires du corpus enseignant
 ├── reports/                      # Rapports JSON générés (ignorés par Git)
 └── README.md
 ```
@@ -129,7 +132,7 @@ uv run --project backend python -m benchmarks.fetch_redact --target sample
 uv run --project backend python -m benchmarks.fetch_redact --target full
 ```
 
-### 2. Lancer l'évaluation
+### 2. Lancer l'évaluation REDACT
 ```bash
 # Sur l'échantillon officiel verrouillé (40 documents FR) en mode Regex :
 uv run --project backend python -m benchmarks.run_redact_benchmark --split sample --method regex
@@ -143,5 +146,24 @@ uv run --project backend python -m benchmarks.run_redact_benchmark --split full 
 # En mode Hybride (Regex + LLM souverain) :
 uv run --project backend python -m benchmarks.run_redact_benchmark --split sample --method hybrid
 ```
+
+### 3. Lancer l'évaluation sur le Corpus Enseignant (68 documents)
+```bash
+# Évaluation rapide en mode Regex sur les Cercles 1 et 2 (par défaut) :
+uv run --project backend python -m benchmarks.run_prof_benchmark --method regex
+
+# Évaluation stricte sur le Cercle 1 seul (obligatoire) en Exact match :
+uv run --project backend python -m benchmarks.run_prof_benchmark --cercles 1 --mode exact
+
+# Évaluation complète sur tous les modes (partial, exact, fuzzy) et tous les cercles (1, 2, 3) :
+uv run --project backend python -m benchmarks.run_prof_benchmark --cercles 1,2,3 --mode all
+
+# Évaluation en mode Hybride :
+uv run --project backend python -m benchmarks.run_prof_benchmark --method hybrid
+```
+*Le benchmark analyse automatiquement :*
+- Les performances globales et par type de PII (Precision, Recall, F1, F2).
+- Le taux de pureté et faux positifs sur les **13 documents sans PII**.
+- La robustesse et le taux de détection sous attaque sur les **17 documents adversariaux** (injections de prompt, altérations, breakouts).
 
 Les rapports détaillés sont automatiquement enregistrés dans `benchmarks/reports/` avec horodatage.

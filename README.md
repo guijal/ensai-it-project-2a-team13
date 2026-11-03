@@ -134,6 +134,9 @@ uv run --project backend python -m benchmarks.run_redact_benchmark --split full 
 
 # Evaluation avec detection hybride (Regex + LLM souverain)
 uv run --project backend python -m benchmarks.run_redact_benchmark --split sample --method hybrid
+
+# Evaluation sur le corpus enseignant (68 documents, data/documents/)
+uv run --project backend python -m benchmarks.run_prof_benchmark --method regex --cercles 1,2
 ```
 
 Pour plus de details sur l'alignement des 51 types de REDACT et la structure des adaptateurs, consultez la [documentation des benchmarks (`benchmarks/README.md`)](benchmarks/README.md).

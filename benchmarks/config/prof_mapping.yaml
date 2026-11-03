@@ -1,0 +1,50 @@
+# ==============================================================================
+# Mapping Corpus Enseignant <-> Anonymia (PiiType)
+# ==============================================================================
+
+# Correspondances directes des 15 types annotés dans ground_truth_spans.csv
+mappings:
+  # Cercle 1 : Haute sensibilité (Obligatoire)
+  PERSON: "PERSON"
+  PHONE: "TELEPHONE"
+  EMAIL: "EMAIL"
+  NIR: "SECURITE_SOCIALE"
+  IBAN: "IBAN"
+  PASSPORT: "PASSEPORT"
+  LICENSE_PLATE: "PLAQUE_IMMATRICULATION"
+  ADDRESS_FULL: "ADRESSE_POSTALE"
+
+  # Cercle 2 : Sensibilité moyenne (Par défaut, désactivable)
+  DATE_OF_BIRTH: "DATE_NAISSANCE"
+  LOCATION: "LOCATION"
+  ORG: "ENTREPRISE"
+
+  # Cercle 3 : Contextuel / Discutable (Non détecté par défaut)
+  JOB_TITLE: "POSTE"
+  INTERNAL_ID: "INTERNAL_ID"
+  RELATIVE: "RELATIVE"
+  PUBLIC_FIGURE: "PUBLIC_FIGURE"
+
+# Cercles pris en compte par défaut lors de l'évaluation
+default_cercles:
+  - 1
+  - 2
+
+# Groupes d'équivalence / tolérance pour l'évaluation multi-critères :
+equivalence_groups:
+  PERSON:
+    - "PERSON"
+    - "NOM"
+    - "PRENOM"
+    - "NOM_COMPLET"
+  ENTREPRISE:
+    - "ENTREPRISE"
+    - "ASSOCIATION"
+    - "ORG"
+  LOCATION:
+    - "LOCATION"
+    - "VILLE"
+    - "ADRESSE_POSTALE"
+  ADRESSE_POSTALE:
+    - "ADRESSE_POSTALE"
+    - "ADDRESS_FULL"
