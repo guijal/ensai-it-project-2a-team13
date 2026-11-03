@@ -3,8 +3,8 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
-from src.dao.db_metadata_dao import DbMetadataDao
 from src.controller.dependencies import require_administrator
+from src.dao.db_metadata_dao import DbMetadataDao
 from src.service.audit_service import AuditService
 from src.service.user_service import UserService
 
@@ -21,6 +21,39 @@ class UpdateUserRequest(BaseModel):
 
     role: str | None = Field(default=None, description="Nouveau rôle : utilisateur, superviseur, administrateur")
     actif: bool | None = Field(default=None, description="Statut actif (désactivation logique si False)")
+
+
+class CreateUserRequest(BaseModel):
+    """Création d'un compte et attribution de rôle réservées à l'administration."""
+
+    email: str
+    mdp_hash: str = Field(..., description="Mot de passe saisi ; haché côté serveur")
+    prenom: str = ""
+    nom: str = ""
+    organisation: str = "ENSAI"
+    role: str = "utilisateur"
+
+
+@router.post("/admin/users", status_code=status.HTTP_201_CREATED)
+@router.post("/api/v1/admin/users", status_code=status.HTTP_201_CREATED, include_in_schema=False)
+async def create_user(request: CreateUserRequest, _admin=Depends(require_administrator)):
+    try:
+        user = user_service.create_user_with_role(
+            email=request.email,
+            password=request.mdp_hash,
+            prenom=request.prenom,
+            nom=request.nom,
+            organisation=request.organisation,
+            role=request.role,
+        )
+        return {
+            "message": "Compte créé avec succès.",
+            "user_id": user.id_utilisateur,
+            "email": user.email,
+            "role": user.role,
+        }
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
 @router.get(

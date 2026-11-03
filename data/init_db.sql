@@ -13,7 +13,7 @@ DROP TABLE IF EXISTS utilisateur;
 CREATE TABLE utilisateur (
     id_utilisateur  SERIAL       PRIMARY KEY,
     email           VARCHAR(150) UNIQUE NOT NULL,
-    mdp_hash        VARCHAR(64)  NOT NULL,
+    mdp_hash        VARCHAR(255) NOT NULL,
     prenom          VARCHAR(80)  NOT NULL DEFAULT '',
     nom             VARCHAR(80)  NOT NULL DEFAULT '',
     role            VARCHAR(20)  NOT NULL DEFAULT 'utilisateur'

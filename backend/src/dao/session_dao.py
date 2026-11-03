@@ -15,6 +15,8 @@ class SessionDao:
         # statement also upgrades existing PostgreSQL databases on startup.
         with DBConnection().connection as connection:
             with connection.cursor() as cursor:
+                if not DBConnection().is_sqlite:
+                    cursor.execute("ALTER TABLE utilisateur ALTER COLUMN mdp_hash TYPE VARCHAR(255)")
                 cursor.execute(
                     """CREATE TABLE IF NOT EXISTS session_utilisateur (
                         session_id VARCHAR(36) PRIMARY KEY,

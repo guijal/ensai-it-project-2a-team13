@@ -206,6 +206,21 @@ class UserDao:
             logger.error("Erreur lors de la mise à jour de dernière connexion : %s", e)
             raise
 
+    @log
+    def update_password_hash(self, id_utilisateur: int, password_hash: str) -> bool:
+        """Replace a legacy password hash after successful authentication."""
+        try:
+            with DBConnection().connection as connection:
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        "UPDATE utilisateur SET mdp_hash = %(mdp_hash)s WHERE id_utilisateur = %(id)s",
+                        {"id": id_utilisateur, "mdp_hash": password_hash},
+                    )
+                    return cursor.rowcount > 0
+        except Exception as e:
+            logger.error("Erreur lors de la mise à niveau du mot de passe : %s", e)
+            raise
+
     @staticmethod
     def _row_to_utilisateur(row: dict) -> User:
         """Convertit une ligne de résultat PostgreSQL en objet User."""

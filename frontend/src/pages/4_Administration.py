@@ -199,7 +199,7 @@ with tab_create:
                     "role": new_role_create,
                     "organisation": "ENSAI",
                 }
-                reg_res = api_client.post("/auth/register", json=reg_payload)
+                reg_res = api_client.post("/admin/users", json=reg_payload)
                 if reg_res.get("status_code") in (200, 201):
                     st.success(
                         f"Utilisateur {new_email} cree avec succes en tant que `{new_role_create}`."

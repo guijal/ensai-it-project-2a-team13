@@ -6,7 +6,7 @@ from src.business_object.user import User
 from src.dao.user_dao import UserDao
 from src.dao.session_dao import SessionDao
 from utils.log_utils import log
-from utils.security import hash_password
+from utils.security import hash_password, is_legacy_password_hash, verify_password
 
 logger = logging.getLogger(__name__)
 
@@ -20,13 +20,13 @@ class UserService:
 
     @log
     def authenticate(
-        self, email: str, password_or_hash: str, ip_address: str = "", user_agent: str = ""
+        self, email: str, password: str, ip_address: str = "", user_agent: str = ""
     ) -> dict[str, Any] | None:
         """Authentifie un utilisateur par son email et son mot de passe (ou hash).
 
         Args:
             email: Adresse email.
-            password_or_hash: Mot de passe en clair ou déjà hashé en SHA-256.
+            password: Mot de passe en clair reçu du client.
 
         Returns:
             Dictionnaire des informations de session de l'utilisateur, ou None si échec.
@@ -36,15 +36,13 @@ class UserService:
             logger.warning("Authentification rejetée pour %s (inconnu ou inactif)", email)
             return None
 
-        # Le mot de passe peut être déjà hashé (depuis le frontend) ou en clair
-        expected_hash = user.mdp_hash
-        candidate_hash = password_or_hash
-        if len(password_or_hash) != 64 or not all(c in "0123456789abcdefABCDEF" for c in password_or_hash):
-            candidate_hash = hash_password(password_or_hash)
-
-        if not secrets.compare_digest(candidate_hash.lower(), expected_hash.lower()):
+        if not verify_password(password, user.mdp_hash):
             logger.warning("Mot de passe incorrect pour %s", email)
             return None
+
+        if is_legacy_password_hash(user.mdp_hash):
+            user.mdp_hash = hash_password(password)
+            self.dao.update_password_hash(user.id_utilisateur, user.mdp_hash)
 
         # Mise à jour de la dernière connexion
         try:
@@ -72,17 +70,15 @@ class UserService:
         prenom: str = "",
         nom: str = "",
         organisation: str = "",
-        role: str = "utilisateur",
     ) -> User:
         """Enregistre un nouvel utilisateur.
 
         Args:
             email: Adresse email.
-            mdp_hash_or_plain: Mot de passe en clair ou hashé SHA-256.
+            mdp_hash_or_plain: Mot de passe en clair, haché côté serveur avec un sel aléatoire.
             prenom: Prénom de l'utilisateur.
             nom: Nom de l'utilisateur.
             organisation: Nom de l'organisation.
-            role: Rôle attribué (par défaut 'utilisateur').
 
         Returns:
             L'utilisateur créé.
@@ -90,19 +86,17 @@ class UserService:
         Raises:
             ValueError: Si l'utilisateur existe déjà ou si les paramètres sont invalides.
         """
+        return self._create_user(email, mdp_hash_or_plain, prenom, nom, organisation, "utilisateur")
+
+    def _create_user(
+        self, email: str, password: str, prenom: str, nom: str, organisation: str, role: str
+    ) -> User:
         email = email.strip().lower()
         existing = self.dao.get_by_email(email)
         if existing is not None:
             raise ValueError(f"Un compte existe déjà pour l'adresse {email}")
 
-        if len(mdp_hash_or_plain) == 64 and all(c in "0123456789abcdefABCDEF" for c in mdp_hash_or_plain):
-            final_hash = mdp_hash_or_plain.lower()
-        else:
-            final_hash = hash_password(mdp_hash_or_plain)
-
-        valid_roles = {"utilisateur", "superviseur", "administrateur"}
-        if role not in valid_roles:
-            role = "utilisateur"
+        final_hash = hash_password(password)
 
         user = User(
             email=email,
@@ -114,6 +108,16 @@ class UserService:
             actif=True,
         )
         return self.dao.create(user)
+
+    @log
+    def create_user_with_role(
+        self, email: str, password: str, prenom: str = "", nom: str = "",
+        organisation: str = "", role: str = "utilisateur",
+    ) -> User:
+        """Create a user with an explicit role for a protected admin route."""
+        if role not in {"utilisateur", "superviseur", "administrateur"}:
+            raise ValueError(f"Rôle invalide : {role}")
+        return self._create_user(email, password, prenom, nom, organisation, role)
 
     @log
     def list_all_users(self) -> list[dict[str, Any]]:

@@ -1,4 +1,3 @@
-import hashlib
 import os
 
 import streamlit as st
@@ -144,14 +143,12 @@ with tab_register:
                 st.error("Les deux mots de passe ne correspondent pas.")
             else:
                 logger.info(f"Registration attempt for: {reg_email}")
-                hashed = hashlib.sha256(reg_pass.encode("utf-8")).hexdigest()
                 payload = {
                     "prenom": reg_prenom,
                     "nom": reg_nom,
                     "email": reg_email,
                     "organisation": reg_org,
-                    "mdp_hash": hashed,
-                    "role": "utilisateur",
+                    "mdp_hash": reg_pass,
                 }
                 res = api_client.post("/auth/register", json=payload)
                 if res.get("status_code") in [200, 201]:

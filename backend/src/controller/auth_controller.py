@@ -15,7 +15,7 @@ class LoginRequest(BaseModel):
     """Corps de requête pour la connexion."""
 
     email: str = Field(..., description="Adresse e-mail de l'utilisateur", examples=["admin@anonymia.ensai.fr"])
-    password: str = Field(..., description="Mot de passe en clair ou condensat SHA-256")
+    password: str = Field(..., description="Mot de passe saisi par l'utilisateur")
 
 
 class LoginResponse(BaseModel):
@@ -34,11 +34,10 @@ class RegisterRequest(BaseModel):
     """Corps de requête pour la création d'un compte utilisateur."""
 
     email: str = Field(..., description="Adresse e-mail professionnelle", examples=["agent.redaction@ensai.fr"])
-    mdp_hash: str = Field(..., description="Mot de passe en clair ou condensat SHA-256")
+    mdp_hash: str = Field(..., description="Mot de passe saisi ; le serveur le hache avant stockage")
     prenom: str = Field(default="", description="Prénom")
     nom: str = Field(default="", description="Nom de famille")
     organisation: str = Field(default="ENSAI", description="Organisation de rattachement")
-    role: str = Field(default="utilisateur", description="Rôle demandé (utilisateur, superviseur, administrateur)")
 
 
 @router.post(
@@ -56,7 +55,7 @@ async def login(request: LoginRequest, http_request: Request):
     """Vérifie les identifiants et renvoie la session."""
     session = user_service.authenticate(
         email=request.email,
-        password_or_hash=request.password,
+        password=request.password,
         ip_address=http_request.client.host if http_request.client else "",
         user_agent=http_request.headers.get("user-agent", ""),
     )
@@ -88,8 +87,6 @@ async def register(request: RegisterRequest):
             prenom=request.prenom,
             nom=request.nom,
             organisation=request.organisation,
-            # Public registration must never grant elevated permissions.
-            role="utilisateur",
         )
         return {
             "message": "Compte créé avec succès.",
