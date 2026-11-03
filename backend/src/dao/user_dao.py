@@ -1,10 +1,7 @@
 import logging
 
-try:
-    from src.dao.db_connection import DBConnection
-except ImportError:
-    from dao.db_connection import DBConnection
 from src.business_object.user import User
+from src.dao.db_connection import DBConnection
 from utils.log_utils import log
 
 logger = logging.getLogger(__name__)
@@ -13,7 +10,6 @@ logger = logging.getLogger(__name__)
 class UserDao:
     """Data Access Object pour la table utilisateur."""
 
-    @log
     def get_by_email(self, email: str) -> User | None:
         """Recherche un utilisateur par son adresse e-mail.
 
@@ -39,7 +35,6 @@ class UserDao:
             return None
         return self._row_to_utilisateur(row)
 
-    @log
     def get_by_id(self, id_utilisateur: int) -> User | None:
         """Recherche un utilisateur par son identifiant.
 
@@ -65,7 +60,6 @@ class UserDao:
             return None
         return self._row_to_utilisateur(row)
 
-    @log
     def list_all(self) -> list[User]:
         """Retourne la liste de tous les utilisateurs.
 
@@ -85,7 +79,6 @@ class UserDao:
 
         return [self._row_to_utilisateur(row) for row in rows]
 
-    @log
     def create(self, utilisateur: User) -> User:
         """Insère un nouvel utilisateur en base de données.
 

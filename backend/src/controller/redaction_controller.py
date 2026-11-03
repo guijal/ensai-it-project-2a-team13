@@ -184,7 +184,10 @@ async def sanitize_document(request: SanitizeRequest, current_user=Depends(requi
                 organisation=request.user_organisation or "",
             )
         except Exception as exc:
-            logger.debug("Échec journalisation audit injection : %s", exc)
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Impossible d'enregistrer l'événement d'audit ; la requête n'a pas été traitée.",
+            ) from exc
 
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -247,7 +250,10 @@ async def sanitize_document(request: SanitizeRequest, current_user=Depends(requi
             organisation=request.user_organisation or "",
         )
     except Exception as exc:
-        logger.debug("Échec enregistrement audit_log : %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Le caviardage a échoué à être journalisé ; le résultat n'est pas confirmé.",
+        ) from exc
 
     return SanitizeResponse(
         txt_caviarde=result.text,
@@ -336,8 +342,8 @@ async def get_llm_configuration(base_url: str | None = None, _user=Depends(requi
                 is_available=is_avail,
                 installed_models=models,
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("Impossible de sonder l'URL LLM demandée (%s) : %s", base_url, exc)
     config = detection_service.get_llm_config()
     return LlmConfigResponse(**config)
 

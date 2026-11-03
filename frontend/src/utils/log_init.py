@@ -14,6 +14,8 @@ def initialize_logs(name: str):
 
     with open(config_file, encoding="utf-8") as stream:
         config = yaml.safe_load(stream)
+        if "handlers" in config and "file" in config["handlers"]:
+            config["handlers"]["file"]["filename"] = str(logs_dir / "frontend.log")
         logging.config.dictConfig(config)
 
     logging.info("-" * 50)

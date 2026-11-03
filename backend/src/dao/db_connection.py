@@ -14,9 +14,8 @@ logger = logging.getLogger(__name__)
 class DBConnection(metaclass=Singleton):
     """Database connection manager implementing the Singleton pattern.
 
-    Ensures a single connection to PostgreSQL when configured and reachable,
-    or provides a seamless fallback to a local SQLite database (data/anonymia.db)
-    when running in local standalone development without Docker/PostgreSQL.
+    Uses PostgreSQL whenever POSTGRES_HOST is configured. SQLite is used only
+    for local standalone development when PostgreSQL is not configured.
     """
 
     def __init__(self):
@@ -37,11 +36,9 @@ class DBConnection(metaclass=Singleton):
                 )
                 logger.info("Connexion réussie à PostgreSQL sur %s", pg_host)
                 return
-            except Exception as e:
-                logger.warning(
-                    "Échec de connexion à PostgreSQL (%s) : bascule sur la base SQLite locale",
-                    e,
-                )
+            except Exception:
+                logger.exception("Connexion PostgreSQL configurée mais indisponible")
+                raise
 
         # Mode autonome SQLite
         self.__is_sqlite = True

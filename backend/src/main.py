@@ -130,7 +130,7 @@ async def health():
     summary="Réinitialisation de la base de données",
     description="Réinitialise le schéma relationnel et recharge les tables de référence PostgreSQL.",
 )
-async def reset_database(_admin=Depends(require_administrator)):
+def reset_database(_admin=Depends(require_administrator)):
     """Reset the database"""
     logger.info("Database reset")
     success = ResetDatabase().run()

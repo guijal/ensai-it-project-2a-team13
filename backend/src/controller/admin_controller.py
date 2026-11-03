@@ -4,8 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from src.controller.dependencies import require_administrator
-from src.dao.db_metadata_dao import DbMetadataDao
 from src.service.audit_service import AuditService
+from src.service.db_metadata_service import DbMetadataService
 from src.service.user_service import UserService
 
 logger = logging.getLogger(__name__)
@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["Administration & Audit"])
 user_service = UserService()
 audit_service = AuditService()
-db_metadata_dao = DbMetadataDao()
+db_metadata_service = DbMetadataService()
 
 
 class UpdateUserRequest(BaseModel):
@@ -36,7 +36,7 @@ class CreateUserRequest(BaseModel):
 
 @router.post("/admin/users", status_code=status.HTTP_201_CREATED)
 @router.post("/api/v1/admin/users", status_code=status.HTTP_201_CREATED, include_in_schema=False)
-async def create_user(request: CreateUserRequest, _admin=Depends(require_administrator)):
+def create_user(request: CreateUserRequest, _admin=Depends(require_administrator)):
     try:
         user = user_service.create_user_with_role(
             email=request.email,
@@ -63,10 +63,25 @@ async def create_user(request: CreateUserRequest, _admin=Depends(require_adminis
     responses={200: {"description": "Liste des utilisateurs."}},
 )
 @router.get("/api/v1/admin/users", include_in_schema=False)
-async def list_users(_admin=Depends(require_administrator)):
+def list_users(_admin=Depends(require_administrator)):
     """Retourne la liste complète des utilisateurs."""
     try:
-        return user_service.list_all_users()
+        return [
+            {
+                "user_id": user.id_utilisateur,
+                "email": user.email,
+                "prenom": user.prenom,
+                "nom": user.nom,
+                "role": user.role,
+                "organisation": user.organisation,
+                "actif": user.actif,
+                "derniere_connexion": (
+                    user.derniere_connexion.strftime("%Y-%m-%d %H:%M")
+                    if user.derniere_connexion else "Jamais"
+                ),
+            }
+            for user in user_service.list_all_users()
+        ]
     except Exception as exc:
         logger.error("Erreur lors de la récupération des utilisateurs : %s", exc)
         raise HTTPException(
@@ -86,7 +101,7 @@ async def list_users(_admin=Depends(require_administrator)):
     },
 )
 @router.put("/api/v1/admin/users/{user_id}", include_in_schema=False)
-async def update_user(user_id: int, request: UpdateUserRequest, _admin=Depends(require_administrator)):
+def update_user(user_id: int, request: UpdateUserRequest, _admin=Depends(require_administrator)):
     """Met à jour le rôle ou le statut actif d'un utilisateur."""
     updated = False
     if request.role is not None:
@@ -129,13 +144,27 @@ async def update_user(user_id: int, request: UpdateUserRequest, _admin=Depends(r
     responses={200: {"description": "Liste des entrées du journal d'audit."}},
 )
 @router.get("/api/v1/audit/logs", include_in_schema=False)
-async def get_audit_logs(limit: int = 200, _admin=Depends(require_administrator)):
+def get_audit_logs(limit: int = 200, _admin=Depends(require_administrator)):
     """Retourne la liste des opérations de caviardage enregistrées."""
-    try:
-        return audit_service.get_logs(limit=limit)
-    except Exception as exc:
-        logger.error("Erreur lors de la récupération des logs d'audit : %s", exc)
-        return []
+    return [
+        {
+            "id": row["id_audit"],
+            "date": row["date_traitement"].strftime("%Y-%m-%d %H:%M:%S") if row["date_traitement"] else "",
+            "utilisateur": row["email_utilisateur"] or "",
+            "organisation": row["organisation"] or "",
+            "doc_hash": row["doc_hash"],
+            "nom_fichier": row["nom_fichier"] or "",
+            "statut": row["statut"],
+            "nb_pii": row["nb_pii"],
+            "types_pii": row["types_pii"] or "",
+            "detecteurs": row["detecteurs"] or "",
+            "strategie": row["strategie"] or "masking",
+            "methode_detection": row["methode_detection"] or "hybrid",
+            "mode_degrade": row["mode_degrade"],
+            "latence_ms": row["latence_ms"] or 0,
+        }
+        for row in audit_service.get_logs(limit=limit)
+    ]
 
 
 @router.get(
@@ -145,9 +174,9 @@ async def get_audit_logs(limit: int = 200, _admin=Depends(require_administrator)
     responses={200: {"description": "Statistiques et informations de la base."}},
 )
 @router.get("/api/v1/admin/db/info", include_in_schema=False)
-async def get_database_info(_admin=Depends(require_administrator)):
+def get_database_info(_admin=Depends(require_administrator)):
     """Retourne le résumé technique de la base de données."""
-    return db_metadata_dao.get_database_info()
+    return db_metadata_service.get_database_info()
 
 
 @router.get(
@@ -160,10 +189,10 @@ async def get_database_info(_admin=Depends(require_administrator)):
     },
 )
 @router.get("/api/v1/admin/db/table/{table_name}", include_in_schema=False)
-async def get_table_data(table_name: str, limit: int = 200, _admin=Depends(require_administrator)):
+def get_table_data(table_name: str, limit: int = 200, _admin=Depends(require_administrator)):
     """Retourne les données brutes d'une table."""
     try:
-        return db_metadata_dao.get_table_data(table_name, limit=limit)
+        return db_metadata_service.get_table_data(table_name, limit=limit)
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

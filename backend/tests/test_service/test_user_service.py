@@ -3,6 +3,7 @@ from unittest.mock import MagicMock
 import pytest
 from src.business_object.user import User
 from src.service.user_service import UserService
+
 from utils.security import hash_password
 
 
@@ -32,7 +33,7 @@ def test_authenticate_success():
     mock_dao.update_derniere_connexion.assert_called_once_with(1)
 
 
-def test_authenticate_with_prehashed_password():
+def test_authenticate_rejects_client_side_password_hash():
     mock_dao = MagicMock()
     hashed = hash_password("secret123")
     user = User(
@@ -47,8 +48,7 @@ def test_authenticate_with_prehashed_password():
     service = UserService(user_dao=mock_dao)
     session = service.authenticate("jean@ensai.fr", hashed)
 
-    assert session is not None
-    assert session["user_id"] == 1
+    assert session is None
 
 
 def test_authenticate_wrong_password():
@@ -146,7 +146,7 @@ def test_list_all_users():
     users = service.list_all_users()
 
     assert len(users) == 2
-    assert users[0]["user_id"] == 1
+    assert users[0].id_utilisateur == 1
 
 
 def test_update_user_role():

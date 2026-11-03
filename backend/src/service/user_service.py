@@ -3,8 +3,8 @@ import secrets
 from typing import Any
 
 from src.business_object.user import User
-from src.dao.user_dao import UserDao
 from src.dao.session_dao import SessionDao
+from src.dao.user_dao import UserDao
 from utils.log_utils import log
 from utils.security import hash_password, is_legacy_password_hash, verify_password
 
@@ -18,7 +18,6 @@ class UserService:
         self.dao = user_dao if user_dao is not None else UserDao()
         self.session_dao = session_dao if session_dao is not None else SessionDao()
 
-    @log
     def authenticate(
         self, email: str, password: str, ip_address: str = "", user_agent: str = ""
     ) -> dict[str, Any] | None:
@@ -62,7 +61,6 @@ class UserService:
             "organisation": user.organisation,
         }
 
-    @log
     def register(
         self,
         email: str,
@@ -109,7 +107,6 @@ class UserService:
         )
         return self.dao.create(user)
 
-    @log
     def create_user_with_role(
         self, email: str, password: str, prenom: str = "", nom: str = "",
         organisation: str = "", role: str = "utilisateur",
@@ -119,27 +116,9 @@ class UserService:
             raise ValueError(f"Rôle invalide : {role}")
         return self._create_user(email, password, prenom, nom, organisation, role)
 
-    @log
-    def list_all_users(self) -> list[dict[str, Any]]:
-        """Liste tous les utilisateurs sous forme de dictionnaires."""
-        users = self.dao.list_all()
-        return [
-            {
-                "user_id": u.id_utilisateur,
-                "email": u.email,
-                "prenom": u.prenom,
-                "nom": u.nom,
-                "role": u.role,
-                "organisation": u.organisation,
-                "actif": u.actif,
-                "derniere_connexion": (
-                    u.derniere_connexion.strftime("%Y-%m-%d %H:%M")
-                    if u.derniere_connexion
-                    else "Jamais"
-                ),
-            }
-            for u in users
-        ]
+    def list_all_users(self) -> list[User]:
+        """Return user domain objects; API serialization belongs to the controller."""
+        return self.dao.list_all()
 
     @log
     def update_user_role(self, user_id: int, new_role: str) -> bool:

@@ -2,7 +2,7 @@
 
 import hashlib
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from src.dao.db_connection import DBConnection
 
@@ -35,7 +35,7 @@ class SessionDao:
         return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
     def create(self, user_id: int, token: str, ip_address: str = "", user_agent: str = "") -> None:
-        expires_at = (datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(hours=8)).strftime(
+        expires_at = (datetime.now(UTC).replace(tzinfo=None) + timedelta(hours=8)).strftime(
             "%Y-%m-%d %H:%M:%S"
         )
         with DBConnection().connection as connection:

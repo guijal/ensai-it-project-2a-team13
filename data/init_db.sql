@@ -1,16 +1,12 @@
 -- Création des tables.
--- Ce script est rejoué intégralement à chaque « Reset Database » :
--- il doit donc rester idempotent (DROP TABLE IF EXISTS avant chaque CREATE).
+-- Source de schéma partagée par PostgreSQL et SQLite. Le reset PostgreSQL
+-- supprime le schéma avant ce script ; SQLite ne détruit pas les données au démarrage.
 
 -- ============================================================================
 -- TABLE : utilisateur
 -- Gestion des comptes, rôles et habilitations de l'application Anonymia.
 -- ============================================================================
-DROP TABLE IF EXISTS audit_log;
-DROP TABLE IF EXISTS session_utilisateur;
-DROP TABLE IF EXISTS utilisateur;
-
-CREATE TABLE utilisateur (
+CREATE TABLE IF NOT EXISTS utilisateur (
     id_utilisateur  SERIAL       PRIMARY KEY,
     email           VARCHAR(150) UNIQUE NOT NULL,
     mdp_hash        VARCHAR(255) NOT NULL,
@@ -29,7 +25,7 @@ CREATE TABLE utilisateur (
 -- Journal d'audit des opérations de caviardage (métadonnées uniquement,
 -- aucun texte brut ni donnée personnelle n'est jamais stocké).
 -- ============================================================================
-CREATE TABLE audit_log (
+CREATE TABLE IF NOT EXISTS audit_log (
     id_audit           SERIAL       PRIMARY KEY,
     date_traitement    TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     id_utilisateur     INTEGER      REFERENCES utilisateur(id_utilisateur),
@@ -51,7 +47,7 @@ CREATE TABLE audit_log (
 -- TABLE : session_utilisateur
 -- Sessions persistées, expirables et révocables. Seul le hash du jeton est stocké.
 -- ============================================================================
-CREATE TABLE session_utilisateur (
+CREATE TABLE IF NOT EXISTS session_utilisateur (
     session_id  VARCHAR(36) PRIMARY KEY,
     user_id     INTEGER NOT NULL REFERENCES utilisateur(id_utilisateur),
     token_hash  VARCHAR(64) NOT NULL UNIQUE,

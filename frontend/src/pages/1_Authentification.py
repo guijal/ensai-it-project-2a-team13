@@ -170,7 +170,7 @@ if DEMO_MODE:
         )
         col_d1, col_d2, col_d3 = st.columns(3)
 
-        for col, (role_key, acc) in zip([col_d1, col_d2, col_d3], DEMO_ACCOUNTS.items()):
+        for col, (role_key, acc) in zip([col_d1, col_d2, col_d3], DEMO_ACCOUNTS.items(), strict=True):
             with col:
                 st.markdown(f"**{acc['label']}**")
                 st.caption(acc["description"])

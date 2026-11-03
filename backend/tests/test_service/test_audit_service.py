@@ -1,5 +1,6 @@
 from unittest.mock import MagicMock
 
+import pytest
 from src.service.audit_service import AuditService
 
 
@@ -27,34 +28,32 @@ def test_audit_service_record_success():
     assert entry.nb_pii == 4
 
 
-def test_audit_service_record_handles_exception():
+def test_audit_service_record_propagates_exception():
     mock_dao = MagicMock()
     mock_dao.insert.side_effect = RuntimeError("DB connection error")
 
     service = AuditService(audit_log_dao=mock_dao)
-    entry = service.record(doc_hash="sha256sample")
-
-    assert entry is None
+    with pytest.raises(RuntimeError, match="DB connection error"):
+        service.record(doc_hash="sha256sample")
 
 
 def test_audit_service_get_logs():
     mock_dao = MagicMock()
     mock_dao.list_all.return_value = [
-        {"id": 1, "doc_hash": "hash1", "statut": "Succes"}
+        {"id_audit": 1, "doc_hash": "hash1", "statut": "Succes"}
     ]
 
     service = AuditService(audit_log_dao=mock_dao)
     logs = service.get_logs()
 
     assert len(logs) == 1
-    assert logs[0]["id"] == 1
+    assert logs[0]["id_audit"] == 1
 
 
-def test_audit_service_get_logs_handles_exception():
+def test_audit_service_get_logs_propagates_exception():
     mock_dao = MagicMock()
     mock_dao.list_all.side_effect = RuntimeError("DB connection error")
 
     service = AuditService(audit_log_dao=mock_dao)
-    logs = service.get_logs()
-
-    assert logs == []
+    with pytest.raises(RuntimeError, match="DB connection error"):
+        service.get_logs()

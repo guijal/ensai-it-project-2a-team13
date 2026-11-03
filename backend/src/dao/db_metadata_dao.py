@@ -2,6 +2,7 @@ import logging
 import os
 from typing import Any
 
+from src.business_object.audit_log import safe_filename_extension
 from src.dao.db_connection import DBConnection
 from utils.log_utils import log
 
@@ -17,17 +18,20 @@ class DbMetadataDao:
     def get_database_info(self) -> dict[str, Any]:
         """Récupère les informations générales et le résumé des tables de la BDD."""
         schema = os.getenv("POSTGRES_SCHEMA", "project")
+        database_connection = DBConnection()
+        is_sqlite = database_connection.is_sqlite
         info: dict[str, Any] = {
-            "schema": schema,
-            "host": os.getenv("POSTGRES_HOST", "postgres"),
-            "database": os.getenv("POSTGRES_DATABASE", "defaultdb"),
+            "schema": "SQLite" if is_sqlite else schema,
+            "host": "SQLite local" if is_sqlite else os.getenv("POSTGRES_HOST", ""),
+            "database": "fichier local" if is_sqlite else os.getenv("POSTGRES_DATABASE", "defaultdb"),
             "tables": {},
         }
         try:
-            with DBConnection().connection as connection:
+            with database_connection.connection as connection:
                 with connection.cursor() as cursor:
                     for table in sorted(ALLOWED_TABLES):
-                        cursor.execute(f"SELECT COUNT(*) AS count FROM {table}")
+                        # Identifiers are selected only from ALLOWED_TABLES.
+                        cursor.execute(f"SELECT COUNT(*) AS count FROM {table}")  # nosec B608
                         res = cursor.fetchone()
                         info["tables"][table] = res["count"] if res else 0
         except Exception as exc:
@@ -62,8 +66,13 @@ class DbMetadataDao:
                             {"limit": limit},
                         )
                     else:
-                        cursor.execute(f"SELECT * FROM {table_name} LIMIT %(limit)s", {"limit": limit})
+                        # Identifiers are selected only from ALLOWED_TABLES.
+                        cursor.execute(
+                            f"SELECT * FROM {table_name} LIMIT %(limit)s", {"limit": limit}  # nosec B608
+                        )
                     rows = cursor.fetchall()
+            if table_name == "audit_log":
+                rows = [dict(row, nom_fichier=safe_filename_extension(row.get("nom_fichier"))) for row in rows]
             return [dict(r) for r in rows]
         except Exception as exc:
             logger.error("Erreur lors de la récupération de la table %s : %s", table_name, exc)

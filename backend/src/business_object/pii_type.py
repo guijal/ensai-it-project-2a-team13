@@ -1,7 +1,7 @@
-from enum import Enum
+from enum import StrEnum
 
 
-class PiiCategory(str, Enum):
+class PiiCategory(StrEnum):
     """
     Catégories de sensibilité des données personnelles selon le rapport d'analyse.
     """
@@ -9,7 +9,7 @@ class PiiCategory(str, Enum):
     QUASI = "QUASI"
 
 
-class PiiType(str, Enum):
+class PiiType(StrEnum):
     """
     Types d'informations personnellement identifiables (PII).
     """

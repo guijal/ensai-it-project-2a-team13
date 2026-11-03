@@ -51,7 +51,7 @@ class RegisterRequest(BaseModel):
     },
 )
 @router.post("/api/v1/auth/login", response_model=LoginResponse, include_in_schema=False)
-async def login(request: LoginRequest, http_request: Request):
+def login(request: LoginRequest, http_request: Request):
     """Vérifie les identifiants et renvoie la session."""
     session = user_service.authenticate(
         email=request.email,
@@ -78,7 +78,7 @@ async def login(request: LoginRequest, http_request: Request):
     },
 )
 @router.post("/api/v1/auth/register", status_code=status.HTTP_201_CREATED, include_in_schema=False)
-async def register(request: RegisterRequest):
+def register(request: RegisterRequest):
     """Enregistre un nouvel utilisateur."""
     try:
         user = user_service.register(

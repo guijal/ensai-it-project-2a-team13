@@ -157,8 +157,8 @@ def test_securite_sociale_texte_utilisateur_caviardage():
     """
     from src.business_object.document import Document
     from src.business_object.pii_type import PiiType
-    from src.service.regex_detector import RegexDetector
     from src.service.redaction_service import RedactionService
+    from src.service.regex_detector import RegexDetector
 
     user_text = (
         "Bonjour,\n\n"
