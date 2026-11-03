@@ -57,7 +57,21 @@ with col_status2:
         st.warning("**Session** : Visiteur non connecte")
 
 with col_status3:
-    provider = st.session_state.get("llm_provider", "Ollama (local)")
+    try:
+        llm_cfg = api_client.get("/api/v1/config/llm")
+        if llm_cfg.get("status_code") == 200 and isinstance(llm_cfg.get("data"), dict):
+            cfg_data = llm_cfg["data"]
+            b_url = cfg_data.get("base_url", "")
+            is_ssp = "sspcloud" in b_url.lower() or "onyxia" in b_url.lower()
+            provider = "SSPCloud (API ENSAI)" if is_ssp else "Ollama (local)"
+            st.session_state["llm_provider"] = provider
+            st.session_state["llm_base_url"] = b_url
+            st.session_state["llm_model"] = cfg_data.get("model", "")
+        else:
+            provider = st.session_state.get("llm_provider", "Ollama (local)")
+    except Exception:
+        provider = st.session_state.get("llm_provider", "Ollama (local)")
+
     st.info(f"**Moteur LLM** : {provider}")
 
 st.markdown("### Acces rapide aux fonctionnalites")
@@ -74,15 +88,15 @@ with col1:
         if st.button("Lancer un caviardage", type="primary", use_container_width=True):
             st.switch_page("pages/2_Caviardage.py")
 
-    with col2:
-        with st.container(border=True):
-            st.markdown("#### Historique & Tracabilite (Audit)")
-            st.write(
-                "Consultez les metadonnees des documents traites (empreintes SHA-256, volumetrie, "
-                "detecteurs utilises) sans aucun stockage de texte brut ni de PII."
-            )
-            if st.button("Consulter l'historique d'audit", use_container_width=True):
-                st.switch_page("pages/3_Historique_Audit.py")
+with col2:
+    with st.container(border=True):
+        st.markdown("#### Historique & Tracabilite (Audit)")
+        st.write(
+            "Consultez les metadonnees des documents traites (empreintes SHA-256, volumetrie, "
+            "detecteurs utilises) sans aucun stockage de texte brut ni de PII."
+        )
+        if st.button("Consulter l'historique d'audit", use_container_width=True):
+            st.switch_page("pages/3_Historique_Audit.py")
 
 col3, col4 = st.columns(2)
 
@@ -101,7 +115,7 @@ with col4:
         st.markdown("#### Administration des comptes")
         st.write(
             "Gerez les utilisateurs de l'organisation, les roles (utilisateur, superviseur, administrateur) "
-            "et les sessions actives."
+            "et explorez les tables de la base de donnees."
         )
         if st.button("Panneau d'administration", use_container_width=True):
             st.switch_page("pages/4_Administration.py")

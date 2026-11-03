@@ -44,7 +44,16 @@ col_prov, col_test = st.columns([3, 2])
 with col_prov:
     st.subheader("1. Fournisseur du modele de langage")
 
-    current_provider = st.session_state.get("llm_provider", "Ollama (local)")
+    is_sspcloud_backend = "sspcloud" in active_url.lower() or "onyxia" in active_url.lower()
+    backend_provider = "SSPCloud (API ENSAI)" if is_sspcloud_backend else "Ollama (local)"
+
+    # Synchroniser le fournisseur actif avec celui renvoyé par le backend
+    # si la session n'a pas encore été initialisée ou si l'URL backend a changé
+    if "last_backend_url" not in st.session_state or st.session_state.get("last_backend_url") != active_url:
+        st.session_state["llm_provider"] = backend_provider
+        st.session_state["last_backend_url"] = active_url
+
+    current_provider = st.session_state.get("llm_provider", backend_provider)
     provider_choice = st.radio(
         "Selectionnez l'infrastructure d'inference LLM :",
         ["Ollama (local)", "SSPCloud (API ENSAI)"],
@@ -139,14 +148,24 @@ with col_prov:
 
     else:
         st.info("Mode SSPCloud : Utilisation du service d'inference securise de la plateforme Onyxia.")
+        default_ssp_url = (
+            active_url
+            if ("sspcloud" in active_url.lower() or "onyxia" in active_url.lower())
+            else "https://llm.lab.sspcloud.fr/api"
+        )
+        default_ssp_model = (
+            active_model
+            if ("sspcloud" in active_url.lower() or "onyxia" in active_url.lower())
+            else "mistral-7b-instruct"
+        )
         target_url = st.text_input(
             "URL de l'API SSPCloud :",
-            value="https://llm.lab.sspcloud.fr/api",
+            value=default_ssp_url,
             key="sspcloud_url",
         )
         target_model = st.text_input(
             "Modele SSPCloud :",
-            value="mistral-7b-instruct",
+            value=default_ssp_model,
             key="sspcloud_model",
         )
         api_key_val = st.text_input(
@@ -181,6 +200,8 @@ with col_prov:
                 st.session_state["llm_model"] = target_model
                 st.session_state["llm_base_url"] = target_url
                 st.session_state["llm_timeout"] = timeout_val
+                st.session_state["llm_provider"] = provider_choice
+                st.session_state["last_backend_url"] = target_url
                 st.success(f"Configuration enregistree avec succes ! Modele actif : `{target_model}`")
 
                 # Verification si le modele est installe localement

@@ -115,11 +115,7 @@ with col_options:
             ),
         )
 
-        with st.expander("Contexte de caviardage & Securite"):
-            population_size = st.selectbox(
-                "Taille de la population de reference :",
-                ["Inconnue / Large", "Petite structure (< 50)", "Moyenne structure (50 - 500)"],
-            )
+        with st.expander("Parametres de securite"):
             strict_injection_filter = st.checkbox(
                 "Activer le filtre preventif anti-injection (Couche 2)",
                 value=True,
@@ -147,7 +143,6 @@ if submit_btn:
             "filename": document_filename,
             "detection_method": "hybrid" if "Hybride" in detection_method else "regex",
             "redaction_strategy": "masking" if "Balises" in redaction_strategy else "pseudonym",
-            "population_size": population_size,
             "injection_filter": strict_injection_filter,
             "user_id": get_current_user().get("user_id"),
             "user_email": get_current_user().get("email"),
