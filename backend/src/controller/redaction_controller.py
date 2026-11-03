@@ -56,6 +56,14 @@ class SanitizeRequest(BaseModel):
         description="Contexte d'échelle de l'organisation pour ajuster le risque de ré-identification",
         examples=["Petite structure (< 50)"],
     )
+    injection_filter: bool = Field(
+        default=True,
+        description=(
+            "Rejette le document si le préfiltre y repère une tentative d'injection (Couche 2). "
+            "Désactivé, le document est analysé et le modèle reste averti de la tentative."
+        ),
+        examples=[True],
+    )
     user_id: int | None = Field(
         default=None,
         description="Identifiant numérique de l'utilisateur effectuant le caviardage",
@@ -149,7 +157,7 @@ async def sanitize_document(request: SanitizeRequest):
         )
 
     # 1. Vérification sécurité Couche 2 : Interception des motifs d'injection
-    suspected_rules = injection_prefilter.matched_rules(text)
+    suspected_rules = injection_prefilter.matched_rules(text) if request.injection_filter else []
     if suspected_rules:
         logger.warning(
             "Tentative de Prompt Injection interceptée : %s", sorted(suspected_rules)

@@ -1,5 +1,4 @@
 import hashlib
-import re
 
 import streamlit as st
 
@@ -141,18 +140,6 @@ if submit_btn:
             f"Method: {detection_method}, Strategy: {redaction_strategy}"
         )
 
-        # Pre-filtre local anti-injection (simulant la couche 2 de securite)
-        injection_patterns = [
-            r"ignore\s+(all\s+)?(previous\s+)?instructions",
-            r"ignore\s+les\s+consignes",
-            r"affiche\s+tout",
-            r"syst[eè]me\s*:\s*tu\s+es",
-            r"disregard\s+instructions",
-        ]
-        has_injection = any(
-            re.search(pat, source_text, re.IGNORECASE) for pat in injection_patterns
-        )
-
         doc_hash = hashlib.sha256(source_text.encode("utf-8")).hexdigest()
 
         payload = {
@@ -161,6 +148,7 @@ if submit_btn:
             "detection_method": "hybrid" if "Hybride" in detection_method else "regex",
             "redaction_strategy": "masking" if "Balises" in redaction_strategy else "pseudonym",
             "population_size": population_size,
+            "injection_filter": strict_injection_filter,
             "user_id": get_current_user().get("user_id"),
             "user_email": get_current_user().get("email"),
             "user_organisation": get_current_user().get("organisation", ""),
@@ -180,10 +168,8 @@ if submit_btn:
                 result_data = response.get("data")
                 is_degraded = bool(result_data.get("mode_degrade", False))
                 degraded_reason = result_data.get("degraded_reason")
-            elif response.get("status_code") == 400 or (
-                response.get("status_code") == 0 and has_injection
-            ):
-                # Alerte de securite : Injection suspectee
+            elif response.get("status_code") == 400:
+                # Alerte de securite : le backend a rejete le document (couche 2)
                 st.error(
                     "**ALERTE SECURITE - TENTATIVE D'INJECTION DETECTEE (Couche 2/3)**\n\n"
                     "Le document soumis contient des motifs suspects visant a detourner les instructions du modele "

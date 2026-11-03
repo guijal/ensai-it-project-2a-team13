@@ -101,6 +101,7 @@ Traite, analyse et caviarde le texte d'un document administratif.
 | `filename` | `string` | Non | `"document.txt"` | Nom d'origine du fichier (utilisé pour la traçabilité). |
 | `detection_method` | `string` | Non | `"hybrid"` | Méthode d'analyse : `"hybrid"` (Regex + LLM) ou `"regex"` (Regex seules). |
 | `redaction_strategy` | `string` | Non | `"masking"` | Stratégie : `"masking"` (balises indexées type `[NOM_1]`) ou `"pseudonym"` (pseudonymes réalistes). |
+| `injection_filter` | `boolean` | Non | `true` | Rejette le document (HTTP 400) si une tentative d'injection est repérée. `false` : le document est analysé, le modèle reste averti. |
 | `population_size` | `string` | Non | `null` | Échelle d'organisation (ex: `"Petite structure (< 50)"`, `"50 - 500"`, `"> 500"`). |
 
 #### Exemple de Requête
