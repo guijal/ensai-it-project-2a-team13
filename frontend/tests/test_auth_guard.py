@@ -28,28 +28,26 @@ def test_get_current_user_custom():
 
 
 def test_logout():
+    from unittest.mock import patch
     st.session_state["access_token"] = "token"
     st.session_state["user_role"] = "administrateur"
     st.session_state["current_user"] = {"email": "admin@ensai.fr"}
 
-    # Mock st.rerun to prevent Streamlit control-flow exception
-    rerun_called = []
-    st.rerun = lambda: rerun_called.append(True)
-
-    logout()
-    assert "access_token" not in st.session_state
-    assert "current_user" not in st.session_state
-    assert len(rerun_called) == 1
+    with patch("streamlit.rerun") as mock_rerun:
+        logout()
+        assert "access_token" not in st.session_state
+        assert "current_user" not in st.session_state
+        mock_rerun.assert_called_once()
 
 
 def test_check_authentication_unauthorized_stops():
+    from unittest.mock import patch
     st.session_state.clear()
-    stopped = []
-    st.stop = lambda: stopped.append(True)
 
-    result = check_authentication()
-    assert len(stopped) == 1
-    assert result is False
+    with patch("streamlit.stop") as mock_stop:
+        result = check_authentication()
+        mock_stop.assert_called_once()
+        assert result is False
 
 
 def test_check_authentication_allowed_roles_success():
@@ -61,16 +59,15 @@ def test_check_authentication_allowed_roles_success():
 
 
 def test_check_authentication_allowed_roles_forbidden():
+    from unittest.mock import patch
     st.session_state.clear()
     st.session_state["access_token"] = "token"
     st.session_state["user_role"] = "utilisateur"
 
-    stopped = []
-    st.stop = lambda: stopped.append(True)
-
-    result = check_authentication(allowed_roles=["superviseur", "administrateur"])
-    assert len(stopped) == 1
-    assert result is False
+    with patch("streamlit.stop") as mock_stop:
+        result = check_authentication(allowed_roles=["superviseur", "administrateur"])
+        mock_stop.assert_called_once()
+        assert result is False
 
 
 def test_inject_custom_css():

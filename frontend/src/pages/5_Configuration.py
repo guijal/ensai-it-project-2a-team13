@@ -55,31 +55,67 @@ with col_prov:
 
     if provider_choice == "Ollama (local)":
         st.info("Mode Local : L'inference s'effectue sans aucune connexion sortante.")
+        # Privilégier 127.0.0.1 pour éviter la latence IPv6 de localhost sur Windows
+        default_ollama_url = (
+            active_url.replace("localhost", "127.0.0.1")
+            if "11434" in active_url
+            else "http://127.0.0.1:11434"
+        )
         ollama_url = st.text_input(
             "URL d'ecoute Ollama :",
-            value=active_url if "11434" in active_url else "http://localhost:11434",
-            help="Adresse du serveur Ollama local (ex: http://localhost:11434).",
+            value=default_ollama_url,
+            help="Adresse du serveur Ollama local (ex: http://127.0.0.1:11434).",
         )
 
-        st.markdown("**Choix ou saisie du modele Ollama :**")
+        col_m_title, col_m_refresh = st.columns([3, 1])
+        with col_m_title:
+            st.markdown("**Choix ou saisie du modele Ollama :**")
+        with col_m_refresh:
+            if st.button("🔄 Actualiser", help="Scanner immédiatement les modèles installés dans Ollama"):
+                try:
+                    refresh_res = api_client.get("/api/v1/config/llm", params={"base_url": ollama_url})
+                    if refresh_res.get("status_code") == 200 and isinstance(refresh_res.get("data"), dict):
+                        st.session_state["refreshed_models"] = refresh_res["data"].get("installed_models", [])
+                        st.rerun()
+                except Exception as exc:
+                    logger.debug(f"Erreur actualisation modèles : {exc}")
+
+        # Scan immédiat si aucun modèle n'était encore détecté pour cette URL locale
+        current_installed = st.session_state.get("refreshed_models", installed_models)
+        if not current_installed:
+            try:
+                probe_res = api_client.get("/api/v1/config/llm", params={"base_url": ollama_url})
+                if probe_res.get("status_code") == 200 and isinstance(probe_res.get("data"), dict):
+                    detected = probe_res["data"].get("installed_models", [])
+                    if detected:
+                        current_installed = detected
+                        st.session_state["refreshed_models"] = detected
+            except Exception as exc:
+                logger.debug(f"Impossible de scanner les modèles locaux : {exc}")
 
         # Liste de modeles suggeres + modeles reellement installes dans Ollama
         suggestions = ["qwen3.5:2b", "qwen2.5:latest", "llama3.2:latest", "mistral:latest"]
         all_options = []
-        if installed_models:
-            all_options.extend([f"📦 {m} (Installe)" for m in installed_models])
+        if current_installed:
+            all_options.extend([f"📦 {m} (Installe)" for m in current_installed])
         for s in suggestions:
-            if s not in installed_models:
+            if s not in current_installed:
                 all_options.append(f"⚡ {s}")
         all_options.append("✍️ Saisie libre d'un autre modele...")
 
         def _clean_option(opt: str) -> str:
             return opt.replace("📦 ", "").replace(" (Installe)", "").replace("⚡ ", "")
 
+        default_idx = 0
+        for i, opt in enumerate(all_options):
+            if _clean_option(opt) == active_model:
+                default_idx = i
+                break
+
         selected_opt = st.selectbox(
             "Modeles detectes ou recommandes :",
             all_options,
-            index=0 if all_options else None,
+            index=default_idx if all_options else None,
             help="Selectionnez un modele ou choisissez 'Saisie libre' pour saisir n'importe quel tag Ollama.",
         )
 

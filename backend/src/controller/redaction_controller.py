@@ -308,8 +308,23 @@ class LlmTestResponse(BaseModel):
         },
     },
 )
-async def get_llm_configuration():
+async def get_llm_configuration(base_url: str | None = None):
     """Récupère la configuration actuelle du modèle LLM et la liste des modèles installés."""
+    if base_url:
+        from src.service.llm.llm_client import LlmClient
+        try:
+            probe_client = LlmClient(base_url=base_url)
+            models = probe_client.list_models()
+            is_avail = probe_client.is_available()
+            return LlmConfigResponse(
+                base_url=probe_client.base_url,
+                model=probe_client.model,
+                timeout=probe_client.timeout,
+                is_available=is_avail,
+                installed_models=models,
+            )
+        except Exception:
+            pass
     config = detection_service.get_llm_config()
     return LlmConfigResponse(**config)
 

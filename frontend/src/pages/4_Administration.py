@@ -24,88 +24,49 @@ st.markdown(
 
 st.markdown("---")
 
-tab_users, tab_database, tab_sessions, tab_create = st.tabs(
+tab_users, tab_database, tab_create = st.tabs(
     [
         "Comptes Utilisateurs",
         "Explorateur Base de Données (DAO)",
-        "Sessions Actives",
         "Creer un Nouvel Utilisateur",
     ]
 )
 
-# Recuperation des donnees utilisateurs depuis l'API backend (DAO) ou donnees de secours
-backend_users = None
+# Recuperation des donnees utilisateurs depuis l'API backend (DAO)
 try:
     res = api_client.get("/admin/users")
-    if res.get("status_code") == 200 and isinstance(res.get("data"), list) and len(res.get("data")) > 0:
-        backend_users = res.get("data")
 except Exception as exc:
-    logger.debug(f"Impossible de recuperer les utilisateurs depuis l'API : {exc}")
+    res = {"status_code": 0, "data": str(exc)}
 
-if backend_users is not None:
-    users = backend_users
-    st.session_state["admin_users_list"] = users
-elif "admin_users_list" in st.session_state:
-    users = st.session_state["admin_users_list"]
-else:
-    users = [
-        {
-            "user_id": 1,
-            "email": "admin@anonymia.ensai.fr",
-            "prenom": "Admin",
-            "nom": "Principal",
-            "role": "administrateur",
-            "actif": True,
-            "derniere_connexion": "2026-10-15 14:10",
-        },
-        {
-            "user_id": 101,
-            "email": "agent.redaction@ensai.fr",
-            "prenom": "Camille",
-            "nom": "Martin",
-            "role": "utilisateur",
-            "actif": True,
-            "derniere_connexion": "2026-10-15 14:20",
-        },
-        {
-            "user_id": 102,
-            "email": "superviseur.dpo@ensai.fr",
-            "prenom": "Alexandre",
-            "nom": "Durand",
-            "role": "superviseur",
-            "actif": True,
-            "derniere_connexion": "2026-10-14 18:30",
-        },
-        {
-            "user_id": 103,
-            "email": "ancien.collaborateur@ensai.fr",
-            "prenom": "Paul",
-            "nom": "Lefevre",
-            "role": "utilisateur",
-            "actif": False,
-            "derniere_connexion": "2026-09-01 10:00",
-        },
-    ]
-    st.session_state["admin_users_list"] = users
+if res.get("status_code") != 200 or not isinstance(res.get("data"), list):
+    err_detail = res.get("data") or "Erreur de communication avec le serveur."
+    st.error(f"Impossible de recuperer la liste des utilisateurs depuis le serveur : {err_detail}")
+    st.stop()
+
+users = res.get("data")
+st.session_state["admin_users_list"] = users
 
 with tab_users:
     st.subheader("Liste des comptes")
-    df_users = pd.DataFrame(users)
+    if not users:
+        st.info("Aucun compte utilisateur n'est actuellement present dans la base de donnees.")
+    else:
+        df_users = pd.DataFrame(users)
 
-    st.dataframe(
-        df_users[["user_id", "email", "prenom", "nom", "role", "actif", "derniere_connexion"]],
-        use_container_width=True,
-        hide_index=True,
-    )
+        st.dataframe(
+            df_users[["user_id", "email", "prenom", "nom", "role", "actif", "derniere_connexion"]],
+            use_container_width=True,
+            hide_index=True,
+        )
 
-    st.markdown("#### Modifier un compte")
-    col_sel, col_action1, col_action2 = st.columns([2, 1, 1])
+        st.markdown("#### Modifier un compte")
+        col_sel, col_action1, col_action2 = st.columns([2, 1, 1])
 
-    user_emails = [u["email"] for u in users]
-    with col_sel:
-        selected_email = st.selectbox("Selectionner l'utilisateur :", user_emails)
+        user_emails = [u["email"] for u in users]
+        with col_sel:
+            selected_email = st.selectbox("Selectionner l'utilisateur :", user_emails)
 
-    target_user = next(u for u in users if u["email"] == selected_email)
+        target_user = next(u for u in users if u["email"] == selected_email)
 
     with col_action1:
         new_role = st.selectbox(
@@ -182,16 +143,8 @@ with tab_database:
         else:
             st.info(f"La table `{selected_table}` est actuellement vide.")
     else:
-        # Affichage alternatif si le serveur ou la base est en cours de démarrage
-        st.info(f"Consultation de la table `{selected_table}` via les données chargées en session.")
-        if selected_table == "utilisateur":
-            st.dataframe(pd.DataFrame(users), use_container_width=True)
-        else:
-            audit_res = api_client.get("/audit/logs")
-            if audit_res.get("status_code") == 200 and isinstance(audit_res.get("data"), list):
-                st.dataframe(pd.DataFrame(audit_res.get("data")), use_container_width=True)
-            else:
-                st.write("Aucune donnée d'audit disponible.")
+        err_msg = table_res.get("data") or "Erreur lors de la lecture de la table."
+        st.error(f"Impossible de consulter la table `{selected_table}` : {err_msg}")
 
     st.markdown("---")
     with st.expander("🛠️ Maintenance : Réinitialisation de la Base de Données"):
@@ -206,31 +159,6 @@ with tab_database:
                 st.rerun()
             else:
                 st.error(f"Échec de la réinitialisation : {reset_res.get('data')}")
-
-with tab_sessions:
-    st.subheader("Sessions actives (SESSION_UTILISATEUR)")
-    st.caption("Surveillance des jetons de session actifs avec expiration et IP client.")
-
-    sessions = [
-        {
-            "session_id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
-            "utilisateur": "admin@anonymia.ensai.fr",
-            "ip_adresse": "192.168.1.10",
-            "expire_a": "2026-10-15 20:00",
-            "actif": True,
-        },
-        {
-            "session_id": "1b2c3d4e-5f6a-7b8c-9d0e-1f2a3b4c5d6e",
-            "utilisateur": "agent.redaction@ensai.fr",
-            "ip_adresse": "10.0.5.42",
-            "expire_a": "2026-10-15 18:00",
-            "actif": True,
-        },
-    ]
-
-    st.dataframe(pd.DataFrame(sessions), use_container_width=True, hide_index=True)
-    if st.button("Revoquer toutes les sessions expirees"):
-        st.success("Toutes les sessions expirees ont ete purgees.")
 
 with tab_create:
     st.subheader("Creer un compte habilite")
@@ -260,19 +188,12 @@ with tab_create:
                     "role": new_role_create,
                     "organisation": "ENSAI",
                 }
-                api_client.post("/auth/register", json=reg_payload)
-
-                new_user_obj = {
-                    "user_id": len(users) + 100,
-                    "email": new_email,
-                    "prenom": new_prenom,
-                    "nom": new_nom,
-                    "role": new_role_create,
-                    "actif": True,
-                    "derniere_connexion": "Jamais",
-                }
-                st.session_state["admin_users_list"].append(new_user_obj)
-                st.success(
-                    f"Utilisateur {new_email} cree avec succes en tant que `{new_role_create}`."
-                )
-                st.rerun()
+                reg_res = api_client.post("/auth/register", json=reg_payload)
+                if reg_res.get("status_code") in (200, 201):
+                    st.success(
+                        f"Utilisateur {new_email} cree avec succes en tant que `{new_role_create}`."
+                    )
+                    st.rerun()
+                else:
+                    err_reg = reg_res.get("data") or "Erreur lors de la creation."
+                    st.error(f"Echec de creation de l'utilisateur : {err_reg}")

@@ -28,63 +28,18 @@ st.markdown(
 
 st.markdown("---")
 
-# Recuperation des logs via l'API (avec donnees de secours si backend injoignable)
-api_res = api_client.get("/audit/logs")
+# Recuperation des logs via l'API backend
+try:
+    api_res = api_client.get("/audit/logs")
+except Exception as exc:
+    api_res = {"status_code": 0, "data": str(exc)}
 
-if api_res.get("status_code") == 200 and isinstance(api_res.get("data"), list):
-    audit_data = api_res.get("data")
-else:
-    # Donnees de demonstration uniquement si l'API backend n'est pas joignable
-    audit_data = [
-        {
-            "id": 1042,
-            "date": "2026-10-15 14:22:10",
-            "utilisateur": "agent.redaction@ensai.fr",
-            "organisation": "ENSAI Admin",
-            "doc_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-            "statut": "Succes",
-            "nb_pii": 6,
-            "types_pii": "NIR (1), IBAN (1), EMAIL (1), TEL (1), NOM (2)",
-            "detecteurs": "RegexDetector, LlmDetector",
-            "latence_ms": 1420,
-        },
-        {
-            "id": 1041,
-            "date": "2026-10-15 11:05:43",
-            "utilisateur": "jean.dupont@ensai.fr",
-            "organisation": "Direction DPO",
-            "doc_hash": "88d4266fd4e6338d13b845fcf289579d209c897823b9217da3e161936f031589",
-            "statut": "Succes",
-            "nb_pii": 3,
-            "types_pii": "EMAIL (1), TEL (1), CP (1)",
-            "detecteurs": "RegexDetector",
-            "latence_ms": 12,
-        },
-        {
-            "id": 1040,
-            "date": "2026-10-14 16:48:19",
-            "utilisateur": "agent.redaction@ensai.fr",
-            "organisation": "ENSAI Admin",
-            "doc_hash": "5d41402abc4b2a76b9719d911017c592",
-            "statut": "Rejete (Prompt Injection)",
-            "nb_pii": 0,
-            "types_pii": "Aucun (interception couche 2)",
-            "detecteurs": "InjectionFilter",
-            "latence_ms": 45,
-        },
-        {
-            "id": 1039,
-            "date": "2026-10-14 09:12:00",
-            "utilisateur": "agent.redaction@ensai.fr",
-            "organisation": "ENSAI Admin",
-            "doc_hash": "7d793037a0760186574b0282f2f435e7",
-            "statut": "Succes (Mode degrade)",
-            "nb_pii": 4,
-            "types_pii": "NIR (2), IBAN (2)",
-            "detecteurs": "RegexDetector (repli)",
-            "latence_ms": 18,
-        },
-    ]
+if api_res.get("status_code") != 200 or not isinstance(api_res.get("data"), list):
+    err_detail = api_res.get("data") or "Erreur de communication avec le serveur."
+    st.error(f"Impossible de recuperer le registre d'audit depuis le serveur : {err_detail}")
+    st.stop()
+
+audit_data = api_res.get("data")
 
 # Filtres
 col_f1, col_f2, col_f3 = st.columns(3)
@@ -199,7 +154,7 @@ st.markdown("---")
 # Graphiques de synthese (FO4)
 st.markdown("### Statistiques d'activite")
 
-col_metric1, col_metric2, col_metric3, col_metric4 = st.columns(4)
+col_metric1, col_metric2, col_metric3 = st.columns(3)
 with col_metric1:
     st.metric("Documents traites", len(filtered_data))
 with col_metric2:
@@ -210,8 +165,6 @@ with col_metric3:
     st.metric(
         "Injections bloquees", injections_count, delta="Protection active", delta_color="normal"
     )
-with col_metric4:
-    st.metric("Conformite de stockage", "100%", help="0 texte brut conserve")
 
 st.markdown("#### Repartition des entites sensibles neutralisees")
 if filtered_data:

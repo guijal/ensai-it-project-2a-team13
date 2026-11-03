@@ -110,3 +110,24 @@ def test_audit_page_with_data_and_date_filter():
     assert len(at.dataframe) >= 1
     # Les métriques sont calculées
     assert any(m.label == "Total PII neutralisees" for m in at.metric)
+
+
+def test_audit_page_api_error():
+    """Si l'API /audit/logs ne répond pas, la page doit afficher une erreur et ne pas inventer de données."""
+    at = AppTest.from_file(AUDIT_PAGE_PATH, default_timeout=10)
+    at.session_state["access_token"] = "token_admin"
+    at.session_state["user_role"] = "administrateur"
+    at.session_state["current_user"] = {
+        "user_id": 1,
+        "email": "admin@anonymia.ensai.fr",
+        "role": "administrateur",
+    }
+
+    with patch("utils.api_client.api_client.get") as mock_get:
+        mock_get.return_value = {"status_code": 500, "data": "Database connection lost"}
+        at.run()
+
+    assert not at.exception
+    assert at.error
+    assert any("Impossible de recuperer le registre d'audit" in str(err.value) for err in at.error)
+    assert len(at.dataframe) == 0

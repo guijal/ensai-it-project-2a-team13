@@ -157,18 +157,23 @@ class LlmClient:
 
     def list_models(self) -> list[str]:
         """Interroge le serveur pour récupérer la liste des modèles servis."""
-        try:
-            response = self._session.get(
-                self._url("/models"),
-                headers=self._headers(),
-                timeout=min(self._timeout, 3.0),
-            )
-            if response.status_code == 200:
-                models = _served_models(response)
-                if models is not None:
-                    return models
-        except Exception as exc:
-            logger.debug("Impossible de lister les modèles : %s", exc)
+        urls = [self._url("/models")]
+        if self._session is requests and "://localhost:" in self._base_url:
+            urls.append(self._url("/models").replace("://localhost:", "://127.0.0.1:"))
+
+        for url in urls:
+            try:
+                response = self._session.get(
+                    url,
+                    headers=self._headers(),
+                    timeout=min(self._timeout, 5.0),
+                )
+                if response.status_code == 200:
+                    models = _served_models(response)
+                    if models is not None:
+                        return models
+            except Exception as exc:
+                logger.debug("Impossible de lister les modèles sur %s : %s", url, exc)
         return []
 
     def __repr__(self) -> str:
@@ -231,23 +236,29 @@ class LlmClient:
 
     def _probe(self) -> bool:
         """Interroge la liste des modèles servis, avec un délai court."""
-        try:
-            response = self._session.get(
-                self._url("/models"),
-                headers=self._headers(),
-                timeout=min(self._timeout, 5.0),
-            )
-        except requests.RequestException as exc:
-            logger.warning("Modèle de langage injoignable (%s)", type(exc).__name__)
-            return False
-        if response.status_code != 200:
-            logger.warning("Modèle de langage indisponible (HTTP %d)", response.status_code)
-            return False
-        served = _served_models(response)
-        if served is not None and not _model_is_served(self._model, served):
-            logger.warning("Le modèle %r n'est pas servi par %s", self._model, self._base_url)
-            return False
-        return True
+        urls = [self._url("/models")]
+        if self._session is requests and "://localhost:" in self._base_url:
+            urls.append(self._url("/models").replace("://localhost:", "://127.0.0.1:"))
+
+        for url in urls:
+            try:
+                response = self._session.get(
+                    url,
+                    headers=self._headers(),
+                    timeout=min(self._timeout, 5.0),
+                )
+            except requests.RequestException as exc:
+                logger.warning("Modèle de langage injoignable (%s)", type(exc).__name__)
+                continue
+            if response.status_code != 200:
+                logger.warning("Modèle de langage indisponible (HTTP %d)", response.status_code)
+                return False
+            served = _served_models(response)
+            if served is not None and not _model_is_served(self._model, served):
+                logger.warning("Le modèle %r n'est pas servi par %s", self._model, self._base_url)
+                return False
+            return True
+        return False
 
     def _post_with_retries(self, payload: dict[str, Any]) -> Any:
         url = self._url("/chat/completions")
