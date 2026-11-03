@@ -172,10 +172,23 @@ def main():
     )
     redact_file = PROJECT_ROOT / "data" / "external" / "redact" / data_filename
 
-    if not redact_file.exists():
-        logger.error(f"Fichier introuvable: {redact_file}")
-        logger.info("Téléchargez-le ou exécutez python benchmarks/fetch_redact.py")
-        sys.exit(1)
+    # Vérification et téléchargement automatique le cas échéant
+    if not redact_file.exists() or redact_file.stat().st_size < 10000:
+        logger.warning(f"Données REDACT absentes ou incomplètes dans {redact_file}")
+        logger.info(f"Tentative de téléchargement automatique de la cible '{args.split}'...")
+        from benchmarks.fetch_redact import download_with_git_lfs
+
+        success = download_with_git_lfs(args.split)
+        if not success or not redact_file.exists():
+            logger.error(
+                "\n" + "!" * 78 + "\n"
+                "[ERREUR] Données du benchmark REDACT introuvables.\n"
+                "Conformément aux conditions d'utilisation (DATASET_TERMS.md), les données externes\n"
+                "ne sont pas incluses dans Git. Téléchargez-les avec :\n\n"
+                f"  uv run --project backend python -m benchmarks.fetch_redact --target {args.split}\n"
+                + "!" * 78 + "\n"
+            )
+            sys.exit(1)
 
     # 2. Chargement et adaptation des données REDACT
     adapter = RedactAdapter()

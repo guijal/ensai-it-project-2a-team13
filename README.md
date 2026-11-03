@@ -111,7 +111,17 @@ Anonymia integre un module d'evaluation unifie (`benchmarks/`) reposant sur un f
 - **Fuzzy Match** : Intersection sur Union (IoU) >= 0.5.
 - Calcul automatique des metriques globales et par type : **Precision**, **Rappel**, **F1-score**, **F2-score** (pondere favorablement pour la confidentialite).
 
-### Commandes d'execution
+### 1. Téléchargement des données externes (Licence DATASET_TERMS.md)
+Conformément à la licence REDACT et pour éviter les alertes de fuite de secrets sur GitHub, les données ne sont pas versionnées dans Git. Téléchargez-les simplement via :
+```bash
+# Option 1 : Échantillon officiel verrouillé (1 000 docs dont 40 FR - ~16 Mo)
+uv run --project backend python -m benchmarks.fetch_redact --target sample
+
+# Option 2 : Corpus complet (13 427 docs dont 543 FR - ~213 Mo)
+uv run --project backend python -m benchmarks.fetch_redact --target full
+```
+
+### 2. Commandes d'évaluation
 ```bash
 # Evaluation rapide sur l'echantillon officiel verrouille (40 documents FR)
 uv run --project backend python -m benchmarks.run_redact_benchmark --split sample --method regex

@@ -28,17 +28,43 @@ benchmarks/
 │   └── redact_mapping.yaml       # Correspondances PiiType <-> 51 entités REDACT
 ├── adapters/
 │   ├── base_adapter.py           # Classes BenchmarkDocument, BenchmarkEntity & interface
-│   └── redact_adapter.py         # Filtre FR, contrôle des offsets et conversion
-├── fetch_redact.py               # Téléchargement et vérification SHA-256
+│   ├── redact_adapter.py         # Filtre FR, contrôle des offsets et conversion
+│   └── prof_adapter.py           # Squelette d'adaptateur pour le corpus enseignant
+├── fetch_redact.py               # Téléchargement et vérification SHA-256 via Git LFS
 ├── scorer.py                     # Moteur de calcul (Exact, Partial, Fuzzy, F1, F2)
 ├── run_redact_benchmark.py       # Script CLI d'exécution et de rapport
+├── tests/
+│   └── test_benchmark.py         # Tests unitaires du scorer et des adapters
 ├── reports/                      # Rapports JSON générés (ignorés par Git)
 └── README.md
 ```
 
 ---
 
-## 3. Périmètre & Alignement des Types de PII
+## 3. Données & Conditions d'utilisation (Licence)
+
+Conformément aux conditions de redistribution de REDACT (**`DATASET_TERMS.md` v1.0**) et aux bonnes pratiques de sécurité (prévention des faux positifs d'alertes de fuite de secrets sur les dépôts publics), **les données volumineuses et synthétiques de REDACT ne sont pas hébergées dans le dépôt Git**.
+
+### Téléchargement des données
+Avant d'exécuter les benchmarks sur une nouvelle machine, téléchargez les données nécessaires via le script automatisé :
+
+```bash
+# Option 1 : Échantillon officiel verrouillé (1 000 docs dont 40 FR - ~16 Mo)
+uv run --project backend python -m benchmarks.fetch_redact --target sample
+
+# Option 2 : Corpus complet (13 427 docs dont 543 FR - ~213 Mo)
+uv run --project backend python -m benchmarks.fetch_redact --target full
+```
+
+*Remarque : si vous lancez directement `run_redact_benchmark.py` alors que les données sont absentes, le script lancera automatiquement le téléchargement pour vous.*
+
+### Citation académique
+Toute utilisation de ce benchmark dans vos rapports doit mentionner la citation officielle :
+> Guneesh Vats, Anubha Agrawal, Shikha Singhal, Ajita Dash, Praison Selvaraj, Vidhan Jhawar, Ranga Prasad Chenna, and Bharadwaj Y M G. *"REDACT: A Systematically Controlled Multilingual Benchmark for Personal Information Detection."* EMNLP 2026 Industry Track. arXiv: 2606.19881.
+
+---
+
+## 4. Périmètre & Alignement des Types de PII
 
 ### Types Anonymia évalués sur REDACT
 | Type Anonymia (`PiiType`) | Types sources REDACT | Remarques |
@@ -75,7 +101,7 @@ Pour ne pas pénaliser Anonymia sur des éléments qu'il n'a pas vocation à dé
 
 ---
 
-## 4. Modes d'évaluation du Scorer
+## 5. Modes d'évaluation du Scorer
 
 Le scorer implémente les 3 modes préconisés par la littérature scientifique :
 1. **Partial Match (Défaut REDACT)** : même type, chevauchement de span non vide.
@@ -92,26 +118,29 @@ Métriques calculées :
 
 ---
 
-## 5. Guide d'exécution
+## 6. Guide d'exécution
 
-### Évaluation rapide sur l'échantillon officiel verrouillé (40 documents FR)
+### 1. Télécharger les données
 ```bash
+# Échantillon officiel (rapide)
+uv run --project backend python -m benchmarks.fetch_redact --target sample
+
+# Corpus complet (recommandé)
+uv run --project backend python -m benchmarks.fetch_redact --target full
+```
+
+### 2. Lancer l'évaluation
+```bash
+# Sur l'échantillon officiel verrouillé (40 documents FR) en mode Regex :
 uv run --project backend python -m benchmarks.run_redact_benchmark --split sample --method regex
-```
 
-### Évaluation sur le corpus complet français (543 documents FR)
-```bash
+# Sur le corpus complet français (543 documents FR) en mode Regex :
 uv run --project backend python -m benchmarks.run_redact_benchmark --split full --method regex
-```
 
-### Évaluation restreinte aux divulgations réelles (`disclosed=True`)
-```bash
+# Restreint aux divulgations réelles (disclosed=True) :
 uv run --project backend python -m benchmarks.run_redact_benchmark --split full --method regex --only-disclosed
-```
 
-### Évaluation avec le mode hybride (LLM souverain activé)
-Lorsque Ollama ou l'API SSPCloud est configurée :
-```bash
+# En mode Hybride (Regex + LLM souverain) :
 uv run --project backend python -m benchmarks.run_redact_benchmark --split sample --method hybrid
 ```
 
