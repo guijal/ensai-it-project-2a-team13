@@ -205,6 +205,8 @@ class LlmClient:
             ],
             # Température nulle : à document égal, réponse aussi stable que possible.
             "temperature": 0,
+            "max_tokens": 8192,
+            "options": {"num_ctx": 8192, "num_predict": 8192},
             "stream": False,
         }
         if json_schema is not None:
@@ -273,7 +275,7 @@ class LlmClient:
                 error = LlmUnavailableError(f"Service injoignable ({type(exc).__name__})")
             except requests.Timeout as exc:
                 # Le modèle a été trop lent : il ne le sera pas moins à la tentative suivante.
-                raise LlmUnavailableError(f"Délai de {self._timeout:g} s dépassé") from exc
+                raise LlmUnavailableError(f"Délai maximal de {self._timeout:g} s dépassé (le document est probablement trop volumineux ou complexe pour ce modèle local)") from exc
             except requests.RequestException as exc:
                 raise LlmUnavailableError(f"Requête impossible ({type(exc).__name__})") from exc
             else:
@@ -294,7 +296,7 @@ class LlmClient:
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise LlmResponseError("Réponse au format inattendu") from exc
         if choice.get("finish_reason") == "length":
-            raise LlmResponseError("Réponse tronquée par la limite de longueur du modèle")
+            raise LlmResponseError("Réponse tronquée : le document est probablement trop volumineux pour ce modèle local (limite de contexte de 8k tokens atteinte)")
         if not isinstance(content, str) or not content.strip():
             raise LlmResponseError("Réponse vide")
         return content

@@ -2,7 +2,7 @@ import logging
 import time
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Header, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from src.business_object.document import Document, RedactionContext
@@ -10,6 +10,7 @@ from src.service.audit_service import AuditService
 from src.service.detection_service import DetectionService
 from src.service.llm.injection_prefilter import InjectionPrefilter
 from src.service.redaction_service import RedactionService
+from src.service.user_service import UserService
 
 logger = logging.getLogger(__name__)
 
@@ -190,7 +191,7 @@ async def sanitize_document(request: SanitizeRequest):
         )
 
     # 2. Détection parallèle avec gestion du mode dégradé
-    outcome = await detection_service.detect_async(text, method=request.detection_method)
+    outcome = await detection_service.detect_async(text, method=request.detection_method, user_id=request.user_id)
 
     # 3. Préparation du document et contexte
     pop_size = _parse_population_size(request.population_size)
@@ -262,6 +263,11 @@ async def sanitize_document(request: SanitizeRequest):
 class LlmConfigRequest(BaseModel):
     """Paramètres de configuration du service d'inférence LLM souverain."""
 
+    provider: str = Field(
+        default="Ollama (local)",
+        description="Nom du fournisseur : 'Ollama (local)' ou 'SSPCloud (vLLM)'",
+        examples=["Ollama (local)"],
+    )
     base_url: str = Field(
         default="http://localhost:11434/v1",
         description="URL de base de l'API compatible OpenAI (Ollama local ou plateforme SSP Cloud)",
@@ -275,7 +281,8 @@ class LlmConfigRequest(BaseModel):
     timeout: float = Field(
         default=30.0,
         ge=1.0,
-        description="Délai d'attente maximal en secondes avant bascule en mode dégradé",
+        le=180.0,
+        description="Délai d'attente maximal en secondes avant bascule en mode dégradé (1.0 à 180.0s)",
         examples=[30.0],
     )
     api_key: str | None = Field(
@@ -283,16 +290,25 @@ class LlmConfigRequest(BaseModel):
         description="Jeton d'authentification Bearer (obligatoire pour SSP Cloud / API distante, optionnel pour Ollama local)",
         examples=[None],
     )
+    user_id: int | None = Field(
+        default=None,
+        description="Identifiant numérique de l'utilisateur (optionnel, supplanté par le token de session si connecté)",
+        examples=[1],
+    )
 
 
 class LlmConfigResponse(BaseModel):
     """État actuel de la configuration et de la disponibilité du service LLM."""
 
+    provider: str = Field(default="Ollama (local)", description="Nom du fournisseur actif")
     base_url: str = Field(..., description="URL de base active de l'API LLM", examples=["http://localhost:11434/v1"])
     model: str = Field(..., description="Nom du modèle actuellement actif", examples=["qwen3.5:2b"])
     timeout: float = Field(..., description="Délai d'attente actif en secondes", examples=[30.0])
     is_available: bool = Field(..., description="Indique si le modèle est actuellement opérationnel et joignable", examples=[True])
-    installed_models: list[str] = Field(..., description="Liste des modèles installés et disponibles localement", examples=[["qwen3.5:2b", "gemma2:2b"]])
+    installed_models: list[str] = Field(default_factory=list, description="Liste des modèles installés et disponibles localement", examples=[["qwen3.5:2b", "gemma2:2b"]])
+    is_custom: bool = Field(default=False, description="Indique si la configuration est spécifique à l'utilisateur connecté")
+    has_api_key: bool = Field(default=False, description="Indique si une clé API est configurée")
+    api_key_masked: str | None = Field(default=None, description="Représentation masquée de la clé API")
 
 
 class LlmTestResponse(BaseModel):
@@ -302,6 +318,18 @@ class LlmTestResponse(BaseModel):
     model: str = Field(..., description="Modèle testé", examples=["qwen3.5:2b"])
     latency_ms: int = Field(..., description="Latence aller-retour mesurée en millisecondes", examples=[45])
     message: str = Field(..., description="Message d'information ou diagnostic d'erreur", examples=["Modèle 'qwen3.5:2b' opérationnel sur http://localhost:11434/v1."])
+
+
+def _resolve_request_user_id(
+    x_auth_token: str | None = None,
+    explicit_user_id: int | None = None,
+) -> int | None:
+    """Résout l'identifiant utilisateur authentifié (priorité absolue au token de session)."""
+    if x_auth_token:
+        sess = UserService.get_session(x_auth_token)
+        if sess:
+            return sess.get("user_id")
+    return explicit_user_id
 
 
 @router.get(
@@ -316,7 +344,11 @@ class LlmTestResponse(BaseModel):
         },
     },
 )
-async def get_llm_configuration(base_url: str | None = None):
+async def get_llm_configuration(
+    base_url: str | None = None,
+    user_id: int | None = Query(None),
+    x_auth_token: str | None = Header(None, alias="X-Auth-Token"),
+):
     """Récupère la configuration actuelle du modèle LLM et la liste des modèles installés."""
     if base_url:
         from src.service.llm.llm_client import LlmClient
@@ -325,15 +357,18 @@ async def get_llm_configuration(base_url: str | None = None):
             models = probe_client.list_models()
             is_avail = probe_client.is_available()
             return LlmConfigResponse(
+                provider="Ollama (local)" if "localhost" in probe_client.base_url or "127.0.0.1" in probe_client.base_url else "SSPCloud (vLLM)",
                 base_url=probe_client.base_url,
                 model=probe_client.model,
                 timeout=probe_client.timeout,
                 is_available=is_avail,
                 installed_models=models,
             )
-        except Exception:
-            pass
-    config = detection_service.get_llm_config()
+        except Exception as exc:
+            logger.debug("Échec scan sonde LLM sur %s : %s", base_url, exc)
+
+    target_user_id = _resolve_request_user_id(x_auth_token, user_id)
+    config = detection_service.get_llm_config(user_id=target_user_id)
     return LlmConfigResponse(**config)
 
 
@@ -352,14 +387,20 @@ async def get_llm_configuration(base_url: str | None = None):
         },
     },
 )
-async def update_llm_configuration(request: LlmConfigRequest):
+async def update_llm_configuration(
+    request: LlmConfigRequest,
+    x_auth_token: str | None = Header(None, alias="X-Auth-Token"),
+):
     """Met à jour dynamiquement le modèle LLM et ses paramètres de connexion."""
+    target_user_id = _resolve_request_user_id(x_auth_token, request.user_id)
     try:
         updated = detection_service.configure_llm(
             base_url=request.base_url,
             model=request.model,
             timeout=request.timeout,
             api_key=request.api_key,
+            provider=request.provider,
+            user_id=target_user_id,
         )
         return LlmConfigResponse(**updated)
     except ValueError as exc:
@@ -367,6 +408,25 @@ async def update_llm_configuration(request: LlmConfigRequest):
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(exc),
         ) from exc
+
+
+@router.delete(
+    "/config/llm",
+    response_model=LlmConfigResponse,
+    tags=["Configuration LLM"],
+    summary="Réinitialiser la configuration LLM",
+    description="Supprime la personnalisation LLM du compte actif pour rétablir la configuration par défaut du système.",
+)
+async def reset_llm_configuration(
+    user_id: int | None = Query(None),
+    x_auth_token: str | None = Header(None, alias="X-Auth-Token"),
+):
+    """Rétablit les paramètres LLM par défaut du système pour l'utilisateur."""
+    target_user_id = _resolve_request_user_id(x_auth_token, user_id)
+    if target_user_id is not None:
+        reset_cfg = detection_service.reset_llm_config(target_user_id)
+        return LlmConfigResponse(**reset_cfg)
+    return LlmConfigResponse(**detection_service.get_llm_config())
 
 
 @router.post(
@@ -381,10 +441,14 @@ async def update_llm_configuration(request: LlmConfigRequest):
         },
     },
 )
-async def test_llm_connection():
+async def test_llm_connection(
+    user_id: int | None = Query(None),
+    x_auth_token: str | None = Header(None, alias="X-Auth-Token"),
+):
     """Teste la connectivité réelle et mesure la latence avec le modèle actuellement configuré."""
+    target_user_id = _resolve_request_user_id(x_auth_token, user_id)
     t0 = time.perf_counter()
-    config = detection_service.get_llm_config()
+    config = detection_service.get_llm_config(user_id=target_user_id)
     is_avail = config["is_available"]
     latency = int((time.perf_counter() - t0) * 1000)
 

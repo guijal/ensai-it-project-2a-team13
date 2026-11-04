@@ -152,7 +152,7 @@ if submit_btn:
         with st.spinner("Traitement en cours (anti-injection, detection et substitution)..."):
             # Appel API vers le backend avec le timeout configure par l'utilisateur
             configured_timeout = float(st.session_state.get("llm_timeout", 90))
-            client_timeout = max(120.0, configured_timeout + 30.0)
+            client_timeout = max(240.0, configured_timeout + 30.0)
             response = api_client.post("/api/v1/sanitize", json=payload, timeout=client_timeout)
 
             result_data = None

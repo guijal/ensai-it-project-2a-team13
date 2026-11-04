@@ -4,9 +4,13 @@ from dataclasses import dataclass, field
 
 from src.business_object.pii_entity import PiiEntity
 from src.business_object.pii_type import PiiCategory
+from src.dao.user_llm_config_dao import UserLlmConfigDao
 from src.service.base_detector import PiiDetector
-from src.service.regex_detector import RegexDetector
+from src.service.llm.llm_client_pool import UserLlmPool
 from src.service.llm.llm_detector import LlmDetector
+from src.service.llm.url_validator import validate_llm_url
+from src.service.regex_detector import RegexDetector
+from src.utils.crypto_utils import mask_secret
 
 logger = logging.getLogger(__name__)
 
@@ -29,34 +33,84 @@ class DetectionService:
     """
     Service d'orchestration de la détection de données personnelles.
     Gère la parallélisation entre RegexDetector et LlmDetector, l'arbitrage
-    des conflits de chevauchement et le basculement automatique en mode dégradé.
+    des conflits de chevauchement, le basculement automatique en mode dégradé
+    et l'isolation multi-tenant des configurations LLM par utilisateur.
     """
 
     def __init__(
         self,
         regex_detector: PiiDetector | None = None,
         llm_detector: PiiDetector | None = None,
+        dao: UserLlmConfigDao | None = None,
     ) -> None:
         self.regex_detector = regex_detector if regex_detector is not None else RegexDetector()
         self.llm_detector = llm_detector if llm_detector is not None else LlmDetector()
+        self.dao = dao if dao is not None else UserLlmConfigDao()
+        self.pool = UserLlmPool(
+            default_detector=self.llm_detector if isinstance(self.llm_detector, LlmDetector) else None,
+            dao=self.dao,
+        )
 
-    def get_llm_config(self) -> dict:
+    def _resolve_llm_detector(self, user_id: int | None) -> PiiDetector:
+        """Résout l'instance de détecteur appropriée pour un utilisateur donné."""
+        if user_id is not None:
+            return self.pool.get_detector(user_id)
+        return self.llm_detector
+
+    def get_llm_config(self, user_id: int | None = None) -> dict:
         """Retourne la configuration actuelle du LLM et l'état de disponibilité."""
+        if user_id is not None:
+            try:
+                user_config = self.dao.get_by_user_id(user_id)
+            except Exception as exc:
+                logger.warning("Erreur récupération config pour user %s: %s", user_id, exc)
+                user_config = None
+
+            if user_config is not None:
+                detector = self.pool.get_detector(user_id)
+                client = getattr(detector, "client", None)
+                installed = client.list_models() if client else []
+                is_available = detector.is_available() if hasattr(detector, "is_available") else False
+                return {
+                    "provider": user_config.provider,
+                    "base_url": user_config.base_url,
+                    "model": user_config.model,
+                    "timeout": user_config.timeout,
+                    "is_available": is_available,
+                    "installed_models": installed,
+                    "is_custom": True,
+                    "has_api_key": bool(user_config.api_key),
+                    "api_key_masked": mask_secret(user_config.api_key),
+                }
+
+        # Configuration globale par défaut
         if isinstance(self.llm_detector, LlmDetector):
             client = self.llm_detector.client
-            return {
-                "base_url": client.base_url,
-                "model": client.model,
-                "timeout": client.timeout,
-                "is_available": self.llm_detector.is_available(),
-                "installed_models": client.list_models(),
-            }
+            is_available = self.llm_detector.is_available()
+            installed = client.list_models()
+            base_url = client.base_url
+            model = client.model
+            timeout = client.timeout
+            api_key = getattr(client, "_api_key", None)
+        else:
+            base_url = "http://localhost:11434/v1"
+            model = "qwen3.5:2b"
+            timeout = 30.0
+            is_available = self.llm_detector.is_available() if hasattr(self.llm_detector, "is_available") else False
+            installed = []
+            api_key = None
+
+        provider = "Ollama (local)" if "localhost" in base_url or "127.0.0.1" in base_url else "SSPCloud (vLLM)"
         return {
-            "base_url": "http://localhost:11434/v1",
-            "model": "qwen3.5:2b",
-            "timeout": 30.0,
-            "is_available": False,
-            "installed_models": [],
+            "provider": provider,
+            "base_url": base_url,
+            "model": model,
+            "timeout": timeout,
+            "is_available": is_available,
+            "installed_models": installed,
+            "is_custom": False,
+            "has_api_key": bool(api_key),
+            "api_key_masked": mask_secret(api_key),
         }
 
     def configure_llm(
@@ -65,8 +119,28 @@ class DetectionService:
         model: str,
         timeout: float = 30.0,
         api_key: str | None = None,
+        provider: str | None = None,
+        user_id: int | None = None,
     ) -> dict:
-        """Met à jour le modèle et l'URL du LLM à chaud."""
+        """Met à jour le modèle et l'URL du LLM (pour un utilisateur ou globalement)."""
+        validate_llm_url(base_url)
+
+        if provider is None:
+            provider = "Ollama (local)" if "localhost" in base_url or "127.0.0.1" in base_url else "SSPCloud (vLLM)"
+
+        if user_id is not None:
+            self.dao.upsert(
+                id_utilisateur=user_id,
+                provider=provider,
+                base_url=base_url,
+                model=model,
+                timeout=timeout,
+                api_key=api_key,
+            )
+            self.pool.invalidate(user_id)
+            return self.get_llm_config(user_id=user_id)
+
+        # Mise à jour globale
         from src.service.llm.llm_client import LlmClient
 
         client = LlmClient(
@@ -77,21 +151,15 @@ class DetectionService:
         )
         if isinstance(self.llm_detector, LlmDetector):
             self.llm_detector.set_client(client)
-            is_available = self.llm_detector.is_available()
-            installed = client.list_models()
-        else:
-            is_available = client.is_available()
-            installed = []
+        return self.get_llm_config(None)
 
-        return {
-            "base_url": client.base_url,
-            "model": client.model,
-            "timeout": client.timeout,
-            "is_available": is_available,
-            "installed_models": installed,
-        }
+    def reset_llm_config(self, user_id: int) -> dict:
+        """Supprime la configuration personnalisée pour revenir au défaut système."""
+        self.dao.delete_by_user_id(user_id)
+        self.pool.invalidate(user_id)
+        return self.get_llm_config(user_id=user_id)
 
-    def detect(self, text: str, method: str = "hybrid") -> DetectionOutcome:
+    def detect(self, text: str, method: str = "hybrid", user_id: int | None = None) -> DetectionOutcome:
         """
         Détecte les PII dans le texte selon la méthode choisie ('hybrid' ou 'regex').
         Version synchrone.
@@ -107,6 +175,8 @@ class DetectionService:
                 is_degraded=False,
             )
 
+        detector = self._resolve_llm_detector(user_id)
+
         # Méthode hybride
         regex_entities: list[PiiEntity] = []
         llm_entities: list[PiiEntity] = []
@@ -121,14 +191,14 @@ class DetectionService:
 
         # 2. Détection LLM avec gestion du mode dégradé
         degraded_reason = None
-        if not self.llm_detector.is_available():
+        if not detector.is_available():
             logger.warning("Le modèle LLM est indisponible. Bascule automatique en mode dégradé (Regex seul).")
             is_degraded = True
             degraded_reason = "Le service LLM est indisponible ou le modèle n'est pas encore téléchargé dans Ollama."
         else:
             try:
-                llm_entities = self.llm_detector.detect(text)
-                detectors_used.append(self.llm_detector.name)
+                llm_entities = detector.detect(text)
+                detectors_used.append(detector.name)
             except Exception as e:
                 logger.warning(
                     "Échec de l'appel LLM (%s). Bascule automatique en mode dégradé (Regex seul).", e
@@ -146,7 +216,7 @@ class DetectionService:
             degraded_reason=degraded_reason,
         )
 
-    async def detect_async(self, text: str, method: str = "hybrid") -> DetectionOutcome:
+    async def detect_async(self, text: str, method: str = "hybrid", user_id: int | None = None) -> DetectionOutcome:
         """
         Détecte les PII en parallèle de manière asynchrone pour ne pas bloquer FastAPI.
         """
@@ -161,8 +231,10 @@ class DetectionService:
                 is_degraded=False,
             )
 
+        detector = self._resolve_llm_detector(user_id)
+
         # Mode Hybride : vérification de disponibilité préalable
-        if not self.llm_detector.is_available():
+        if not detector.is_available():
             logger.warning("LLM non disponible au démarrage de l'analyse, mode dégradé.")
             regex_entities = await asyncio.to_thread(self.regex_detector.detect, text)
             return DetectionOutcome(
@@ -174,7 +246,7 @@ class DetectionService:
 
         # Exécution concurrente non-bloquante
         regex_task = asyncio.to_thread(self.regex_detector.detect, text)
-        llm_task = asyncio.to_thread(self.llm_detector.detect, text)
+        llm_task = asyncio.to_thread(detector.detect, text)
 
         results = await asyncio.gather(regex_task, llm_task, return_exceptions=True)
         regex_res, llm_res = results[0], results[1]
@@ -186,7 +258,7 @@ class DetectionService:
 
         if isinstance(llm_res, list):
             llm_entities = llm_res
-            detectors_used.append(self.llm_detector.name)
+            detectors_used.append(detector.name)
         else:
             logger.warning("Erreur lors de l'appel LLM asynchrone (%s), bascule en mode dégradé.", llm_res)
             llm_entities = []

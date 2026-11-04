@@ -23,7 +23,7 @@ L'interface utilisateur (`frontend/src/`) est structuree selon les ecrans foncti
 - **Caviardage (`pages/2_Caviardage.py`) :** Saisie directe ou fichier `.txt`, choix de detection (Regex / Hybride LLM), strategie (Balises / Pseudonymes), alertes de securite en cas d'injection, mode degrade, comparaison avant/apres et telechargement.
 - **Historique & Audit (`pages/3_Historique_Audit.py`) :** Registre de tracabilite sans texte brut ni PII (reserve aux superviseurs et administrateurs).
 - **Administration (`pages/4_Administration.py`) :** Gestion des comptes (desactivation logique `actif = false`), roles et sessions actives.
-- **Configuration LLM (`pages/5_Configuration.py`) :** Selection de l'infrastructure d'inference souveraine (Ollama local ou API SSPCloud) et reglage des delais d'expiration.
+- **Configuration LLM (`pages/5_Configuration.py`) :** Configuration propre à chaque utilisateur avec chiffrement Fernet au repos, détection dynamique des modèles locaux et ajustement du timeout jusqu'à 180s.
 
 ### Decoupage en couches du backend
 
@@ -83,13 +83,6 @@ L'API REST d'Anonymia dispose de plusieurs niveaux de documentation :
 - **Documentation interactive Swagger UI :** accessible sur `http://localhost:5000/docs` dès le lancement du backend.
 - **Documentation alternative ReDoc :** accessible sur `http://localhost:5000/redoc`.
 
-### Avec Docker
-
-```bash
-docker compose up --build -d     # backend, frontend et PostgreSQL
-docker compose logs -f backend
-docker compose down
-```
 
 ### Sur le SSP Cloud
 
@@ -99,47 +92,47 @@ Les services ne sont pas accessibles via *localhost* depuis un navigateur local 
 
 ---
 
-## Benchmarks & Evaluation de la Detection (REDACT)
+## Suite de Benchmarks & Évaluation PII
 
-Anonymia integre un module d'evaluation unifie (`benchmarks/`) reposant sur un format pivot commun (`BenchmarkDocument` / `BenchmarkEntity`) permettant d'evaluer et comparer les performances de detection :
-1. **Benchmark standard international REDACT** (*EMNLP 2026*, arXiv 2606.19881) : evalue sur le corpus officiel en francais metropolitain (543 documents complets ou echantillon verrouille de 40 documents).
-2. **Corpus de reference enseignant** : corpus de 68 documents avec table de verite.
+Anonymia intègre un module d'évaluation unifié (`benchmarks/`) reposant sur un format pivot commun (`BenchmarkDocument` / `BenchmarkEntity`) pour mesurer et comparer scientifiquement la qualité de détection :
+1. **Corpus Enseignant (68 documents réels, `data/documents/`)** : cas d'usage réels ENSAI (emails, formulaires, CV, courriers, fiches de paie). **Recommandé en local** pour les petits modèles (2B-3B) grâce à sa taille contenue (~863 caractères par document).
+2. **Benchmark standard international REDACT** (*EMNLP 2026*, arXiv 2606.19881) : corpus long synthétique (543 documents complets ou échantillon de 40 documents).
 
-### Modes d'evaluation (`scorer.py`)
-- **Partial Match (Defaut REDACT)** : chevauchement de span non vide (metrique de reference).
-- **Exact Match** : bornes `start` et `end` strictement identiques.
-- **Fuzzy Match** : Intersection sur Union (IoU) >= 0.5.
-- Calcul automatique des metriques globales et par type : **Precision**, **Rappel**, **F1-score**, **F2-score** (pondere favorablement pour la confidentialite).
+### Commande Unique Simplifiée
 
-### 1. Téléchargement des données externes (Licence DATASET_TERMS.md)
-Conformément à la licence REDACT et pour éviter les alertes de fuite de secrets sur GitHub, les données ne sont pas versionnées dans Git. Téléchargez-les simplement via :
+Pour lancer n'importe quel benchmark avec une interface guidée :
 ```bash
-# Option 1 : Échantillon officiel verrouillé (1 000 docs dont 40 FR - ~16 Mo)
+uv run --project backend python -m benchmarks
+```
+- **Menu interactif** : sélection immédiate du benchmark (Corpus Enseignant ou REDACT) et de la méthode (Regex ou Hybride).
+- **Persistance automatique dans `.env`** : le modèle sélectionné (ex: `qwen3.5:2b`, `ibm/granite4.2:3b`) est automatiquement sauvegardé dans la variable `LLM_MODEL` de votre fichier `.env` et réutilisé aux prochains lancements.
+- **Rapports Markdown automatiques** : générés dans `doc/rapport_benchmark_prof.md` et `doc/rapport_benchmark_redact.md` (tableaux comparatifs, métriques F1/F2, latence, dégradation).
+
+### Exécution Directe en Ligne de Commande (One-liners)
+```bash
+# 1. Évaluer le Corpus Enseignant (68 documents courts - Recommandé en local) :
+uv run --project backend python -m benchmarks --benchmark prof
+
+# 2. Changer de modèle LLM et l'enregistrer dans .env :
+uv run --project backend python -m benchmarks --benchmark prof --model ibm/granite4.2:3b
+
+# 3. Évaluer en mode Regex seul (haute vitesse, < 1s) :
+uv run --project backend python -m benchmarks --benchmark prof --method regex
+
+# 4. Évaluer le benchmark REDACT (sample de 40 documents FR) :
+uv run --project backend python -m benchmarks --benchmark redact --split sample
+
+# 5. Tester rapidement sur un échantillon restreint (ex: 5 documents) :
+uv run --project backend python -m benchmarks --benchmark prof --limit 5
+```
+
+### Téléchargement des données externes REDACT (optionnel)
+```bash
+# Échantillon officiel verrouillé (40 docs FR - ~16 Mo) :
 uv run --project backend python -m benchmarks.fetch_redact --target sample
-
-# Option 2 : Corpus complet (13 427 docs dont 543 FR - ~213 Mo)
-uv run --project backend python -m benchmarks.fetch_redact --target full
 ```
 
-### 2. Commandes d'évaluation
-```bash
-# Evaluation rapide sur l'echantillon officiel verrouille (40 documents FR)
-uv run --project backend python -m benchmarks.run_redact_benchmark --split sample --method regex
-
-# Evaluation complete sur les 543 documents francais
-uv run --project backend python -m benchmarks.run_redact_benchmark --split full --method regex
-
-# Evaluation restreinte aux entites divulguees reelles (disclosed=True)
-uv run --project backend python -m benchmarks.run_redact_benchmark --split full --method regex --only-disclosed
-
-# Evaluation avec detection hybride (Regex + LLM souverain)
-uv run --project backend python -m benchmarks.run_redact_benchmark --split sample --method hybrid
-
-# Evaluation sur le corpus enseignant (68 documents, data/documents/)
-uv run --project backend python -m benchmarks.run_prof_benchmark --method regex --cercles 1,2
-```
-
-Pour plus de details sur l'alignement des 51 types de REDACT et la structure des adaptateurs, consultez la [documentation des benchmarks (`benchmarks/README.md`)](benchmarks/README.md).
+Pour plus de détails sur les métriques (Exact, Partial, Fuzzy), l'analyse des documents sans PII et la résistance aux attaques adversariales, consultez la [documentation détaillée des benchmarks (`benchmarks/README.md`)](benchmarks/README.md).
 
 ---
 

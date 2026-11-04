@@ -6,6 +6,7 @@
 -- TABLE : utilisateur
 -- Gestion des comptes, rôles et habilitations de l'application Anonymia.
 -- ============================================================================
+DROP TABLE IF EXISTS configuration_llm_utilisateur;
 DROP TABLE IF EXISTS audit_log;
 DROP TABLE IF EXISTS utilisateur;
 
@@ -22,6 +23,23 @@ CREATE TABLE utilisateur (
     date_creation   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     derniere_connexion TIMESTAMP
 );
+
+-- ============================================================================
+-- TABLE : configuration_llm_utilisateur
+-- Configuration personnalisée du moteur LLM souverain par utilisateur.
+-- ============================================================================
+CREATE TABLE configuration_llm_utilisateur (
+    id_config           SERIAL       PRIMARY KEY,
+    id_utilisateur      INTEGER      UNIQUE NOT NULL REFERENCES utilisateur(id_utilisateur) ON DELETE CASCADE,
+    provider            VARCHAR(50)  NOT NULL DEFAULT 'Ollama (local)',
+    base_url            VARCHAR(512) NOT NULL,
+    model               VARCHAR(100) NOT NULL,
+    timeout             FLOAT        NOT NULL DEFAULT 30.0 CHECK (timeout >= 1.0 AND timeout <= 180.0),
+    api_key_encrypted   TEXT,
+    date_modification   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_config_llm_user ON configuration_llm_utilisateur(id_utilisateur);
 
 -- ============================================================================
 -- TABLE : audit_log

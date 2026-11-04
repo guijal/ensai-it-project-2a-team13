@@ -54,7 +54,11 @@ APPROXIMATE_MATCH_FACTOR = 0.8
 # Au-delà, la réponse est tronquée : un document légitime n'en contient pas autant par fragment.
 MAX_CLAIMS_PER_CHUNK = 200
 
-_THINKING = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+_THINKING = re.compile(
+    r"<(?:think|thought|reasoning)>.*?</(?:think|thought|reasoning)>"
+    r"|<(?:think|thought|reasoning)>.*?(?=(?:```[a-zA-Z]*\s*)?\{)",
+    re.DOTALL | re.IGNORECASE,
+)
 _SEPARATORS = "\\s\\-‐‑‒–—"
 _APOSTROPHES = "'’ʼ‘`´"
 _QUOTES_AND_PUNCTUATION = " \t\r\n\"'«»“”‘’,;:"

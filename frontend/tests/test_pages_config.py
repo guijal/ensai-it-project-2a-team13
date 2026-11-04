@@ -32,6 +32,7 @@ def test_config_page_renders_with_ollama_backend():
             "timeout": 30.0,
             "is_available": True,
             "installed_models": ["qwen3.5:2b"],
+            "is_custom": False,
         },
     }
 
@@ -57,6 +58,9 @@ def test_config_page_renders_with_sspcloud_backend():
             "timeout": 45.0,
             "is_available": True,
             "installed_models": [],
+            "is_custom": True,
+            "has_api_key": True,
+            "api_key_masked": "ssp...oken",
         },
     }
 
@@ -87,6 +91,7 @@ def test_config_page_save_sspcloud():
             "timeout": 45.0,
             "is_available": True,
             "installed_models": [],
+            "is_custom": False,
         },
     }
 
@@ -114,3 +119,39 @@ def test_config_page_save_sspcloud():
     assert not at.exception
     assert at.success
     assert at.session_state["llm_provider"] == "SSPCloud (API ENSAI)"
+
+
+def test_config_page_reset_button():
+    """Vérifie le fonctionnement du bouton de réinitialisation."""
+    at = AppTest.from_file(CONFIG_PAGE_PATH, default_timeout=10)
+    _set_authenticated_session(at)
+
+    mock_config = {
+        "status_code": 200,
+        "data": {
+            "base_url": "https://llm.lab.sspcloud.fr/api",
+            "model": "mistral-7b-instruct",
+            "timeout": 45.0,
+            "is_available": True,
+            "is_custom": True,
+        },
+    }
+
+    with patch("utils.api_client.api_client.get", return_value=mock_config):
+        at.run()
+
+        reset_btn = next(b for b in at.button if "Réinitialiser" in b.label)
+        with patch("utils.api_client.api_client.delete") as mock_delete:
+            mock_delete.return_value = {
+                "status_code": 200,
+                "data": {
+                    "base_url": "http://127.0.0.1:11434",
+                    "model": "qwen3.5:2b",
+                    "timeout": 30.0,
+                    "is_custom": False,
+                },
+            }
+            reset_btn.click().run()
+            assert mock_delete.called
+
+    assert not at.exception

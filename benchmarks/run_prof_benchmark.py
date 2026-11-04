@@ -35,6 +35,11 @@ sys.path.insert(0, str(BACKEND_DIR))
 from benchmarks.adapters.base_adapter import BenchmarkDocument, BenchmarkEntity
 from benchmarks.adapters.prof_adapter import ProfCorpusAdapter
 from benchmarks.scorer import BenchmarkScorer, compute_metrics
+from benchmarks.markdown_reporter import generate_prof_markdown_report
+import dotenv
+import os
+
+dotenv.load_dotenv(PROJECT_ROOT / ".env")
 
 # Service de détection d'Anonymia
 from src.business_object.pii_type import PiiType
@@ -52,16 +57,27 @@ def run_anonymia_detection(
     docs: List[BenchmarkDocument],
     method: str = "regex",
     detection_service: Optional[DetectionService] = None,
-) -> List[BenchmarkDocument]:
+) -> tuple[List[BenchmarkDocument], List[float], int]:
     """Exécute Anonymia sur chaque document et convertit ses sorties au format pivot."""
     if detection_service is None:
         detection_service = DetectionService()
 
     pred_docs: List[BenchmarkDocument] = []
+    latencies: List[float] = []
+    degraded_count = 0
     start_time = time.time()
 
     for idx, doc in enumerate(docs):
+        doc_t0 = time.time()
         outcome = detection_service.detect(doc.text, method=method)
+        elapsed_doc = time.time() - doc_t0
+        latencies.append(elapsed_doc)
+
+        if outcome.is_degraded:
+            degraded_count += 1
+            logger.warning(
+                f"Document {doc.doc_id} ({idx + 1}/{len(docs)}) : bascule en mode dégradé après {elapsed_doc:.1f}s."
+            )
 
         pred_entities: List[BenchmarkEntity] = []
         for pii in outcome.entities:
@@ -90,6 +106,7 @@ def run_anonymia_detection(
                     "method": method,
                     "is_degraded": outcome.is_degraded,
                     "detectors_used": outcome.detectors_used,
+                    "latency_sec": elapsed_doc,
                     **doc.metadata,
                 },
             )
@@ -99,7 +116,7 @@ def run_anonymia_detection(
             elapsed = time.time() - start_time
             logger.info(f"Progression : {idx + 1}/{len(docs)} documents traités ({elapsed:.1f}s)")
 
-    return pred_docs
+    return pred_docs, latencies, degraded_count
 
 
 def analyze_negative_documents(
@@ -321,6 +338,32 @@ def main():
         default=None,
         help="Limiter l'évaluation aux N premiers documents",
     )
+    default_base_url = os.getenv("LLM_BASE_URL", "http://127.0.0.1:11434")
+    default_model = os.getenv("LLM_MODEL", "qwen3.5:2b")
+    default_api_key = os.getenv("LLM_API_KEY", None)
+    default_timeout = float(os.getenv("LLM_TIMEOUT", "180.0"))
+
+    parser.add_argument(
+        "--base-url",
+        default=default_base_url,
+        help=f"URL racine du service LLM (défaut: {default_base_url})",
+    )
+    parser.add_argument(
+        "--model",
+        default=default_model,
+        help=f"Nom du modèle LLM souverain pour le mode hybride (défaut: {default_model})",
+    )
+    parser.add_argument(
+        "--timeout",
+        type=float,
+        default=default_timeout,
+        help=f"Timeout maximal par document en secondes (défaut: {default_timeout}s)",
+    )
+    parser.add_argument(
+        "--api-key",
+        default=default_api_key,
+        help="Clé d'API Bearer (pour SSPCloud)",
+    )
     parser.add_argument(
         "--output-dir",
         type=str,
@@ -356,8 +399,17 @@ def main():
     # 2. Exécution d'Anonymia
     logger.info(f"Exécution du moteur Anonymia (méthode: {args.method})...")
     ds = DetectionService()
+    if args.method == "hybrid":
+        ds.configure_llm(
+            base_url=args.base_url,
+            model=args.model,
+            timeout=min(args.timeout, 600.0),
+            api_key=args.api_key,
+        )
     t_start = time.time()
-    pred_docs = run_anonymia_detection(gold_docs, method=args.method, detection_service=ds)
+    pred_docs, latencies, degraded_count = run_anonymia_detection(
+        gold_docs, method=args.method, detection_service=ds
+    )
     latency_total = round(time.time() - t_start, 3)
 
     # 3. Évaluation multi-critères
@@ -383,6 +435,25 @@ def main():
     print_per_type_table(results_by_mode[primary_mode], mode_label=primary_mode.upper())
     print_negative_analysis(neg_analysis)
     print_adversarial_analysis(adv_analysis)
+
+    # 5bis. Génération du Rapport Markdown dans doc/
+    results_by_model = {
+        args.model if args.method == "hybrid" else "Regex": {
+            "method": args.method,
+            "scores": results_by_mode,
+            "latencies": latencies,
+            "degraded_count": degraded_count,
+        }
+    }
+    doc_md = generate_prof_markdown_report(
+        cercles=cercles,
+        total_documents=len(gold_docs),
+        results_by_model=results_by_model,
+        negative_analysis=neg_analysis,
+        adversarial_analysis=adv_analysis,
+        limit=args.limit,
+    )
+    logger.info(f"Rapport Markdown synthétique généré dans : {doc_md}")
 
     # 6. Sauvegarde du rapport JSON
     out_dir = PROJECT_ROOT / args.output_dir

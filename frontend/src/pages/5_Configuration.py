@@ -1,7 +1,7 @@
 import streamlit as st
 
 from utils.api_client import api_client
-from utils.auth_guard import check_authentication, render_user_sidebar
+from utils.auth_guard import check_authentication, get_current_user, render_user_sidebar
 from utils.log_init import get_page_logger
 
 st.set_page_config(
@@ -24,6 +24,9 @@ st.markdown(
 
 st.markdown("---")
 
+current_user = get_current_user()
+user_email = current_user.get("email", "votre compte")
+
 # 1. Recuperation de la configuration active depuis le backend
 backend_config = {}
 installed_models = []
@@ -38,6 +41,12 @@ except Exception as exc:
 active_model = backend_config.get("model", st.session_state.get("llm_model", "qwen3.5:2b"))
 active_url = backend_config.get("base_url", st.session_state.get("llm_base_url", "http://localhost:11434"))
 active_timeout = int(backend_config.get("timeout", st.session_state.get("llm_timeout", 30)))
+is_custom_cfg = backend_config.get("is_custom", False)
+
+if is_custom_cfg:
+    st.info(f"👤 **Configuration d'inférence personnelle active pour votre compte** (`{user_email}`). Les modifications effectuées ci-dessous s'appliqueront exclusivement à vos caviardages.")
+else:
+    st.caption(f"🌐 **Configuration globale par défaut du système active.** Dès l'enregistrement, un profil propre à `{user_email}` sera créé sans impacter vos collègues.")
 
 col_prov, col_test = st.columns([3, 2])
 
@@ -168,11 +177,16 @@ with col_prov:
             value=default_ssp_model,
             key="sspcloud_model",
         )
+        has_existing_key = backend_config.get("has_api_key", False)
+        masked_key = backend_config.get("api_key_masked", "")
+        key_help = f"Clé déjà enregistrée ({masked_key}). Laissez vide pour la conserver, ou saisissez-en une nouvelle." if has_existing_key else "Cle d'API generee dans Parametres > Compte sur llm.lab.sspcloud.fr"
+
         api_key_val = st.text_input(
             "Cle d'API SSPCloud (LLM_API_KEY) :",
             type="password",
             value=st.session_state.get("llm_api_key", ""),
-            help="Cle d'API generee dans Parametres > Compte sur llm.lab.sspcloud.fr",
+            placeholder=f"Clé active : {masked_key}" if has_existing_key else "",
+            help=key_help,
         )
 
     st.markdown("---")
@@ -180,15 +194,34 @@ with col_prov:
     timeout_val = st.slider(
         "Timeout maximal par document (secondes) :",
         min_value=5,
-        max_value=90,
-        value=min(max(active_timeout, 5), 90),
-        help="Au-dela de cette duree, le traitement bascule automatiquement sur les Regex seules.",
+        max_value=180,
+        value=min(max(active_timeout, 5), 180),
+        help="Au-dela de cette duree, le traitement bascule automatiquement sur les Regex seules (1.0 à 180.0s).",
     )
 
-    save_btn = st.button("💾 Enregistrer la configuration", type="primary", use_container_width=True)
+    col_btn_save, col_btn_reset = st.columns([2, 1])
+    with col_btn_save:
+        save_btn = st.button("💾 Enregistrer pour mon profil", type="primary", use_container_width=True)
+    with col_btn_reset:
+        reset_btn = st.button("🔄 Réinitialiser", help="Rétablit la configuration système par défaut", use_container_width=True)
+
+    if reset_btn:
+        with st.spinner("Rétablissement des réglages par défaut du système..."):
+            res_del = api_client.delete("/api/v1/config/llm")
+            if res_del.get("status_code") == 200:
+                st.session_state.pop("refreshed_models", None)
+                st.session_state.pop("last_backend_url", None)
+                st.session_state.pop("llm_provider", None)
+                st.session_state.pop("llm_model", None)
+                st.session_state.pop("llm_base_url", None)
+                st.success("Configuration réinitialisée au défaut système avec succès !")
+                st.rerun()
+            else:
+                st.error(f"Échec de la réinitialisation : {res_del.get('data')}")
 
     if save_btn:
         payload = {
+            "provider": provider_choice,
             "base_url": target_url,
             "model": target_model,
             "timeout": float(timeout_val),

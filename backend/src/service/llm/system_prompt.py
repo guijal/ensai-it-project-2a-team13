@@ -102,7 +102,7 @@ Règles d'extraction :
 sociale ni aucun autre identifiant à format fixe : un autre module s'en charge.
 - confidence est un nombre entre 0 et 1 : ta certitude que la donnée est bien du type indiqué.
 
-Format de réponse : uniquement un objet JSON, sans aucun texte avant ni après, de la forme
+Format de réponse : uniquement un objet JSON conforme au schéma, sans aucun texte avant ni après, de la forme
 {{"entities": [{{"type": "...", "text": "...", "confidence": 0.9}}]}}
 S'il n'y a aucune donnée personnelle : {{"entities": []}}
 

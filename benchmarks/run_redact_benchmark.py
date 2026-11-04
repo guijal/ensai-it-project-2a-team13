@@ -1,15 +1,26 @@
 """
 Script d'orchestration pour exécuter le benchmark REDACT sur Anonymia.
 
-Exemples d'utilisation:
+Supporte :
+- L'évaluation unitaire (Regex seul ou Modèle LLM unique en mode Hybride).
+- L'évaluation comparative multi-modèles (--models m1 m2 m3 ou --compare-all-local).
+- La sélection interactive de modèle en console si non spécifié.
+- Le chargement direct de la configuration utilisateur issue du frontend (--from-ui).
+- La libération de la VRAM GPU entre chaque modèle Ollama.
+- La génération automatique d'un rapport synthétique Markdown dans doc/rapport_benchmark_redact.md.
+
+Exemples d'utilisation :
   # Évaluation rapide en mode Regex sur le sample officiel FR (40 docs):
-  python -m benchmarks.run_redact_benchmark --split sample --method regex
+  uv run --project backend python -m benchmarks.run_redact_benchmark --split sample --method regex
 
-  # Évaluation complète sur les 543 documents français:
-  python -m benchmarks.run_redact_benchmark --split full --method regex
+  # Évaluation interactive en mode hybride (menu automatique des modèles locaux):
+  uv run --project backend python -m benchmarks.run_redact_benchmark --split sample --method hybrid
 
-  # Évaluation sur les entités réelles (disclosed=True uniquement) :
-  python -m benchmarks.run_redact_benchmark --split full --method regex --only-disclosed
+  # Comparaison de plusieurs modèles avec baseline Regex automatique :
+  uv run --project backend python -m benchmarks.run_redact_benchmark --split sample --method hybrid --models qwen3.5:2b ibm/granite4.2:3b
+
+  # Utilisation directe de la configuration du frontend Streamlit :
+  uv run --project backend python -m benchmarks.run_redact_benchmark --split sample --method hybrid --from-ui
 """
 import argparse
 import json
@@ -19,6 +30,9 @@ import sys
 import time
 from pathlib import Path
 
+import dotenv
+import requests
+
 # Ajouter la racine et le dossier backend au PYTHONPATH pour importer les modules src.*
 CURRENT_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = CURRENT_DIR.parent
@@ -27,16 +41,19 @@ BACKEND_DIR = PROJECT_ROOT / "backend"
 sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(BACKEND_DIR))
 
+# Chargement automatique des variables d'environnement (.env)
+dotenv.load_dotenv(PROJECT_ROOT / ".env")
 
 from benchmarks.adapters.base_adapter import BenchmarkDocument, BenchmarkEntity
 from benchmarks.adapters.redact_adapter import RedactAdapter
+from benchmarks.markdown_reporter import compute_latency_stats, generate_markdown_report
 from benchmarks.scorer import BenchmarkScorer
 
-# Import du service de détection d'Anonymia
-from src.business_object.pii_entity import PiiEntity
+# Imports Anonymia
 from src.business_object.pii_type import PiiType
+from src.dao.user_llm_config_dao import UserLlmConfigDao
 from src.service.detection_service import DetectionService
-from src.service.regex_detector import RegexDetector
+from src.utils.crypto_utils import decrypt_secret, mask_secret
 
 logging.basicConfig(
     level=logging.INFO,
@@ -46,21 +63,62 @@ logging.basicConfig(
 logger = logging.getLogger("run_benchmark")
 
 
+def fetch_local_ollama_models(base_url: str = "http://127.0.0.1:11434") -> list[str]:
+    """Interroge l'API Ollama locale pour lister les modèles installés."""
+    try:
+        url = f"{base_url.rstrip('/')}/api/tags"
+        resp = requests.get(url, timeout=2.0)
+        if resp.status_code == 200:
+            data = resp.json()
+            return [m["name"] for m in data.get("models", []) if "name" in m]
+    except Exception as exc:
+        logger.debug("Impossible d'interroger les modèles Ollama sur %s : %s", base_url, exc)
+    return []
+
+
+def purge_ollama_vram(base_url: str, model_name: str) -> None:
+    """Envoie une requête d'éviction explicite (keep_alive: 0) pour libérer la VRAM GPU."""
+    try:
+        url = f"{base_url.rstrip('/')}/api/generate"
+        requests.post(url, json={"model": model_name, "keep_alive": 0}, timeout=4.0)
+        logger.info(f"Mémoire VRAM libérée sur Ollama pour le modèle '{model_name}'.")
+    except Exception as exc:
+        logger.debug(f"Notification d'éviction VRAM ignorée pour '{model_name}' : {exc}")
+
+
 def run_anonymia_detection(
     docs: list[BenchmarkDocument],
     method: str = "regex",
-    detection_service: DetectionService = None,
-) -> list[BenchmarkDocument]:
-    """Exécute Anonymia sur chaque document et convertit ses sorties au format pivot."""
+    detection_service: DetectionService | None = None,
+) -> tuple[list[BenchmarkDocument], list[float], int]:
+    """
+    Exécute Anonymia sur chaque document et convertit ses sorties au format pivot.
+    Mesure la latence par document et comptabilise les passages en mode dégradé.
+    """
+    if detection_service is None:
+        detection_service = DetectionService()
+
     pred_docs = []
-    start_time = time.time()
+    latencies: list[float] = []
+    degraded_count = 0
+    total_start = time.time()
 
     for idx, doc in enumerate(docs):
+        doc_start = time.time()
         outcome = detection_service.detect(doc.text, method=method)
+        doc_elapsed = time.time() - doc_start
+        latencies.append(doc_elapsed)
+
+        if outcome.is_degraded:
+            degraded_count += 1
+            logger.warning(
+                f"Document {doc.doc_id} ({idx + 1}/{len(docs)}) : bascule en mode dégradé "
+                f"après {doc_elapsed:.1f}s. Le document est probablement trop volumineux "
+                f"pour la capacité de ce modèle local (limite 8k tokens ou timeout atteint)."
+            )
 
         pred_entities = []
         for pii in outcome.entities:
-            # Récupération du nom du type
             type_name = (
                 pii.pii_type.value
                 if isinstance(pii.pii_type, PiiType)
@@ -86,40 +144,46 @@ def run_anonymia_detection(
                     "method": method,
                     "is_degraded": outcome.is_degraded,
                     "detectors_used": outcome.detectors_used,
+                    "latency_sec": doc_elapsed,
                 },
             )
         )
 
         if (idx + 1) % 50 == 0 or (idx + 1) == len(docs):
-            elapsed = time.time() - start_time
+            elapsed = time.time() - total_start
             logger.info(f"Progression : {idx + 1}/{len(docs)} documents traités ({elapsed:.1f}s)")
 
-    return pred_docs
+    return pred_docs, latencies, degraded_count
 
 
-def print_summary_table(results_by_mode: dict):
-    """Affiche un tableau clair des métriques globales dans la console."""
-    print("\n" + "=" * 78)
-    print("                RÉSULTATS GLOBAUX DU BENCHMARK REDACT (FR)")
-    print("=" * 78)
-    print(f"{'Mode':<12} | {'Précision':<10} | {'Rappel':<10} | {'F1-score':<10} | {'F2-score':<10} | {'TP/FP/FN'}")
-    print("-" * 78)
+def print_comparison_table(results_by_model: dict):
+    """Affiche un tableau comparatif multi-modèles clair en console (Mode Partial)."""
+    print("\n" + "=" * 105)
+    print("                     TABLEAU COMPARATIF DU BENCHMARK REDACT (FR)")
+    print("=" * 105)
+    print(
+        f"{'Modèle / Approche':<24} | {'Précision':<10} | {'Rappel':<10} | {'F1-score':<10} | "
+        f"{'F2-score':<10} | {'Lat. Méd.':<10} | {'Dégradé':<10}"
+    )
+    print("-" * 105)
 
-    for mode, res in results_by_mode.items():
-        g = res["global"]
-        counts = f"{g['tp']}/{g['fp']}/{g['fn']}"
+    for label, data in results_by_model.items():
+        g = data["scores"]["partial"]["global"]
+        med_lat, mean_lat = compute_latency_stats(data.get("latencies", []))
+        deg = data.get("degraded_count", 0)
+        tot = len(data.get("latencies", []))
+        deg_str = f"{deg}/{tot}" if tot > 0 else "0"
+
         print(
-            f"{mode.capitalize():<12} | {g['precision']:<10.4f} | {g['recall']:<10.4f} | "
-            f"{g['f1']:<10.4f} | {g['f2']:<10.4f} | {counts}"
+            f"{label:<24} | {g['precision']:<10.4f} | {g['recall']:<10.4f} | "
+            f"{g['f1']:<10.4f} | {g['f2']:<10.4f} | {med_lat:<8.2f}s | {deg_str:<10}"
         )
-    print("=" * 78)
+    print("=" * 105)
 
 
-def print_per_type_table(res_partial: dict):
+def print_per_type_table(res_partial: dict, label: str = "Défaut"):
     """Affiche les détails par type d'entité pour le mode partial."""
-    print("\n" + "-" * 78)
-    print("               DÉTAIL PAR TYPE DE PII (Mode PARTIAL - Défaut)")
-    print("-" * 78)
+    print(f"\n--- Détail par type de PII ({label} - Mode Partial) ---")
     print(f"{'Type':<22} | {'Précision':<10} | {'Rappel':<10} | {'F1-score':<10} | {'TP':<5} | {'FP':<5} | {'FN':<5}")
     print("-" * 78)
 
@@ -128,7 +192,100 @@ def print_per_type_table(res_partial: dict):
             f"{pii_type:<22} | {m['precision']:<10.4f} | {m['recall']:<10.4f} | "
             f"{m['f1']:<10.4f} | {m['tp']:<5} | {m['fp']:<5} | {m['fn']:<5}"
         )
-    print("-" * 78)
+
+
+def resolve_models_to_test(
+    args: argparse.Namespace,
+    default_model: str,
+) -> tuple[list[str], str, float, str | None]:
+    """
+    Détermine la liste des modèles à évaluer, l'URL, le timeout et la clé API
+    selon les arguments CLI, la config BDD (--from-ui), ou le menu interactif.
+    """
+    base_url = args.base_url
+    timeout = args.timeout
+    api_key = args.api_key
+
+    # 1. Mode --from-ui
+    if args.from_ui:
+        logger.info(f"Chargement de la configuration utilisateur (user_id={args.user_id})...")
+        user_config = UserLlmConfigDao().get_by_user_id(args.user_id)
+        if user_config:
+            base_url = user_config.url_api
+            timeout = user_config.timeout_secondes
+            if user_config.cle_api_chiffree:
+                api_key = decrypt_secret(user_config.cle_api_chiffree)
+            model_to_use = user_config.modele
+            masked_key = mask_secret(api_key) if api_key else "Aucune"
+            logger.info(
+                f"Configuration utilisateur chargée : Modèle='{model_to_use}', "
+                f"Fournisseur='{user_config.fournisseur}', Clé={masked_key}, Timeout={timeout}s"
+            )
+            return [model_to_use], base_url, timeout, api_key
+        else:
+            logger.warning(
+                f"Aucune configuration trouvée pour l'utilisateur {args.user_id}. "
+                "Utilisation des valeurs par défaut."
+            )
+
+    # 2. Modèles explicites via CLI
+    if args.models:
+        return args.models, base_url, timeout, api_key
+
+    if args.compare_all_local:
+        installed = fetch_local_ollama_models(base_url)
+        if installed:
+            logger.info(f"Mode comparaison de tous les modèles locaux : {', '.join(installed)}")
+            return installed, base_url, timeout, api_key
+        logger.warning("Aucun modèle local détecté pour --compare-all-local. Utilisation du modèle par défaut.")
+        return [default_model], base_url, timeout, api_key
+
+    # Si l'utilisateur a passé explicitement --model en CLI
+    if args.model_explicitly_set:
+        return [args.model], base_url, timeout, api_key
+
+    # 3. Menu interactif en console si TTY
+    if args.method == "hybrid" and sys.stdin.isatty():
+        installed = fetch_local_ollama_models(base_url)
+        print("\n" + "=" * 65)
+        print("          SÉLECTION DU MODÈLE LLM POUR LE BENCHMARK")
+        print("=" * 65)
+        print(f"Fournisseur détecté : Ollama ({base_url})")
+        if installed:
+            print("Modèles disponibles localement :")
+            for i, m in enumerate(installed, start=1):
+                print(f"  [{i}] {m}")
+            compare_opt = len(installed) + 1
+            from_ui_opt = len(installed) + 2
+            custom_opt = len(installed) + 3
+            print(f"  [{compare_opt}] Comparer TOUS ces modèles locaux (Multi-modèles)")
+            print(f"  [{from_ui_opt}] Utiliser ma configuration du frontend (--from-ui)")
+            print(f"  [{custom_opt}] Saisie manuelle d'un autre modèle")
+            print("-" * 65)
+            choice = input(f"Votre choix [1-{custom_opt}] (défaut: 1) : ").strip()
+
+            if not choice or choice == "1":
+                return [installed[0]], base_url, timeout, api_key
+            try:
+                c_idx = int(choice)
+                if 1 <= c_idx <= len(installed):
+                    return [installed[c_idx - 1]], base_url, timeout, api_key
+                elif c_idx == compare_opt:
+                    return installed, base_url, timeout, api_key
+                elif c_idx == from_ui_opt:
+                    args.from_ui = True
+                    return resolve_models_to_test(args, default_model)
+                elif c_idx == custom_opt:
+                    name = input("Entrez le nom du modèle : ").strip()
+                    return [name or default_model], base_url, timeout, api_key
+            except ValueError:
+                pass
+        else:
+            print("Aucun modèle détecté sur l'instance locale Ollama.")
+            custom_name = input(f"Nom du modèle à évaluer (défaut: {default_model}) : ").strip()
+            return [custom_name or default_model], base_url, timeout, api_key
+
+    return [args.model], base_url, timeout, api_key
 
 
 def main():
@@ -156,13 +313,65 @@ def main():
         default=None,
         help="Limiter l'évaluation aux N premiers documents",
     )
+
+    default_base_url = os.getenv("LLM_BASE_URL", "http://127.0.0.1:11434")
+    default_model = os.getenv("LLM_MODEL", "qwen3.5:2b")
+    default_api_key = os.getenv("LLM_API_KEY", None)
+    default_timeout = float(os.getenv("LLM_TIMEOUT", "180.0"))
+
+    parser.add_argument(
+        "--base-url",
+        default=default_base_url,
+        help=f"URL racine du service LLM (défaut: {default_base_url})",
+    )
+    parser.add_argument(
+        "--model",
+        default=default_model,
+        help=f"Nom du modèle LLM souverain pour le mode hybride (défaut: {default_model})",
+    )
+    parser.add_argument(
+        "--models",
+        nargs="+",
+        default=None,
+        help="Liste de modèles à comparer en une seule commande (ex: --models qwen3.5:2b ibm/granite4.2:3b)",
+    )
+    parser.add_argument(
+        "--compare-all-local",
+        action="store_true",
+        help="Compare automatiquement tous les modèles installés sur l'Ollama local",
+    )
+    parser.add_argument(
+        "--from-ui",
+        action="store_true",
+        help="Réutiliser directement la configuration LLM active de l'utilisateur enregistrée dans l'UI",
+    )
+    parser.add_argument(
+        "--user-id",
+        type=int,
+        default=1,
+        help="ID utilisateur pour --from-ui (défaut: 1)",
+    )
+    parser.add_argument(
+        "--timeout",
+        type=float,
+        default=default_timeout,
+        help=f"Timeout maximal par document en secondes (défaut: {default_timeout}s)",
+    )
+    parser.add_argument(
+        "--api-key",
+        default=default_api_key,
+        help="Clé d'API Bearer (pour SSPCloud)",
+    )
     parser.add_argument(
         "--output-dir",
         type=Path,
         default=PROJECT_ROOT / "benchmarks" / "reports",
-        help="Dossier où sauvegarder les rapports d'évaluation",
+        help="Dossier où sauvegarder les rapports d'évaluation bruts",
     )
+
+    # Détection si --model a été explicitement spécifié en argument CLI
     args = parser.parse_args()
+    args.model_explicitly_set = any(arg.startswith("--model") and not arg.startswith("--models") for arg in sys.argv[1:])
 
     # 1. Résolution du fichier de données REDACT
     data_filename = (
@@ -172,7 +381,6 @@ def main():
     )
     redact_file = PROJECT_ROOT / "data" / "external" / "redact" / data_filename
 
-    # Vérification et téléchargement automatique le cas échéant
     if not redact_file.exists() or redact_file.stat().st_size < 10000:
         logger.warning(f"Données REDACT absentes ou incomplètes dans {redact_file}")
         logger.info(f"Tentative de téléchargement automatique de la cible '{args.split}'...")
@@ -194,7 +402,7 @@ def main():
     adapter = RedactAdapter()
     gold_docs = adapter.load(
         source_path=redact_file,
-        languages=["FR"],  # Uniquement français de France
+        languages=["FR"],
         only_disclosed=args.only_disclosed,
     )
 
@@ -202,54 +410,139 @@ def main():
         gold_docs = gold_docs[: args.limit]
         logger.info(f"Évaluation limitée aux {args.limit} premiers documents.")
 
-    # 3. Initialisation du détecteur Anonymia
-    detection_service = DetectionService()
-
-    logger.info(
-        f"Lancement de la détection Anonymia (Méthode: {args.method}) "
-        f"sur {len(gold_docs)} documents..."
-    )
-    pred_docs = run_anonymia_detection(
-        docs=gold_docs,
-        method=args.method,
-        detection_service=detection_service,
-    )
-
-    # 4. Évaluation multi-modes avec Scorer
     scorer = BenchmarkScorer(equivalence_groups=adapter.equivalence_groups)
-    results = {}
+    results_by_model: dict = {}
 
-    for mode in ["exact", "partial", "fuzzy"]:
-        logger.info(f"Calcul des métriques en mode '{mode}'...")
-        res = scorer.evaluate(gold_docs, pred_docs, mode=mode)
-        results[mode] = res
+    # 3. Exécution selon la méthode
+    if args.method == "regex":
+        logger.info(f"Lancement de la détection Anonymia (Mode Regex) sur {len(gold_docs)} documents...")
+        pred_docs, latencies, degraded = run_anonymia_detection(gold_docs, method="regex")
 
-    # 5. Affichage des résultats
-    print_summary_table(results)
-    if "partial" in results:
-        print_per_type_table(results["partial"])
+        scores = {}
+        for mode in ["exact", "partial", "fuzzy"]:
+            scores[mode] = scorer.evaluate(gold_docs, pred_docs, mode=mode)
 
-    # 6. Sauvegarde du rapport JSON
+        results_by_model["Regex Baseline"] = {
+            "method": "regex",
+            "scores": scores,
+            "latencies": latencies,
+            "degraded_count": degraded,
+        }
+        print_comparison_table(results_by_model)
+        print_per_type_table(scores["partial"], label="Regex Baseline")
+
+    else:
+        # Résolution des modèles à tester
+        models_to_test, base_url, timeout, api_key = resolve_models_to_test(args, default_model)
+
+        # Baseline Regex systématique pour la comparaison
+        logger.info("Exécution de la Baseline Regex comme référence...")
+        pred_regex, lat_regex, deg_regex = run_anonymia_detection(gold_docs, method="regex")
+        regex_scores = {
+            m: scorer.evaluate(gold_docs, pred_regex, mode=m)
+            for m in ["exact", "partial", "fuzzy"]
+        }
+        results_by_model["Regex Baseline"] = {
+            "method": "regex",
+            "scores": regex_scores,
+            "latencies": lat_regex,
+            "degraded_count": deg_regex,
+        }
+
+        # Boucle étanche sur chaque modèle LLM
+        for idx_m, model_name in enumerate(models_to_test, start=1):
+            logger.info(
+                f"\n{'=' * 78}\n"
+                f"[{idx_m}/{len(models_to_test)}] Évaluation du modèle LLM : '{model_name}'\n"
+                f"{'=' * 78}"
+            )
+
+            # Instanciation isolée d'un nouveau DetectionService
+            detection_service = DetectionService()
+            llm_cfg = detection_service.configure_llm(
+                base_url=base_url,
+                model=model_name,
+                timeout=timeout,
+                api_key=api_key,
+            )
+
+            if not llm_cfg.get("is_available"):
+                installed = llm_cfg.get("installed_models", [])
+                logger.warning(
+                    f"[ATTENTION] Le modèle '{model_name}' n'est pas joignable ou absent sur {base_url}.\n"
+                    f"Modèles détectés : {', '.join(installed) if installed else 'Aucun'}.\n"
+                    "Bascule en mode dégradé (Regex seul) prévisible pour ce run."
+                )
+
+            pred_docs, latencies, degraded = run_anonymia_detection(
+                docs=gold_docs,
+                method="hybrid",
+                detection_service=detection_service,
+            )
+
+            model_scores = {
+                m: scorer.evaluate(gold_docs, pred_docs, mode=m)
+                for m in ["exact", "partial", "fuzzy"]
+            }
+
+            results_by_model[model_name] = {
+                "method": "hybrid",
+                "model_name": model_name,
+                "base_url": base_url,
+                "timeout": timeout,
+                "scores": model_scores,
+                "latencies": latencies,
+                "degraded_count": degraded,
+            }
+
+            # Purge VRAM Ollama
+            if "localhost" in base_url or "127.0.0.1" in base_url:
+                purge_ollama_vram(base_url, model_name)
+
+        # Affichage comparatif en console
+        print_comparison_table(results_by_model)
+        for name, data in results_by_model.items():
+            if data["method"] == "hybrid":
+                print_per_type_table(data["scores"]["partial"], label=name)
+
+    # 4. Génération du Rapport Markdown dans doc/
+    doc_report_path = generate_markdown_report(
+        split=args.split,
+        total_documents=len(gold_docs),
+        results_by_model=results_by_model,
+        only_disclosed=args.only_disclosed,
+        limit=args.limit,
+    )
+    logger.info(f"Rapport Markdown synthétique généré dans : {doc_report_path}")
+
+    # 5. Sauvegarde du rapport JSON complet
     args.output_dir.mkdir(parents=True, exist_ok=True)
     timestamp = time.strftime("%Y%m%d_%H%M%S")
-    report_file = (
-        args.output_dir
-        / f"redact_{args.split}_{args.method}_{timestamp}.json"
-    )
+    report_file = args.output_dir / f"redact_{args.split}_{args.method}_{timestamp}.json"
 
+    # Sérialisation avec masquage des secrets
     full_report = {
         "benchmark": "REDACT",
         "split": args.split,
         "method": args.method,
         "only_disclosed": args.only_disclosed,
         "total_documents": len(gold_docs),
-        "results": results,
+        "results": {
+            label: {
+                "method": d["method"],
+                "model_name": d.get("model_name"),
+                "degraded_count": d.get("degraded_count", 0),
+                "latencies": d.get("latencies", []),
+                "scores": d["scores"],
+            }
+            for label, d in results_by_model.items()
+        },
     }
 
     with open(report_file, "w", encoding="utf-8") as f:
         json.dump(full_report, f, indent=2, ensure_ascii=False)
 
-    logger.info(f"Rapport complet sauvegardé : {report_file}")
+    logger.info(f"Rapport JSON complet sauvegardé dans : {report_file}")
 
 
 if __name__ == "__main__":

@@ -209,6 +209,13 @@ def test_reponse_dans_un_bloc_markdown_avec_raisonnement():
     assert [(c.pii_type, c.value) for c in claims] == [(PiiType.NOM, "Roux")]
 
 
+def test_reponse_avec_balise_raisonnement_ouverte_ou_variantes():
+    # GIVEN : modèle ayant produit du raisonnement avec variante de balise ou balise fermante tronquée
+    answer = '<reasoning>Je réfléchis à qui est Dupont...\n{"entities": [{"type": "NOM", "text": "Dupont", "confidence": 0.95}]}'
+    claims = parse_claims(answer)
+    assert [(c.pii_type, c.value) for c in claims] == [(PiiType.NOM, "Dupont")]
+
+
 @pytest.mark.parametrize(
     "answer", ["Aucune donnée.", '{"entities": [', '{"resultats": []}', '{"entities": "aucune"}']
 )

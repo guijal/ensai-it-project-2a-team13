@@ -21,6 +21,18 @@ CREATE TABLE IF NOT EXISTS utilisateur (
     derniere_connexion  TIMESTAMP
 );
 
+
+CREATE TABLE IF NOT EXISTS configuration_llm_utilisateur (
+    id_config           INTEGER PRIMARY KEY AUTOINCREMENT,
+    id_utilisateur      INTEGER UNIQUE NOT NULL REFERENCES utilisateur(id_utilisateur) ON DELETE CASCADE,
+    provider            TEXT NOT NULL DEFAULT 'Ollama (local)',
+    base_url            TEXT NOT NULL,
+    model               TEXT NOT NULL,
+    timeout             REAL NOT NULL DEFAULT 30.0,
+    api_key_encrypted   TEXT,
+    date_modification   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS audit_log (
     id_audit           INTEGER PRIMARY KEY AUTOINCREMENT,
     date_traitement    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -114,8 +126,8 @@ class SQLiteCursorAdapter:
             if isinstance(val, str) and ("date" in key or "connexion" in key or "traitement" in key):
                 try:
                     data[key] = datetime.datetime.fromisoformat(val)
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.debug("Conversion datetime ignorée pour %s: %s", key, exc)
             elif key == "actif" and isinstance(val, int):
                 data[key] = bool(val)
         return data
@@ -132,6 +144,7 @@ class SQLiteConnectionAdapter:
             autocommit=True,
         )
         self._conn.row_factory = sqlite3.Row
+        self._conn.execute("PRAGMA foreign_keys = ON;")
         self._init_database()
 
     def _init_database(self) -> None:
@@ -155,6 +168,7 @@ class SQLiteConnectionAdapter:
     def reset_database(self) -> bool:
         """Réinitialise la base SQLite avec le schéma et les données initiales."""
         with self._conn:
+            self._conn.execute("DROP TABLE IF EXISTS configuration_llm_utilisateur")
             self._conn.execute("DROP TABLE IF EXISTS audit_log")
             self._conn.execute("DROP TABLE IF EXISTS utilisateur")
             self._conn.executescript(SQLITE_INIT_SCHEMA)

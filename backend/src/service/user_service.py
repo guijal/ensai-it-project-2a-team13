@@ -13,8 +13,22 @@ logger = logging.getLogger(__name__)
 class UserService:
     """Service de gestion des utilisateurs et d'authentification."""
 
+    _sessions: dict[str, dict[str, Any]] = {}
+
     def __init__(self, user_dao: UserDao | None = None) -> None:
         self.dao = user_dao if user_dao is not None else UserDao()
+
+    @classmethod
+    def get_session(cls, token: str | None) -> dict[str, Any] | None:
+        """Récupère les informations de session associées à un jeton d'accès."""
+        if not token:
+            return None
+        return cls._sessions.get(token)
+
+    @classmethod
+    def register_session(cls, token: str, session: dict[str, Any]) -> None:
+        """Enregistre une session active (utilisé lors du login ou des tests)."""
+        cls._sessions[token] = session
 
     @log
     def authenticate(self, email: str, password_or_hash: str) -> dict[str, Any] | None:
@@ -49,7 +63,7 @@ class UserService:
             logger.warning("Impossible de mettre à jour derniere_connexion : %s", e)
 
         token = f"token_{secrets.token_hex(16)}"
-        return {
+        session_info = {
             "access_token": token,
             "user_id": user.id_utilisateur,
             "email": user.email,
@@ -58,6 +72,8 @@ class UserService:
             "nom": user.nom,
             "organisation": user.organisation,
         }
+        self.register_session(token, session_info)
+        return session_info
 
     @log
     def register(

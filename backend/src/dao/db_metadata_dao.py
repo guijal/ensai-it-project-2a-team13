@@ -7,7 +7,19 @@ from utils.log_utils import log
 
 logger = logging.getLogger(__name__)
 
-ALLOWED_TABLES = {"utilisateur", "audit_log"}
+TABLE_COUNT_QUERIES = {
+    "utilisateur": "SELECT COUNT(*) AS count FROM utilisateur",
+    "audit_log": "SELECT COUNT(*) AS count FROM audit_log",
+    "configuration_llm_utilisateur": "SELECT COUNT(*) AS count FROM configuration_llm_utilisateur",
+}
+
+TABLE_SELECT_QUERIES = {
+    "utilisateur": "SELECT * FROM utilisateur LIMIT %(limit)s",
+    "audit_log": "SELECT * FROM audit_log LIMIT %(limit)s",
+    "configuration_llm_utilisateur": "SELECT * FROM configuration_llm_utilisateur LIMIT %(limit)s",
+}
+
+ALLOWED_TABLES = set(TABLE_COUNT_QUERIES.keys())
 
 
 class DbMetadataDao:
@@ -27,9 +39,11 @@ class DbMetadataDao:
             with DBConnection().connection as connection:
                 with connection.cursor() as cursor:
                     for table in sorted(ALLOWED_TABLES):
-                        cursor.execute(f"SELECT COUNT(*) AS count FROM {table}")
-                        res = cursor.fetchone()
-                        info["tables"][table] = res["count"] if res else 0
+                        query = TABLE_COUNT_QUERIES.get(table)
+                        if query:
+                            cursor.execute(query)
+                            res = cursor.fetchone()
+                            info["tables"][table] = res["count"] if res else 0
         except Exception as exc:
             logger.warning("Impossible de récupérer les infos BDD : %s", exc)
         return info
@@ -39,7 +53,7 @@ class DbMetadataDao:
         """Récupère le contenu brut d'une table autorisée pour consultation administrative.
 
         Args:
-            table_name: Nom de la table ('utilisateur' ou 'audit_log').
+            table_name: Nom de la table autorisée.
             limit: Nombre maximal de lignes retournées.
 
         Returns:
@@ -48,13 +62,14 @@ class DbMetadataDao:
         Raises:
             ValueError: Si le nom de la table n'est pas autorisé.
         """
-        if table_name not in ALLOWED_TABLES:
+        query = TABLE_SELECT_QUERIES.get(table_name)
+        if not query:
             raise ValueError(f"Table '{table_name}' non autorisée pour la consultation directe.")
 
         try:
             with DBConnection().connection as connection:
                 with connection.cursor() as cursor:
-                    cursor.execute(f"SELECT * FROM {table_name} LIMIT %(limit)s", {"limit": limit})
+                    cursor.execute(query, {"limit": limit})
                     rows = cursor.fetchall()
             return [dict(r) for r in rows]
         except Exception as exc:
