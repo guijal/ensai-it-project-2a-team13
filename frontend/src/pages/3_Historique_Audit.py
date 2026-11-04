@@ -64,7 +64,7 @@ with col_f2:
 with col_f3:
     filter_detector = st.selectbox(
         "Filtrer par detecteur :",
-        ["Tous les modes", "Hybride (Regex + LLM)", "Regex seules"],
+        ["Tous les modes", "Hybride (Regex + LLM + NER)", "Regex + NER (sans LLM)", "Regex seules"],
     )
 
 # Filtrage local
@@ -109,10 +109,13 @@ if filter_detector != "Tous les modes":
             d for d in filtered_data
             if "LlmDetector" in d.get("detecteurs", "") or "hybrid" in d.get("methode_detection", "")
         ]
+    elif "NER" in filter_detector:
+        filtered_data = [d for d in filtered_data if d.get("methode_detection") == "ner"]
     elif "Regex" in filter_detector:
         filtered_data = [
             d for d in filtered_data
             if "LlmDetector" not in d.get("detecteurs", "")
+            and "NerDetector" not in d.get("detecteurs", "")
             and ("Regex" in d.get("detecteurs", "") or "regex" in d.get("methode_detection", ""))
         ]
 

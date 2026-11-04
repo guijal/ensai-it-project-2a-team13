@@ -125,6 +125,47 @@ scénarios sur modèle réel sont désactivés par défaut ; pour les lancer :
 LLM_LIVE_TESTS=1 uv run --project backend pytest backend/tests/test_service/tests_llm
 ```
 
+## Détection par reconnaissance d'entités nommées (FO1)
+
+`service/ner_detector.py` est le troisième détecteur de l'interface `PiiDetector`. Il s'appuie sur
+le modèle spaCy `fr_core_news_lg`, qui tourne en local, sans service extérieur, en quelques
+millisecondes par document. Il donne directement des positions exactes, là où le LLM cite du texte
+qu'il faut retrouver.
+
+Le modèle ne connaît que quatre étiquettes, que le détecteur convertit en types de l'application :
+
+| Étiquette | Types produits | Règle |
+| --- | --- | --- |
+| `PER` | `PRENOM`, `NOM` | Découpage comme le LLM (« Jean Dupont » donne deux entités) ; nom en capitales et particules reconnus (« DUPONT Jean », « de La Fontaine ») ; civilités, titres et formules de politesse écartés |
+| `LOC` | `VILLE`, `ADRESSE_POSTALE` | Adresse pour une voie ou un lieu qui suit un code postal ; numéro, voie, code postal et commune contigus réunis |
+| `ORG` | `ENTREPRISE`, `ASSOCIATION` | Association quand le nom ou les mots qui le précèdent le disent (« l'association… », « le club… ») |
+| `MISC` | `ASSOCIATION` | Retenu seulement pour le nom d'une association |
+
+Le modèle ne donne pas de probabilité par entité : la confiance est sa précision mesurée sur
+l'étiquette, lue dans ses métadonnées (0,91 pour `PER`, 0,84 pour `LOC`, 0,79 pour `ORG`). Les
+entités passent ensuite par le même `OutputValidator` que celles du LLM.
+
+`DetectionService` ne s'en sert que si on lui fournit le détecteur, ce que fait
+`redaction_controller.py`. La méthode `hybrid` lance alors les trois détecteurs : le NER complète
+le LLM et le relaie quand celui-ci est indisponible. La méthode `ner` lance les regex et le NER,
+sans appeler le LLM. Sans le modèle, `is_available()` renvoie `False` : en `hybrid`, la détection
+continue sans le NER et sans mode dégradé ; en `ner`, elle passe en mode dégradé, avec les regex
+seules.
+
+**Installation** : spaCy et le modèle (570 Mo) forment l'extra `ner` du backend, compris dans
+`--all-extras`. Le modèle est chargé à la première détection, en trois secondes environ :
+
+```bash
+uv sync --project backend --all-extras      # ou --extra dev pour se passer du NER
+```
+
+**Tests** : les tests unitaires utilisent un faux pipeline spaCy et ne demandent ni spaCy ni le
+modèle. Les scénarios sur le vrai modèle sont désactivés par défaut ; pour les lancer :
+
+```bash
+NER_LIVE_TESTS=1 uv run --project backend pytest backend/tests/test_service/tests_ner
+```
+
 ## Fichiers de configuration
 
 Présents à l'identique dans `backend/` et `frontend/` :

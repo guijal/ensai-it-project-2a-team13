@@ -2,7 +2,7 @@
 
 Bienvenue sur la documentation technique de l'API d'**Anonymia**, la plateforme souveraine de détection et de caviardage de données à caractère personnel (PII) pour documents administratifs.
 
-L'API est développée avec [FastAPI](https://fastapi.tiangolo.com/) et propose un traitement asynchrone, une détection hybride (expressions régulières haute fidélité + modèle de langage souverain), ainsi qu'un système de protection anti-injection de prompt en 3 couches.
+L'API est développée avec [FastAPI](https://fastapi.tiangolo.com/) et propose un traitement asynchrone, une détection hybride (expressions régulières haute fidélité + modèle de langage souverain + reconnaissance d'entités nommées locale), ainsi qu'un système de protection anti-injection de prompt en 3 couches.
 
 ---
 
@@ -36,14 +36,15 @@ L'API est développée avec [FastAPI](https://fastapi.tiangolo.com/) et propose 
 L'API respecte une architecture stricte en couches découplées :
 
 ```text
-Requête HTTP -> Controller -> Service -> Détecteurs (Regex & LLM) -> Rédaction -> Réponse HTTP
+Requête HTTP -> Controller -> Service -> Détecteurs (Regex, LLM & NER) -> Rédaction -> Réponse HTTP
 ```
 
 - **Controller (`src/controller/`) :** Réceptionne la requête HTTP, applique la validation de schéma Pydantic et sérialise la réponse.
 - **Service (`src/service/`) :** Contient la logique d'orchestration (pré-filtrage sécurité, exécution concurrente des détecteurs, fusion des entités, masquage/pseudonymisation).
-- **Détecteurs (`src/service/regex_detector.py` & `src/service/llm/`) :**
+- **Détecteurs (`src/service/regex_detector.py`, `src/service/llm/` & `src/service/ner_detector.py`) :**
   - **Regex :** Détection déterministe et instantanée des formats normés (NIR, IBAN, emails, téléphones...).
   - **LLM :** Détection contextuelle des entités sémantiques (noms, adresses, entreprises...).
+  - **NER :** Reconnaissance d'entités nommées par un modèle spaCy local (personnes, lieux, organisations), sans appel au LLM.
 
 L'API est totalement **stateless** : les textes soumis ne sont jamais persistés en base de données ni conservés sur le serveur.
 
@@ -99,7 +100,7 @@ Traite, analyse et caviarde le texte d'un document administratif.
 | :--- | :---: | :---: | :---: | :--- |
 | `text` | `string` | **Oui** | — | Contenu textuel brut du document à anonymiser. |
 | `filename` | `string` | Non | `"document.txt"` | Nom d'origine du fichier (utilisé pour la traçabilité). |
-| `detection_method` | `string` | Non | `"hybrid"` | Méthode d'analyse : `"hybrid"` (Regex + LLM) ou `"regex"` (Regex seules). |
+| `detection_method` | `string` | Non | `"hybrid"` | Méthode d'analyse : `"hybrid"` (Regex + LLM + NER), `"ner"` (Regex + NER, sans LLM) ou `"regex"` (Regex seules). |
 | `redaction_strategy` | `string` | Non | `"masking"` | Stratégie : `"masking"` (balises indexées type `[NOM_1]`) ou `"pseudonym"` (pseudonymes réalistes). |
 | `injection_filter` | `boolean` | Non | `true` | Rejette le document (HTTP 400) si une tentative d'injection est repérée. `false` : le document est analysé, le modèle reste averti. |
 | `population_size` | `string` | Non | `null` | Échelle d'organisation (ex: `"Petite structure (< 50)"`, `"50 - 500"`, `"> 500"`). |
@@ -122,8 +123,8 @@ Traite, analyse et caviarde le texte d'un document administratif.
 | :--- | :---: | :--- |
 | `txt_caviarde` | `string` | Texte complet anonymisé après application du caviardage. |
 | `pii_detectees` | `array[object]` | Liste ordonnée des entités PII détectées dans le document. |
-| `detecteurs_utilises` | `array[string]` | Liste des détecteurs ayant contribué (`RegexDetector`, `LlmDetector`). |
-| `mode_degrade` | `boolean` | `true` si le système a dû basculer en mode Regex seul suite à une indisponibilité du LLM. |
+| `detecteurs_utilises` | `array[string]` | Liste des détecteurs ayant contribué (`RegexDetector`, `LlmDetector`, `NerDetector`). |
+| `mode_degrade` | `boolean` | `true` si le détecteur sur lequel repose la méthode n'a pas pu servir : le LLM en mode `"hybrid"`, le NER en mode `"ner"`. |
 | `degraded_reason` | `string \| null` | Explication de la cause du mode dégradé, si applicable. |
 | `doc_hash` | `string` | Empreinte SHA-256 du document d'origine pour l'audit. |
 
@@ -133,7 +134,7 @@ Chaque objet de `pii_detectees` contient :
 - `masque` (`string`) : Balise de remplacement appliquée (ex: `[NOM_1]`, `[EMAIL_1]`).
 - `debut` (`integer`) : Indice du premier caractère dans le texte d'origine.
 - `fin` (`integer`) : Indice du dernier caractère dans le texte d'origine.
-- `detecteur` (`string`) : Détecteur source (`RegexDetector` ou `LlmDetector`).
+- `detecteur` (`string`) : Détecteur source (`RegexDetector`, `LlmDetector` ou `NerDetector`).
 - `confiance` (`float`) : Score de confiance entre `0.0` et `1.0`.
 
 #### Exemple de Réponse
@@ -382,6 +383,19 @@ L'API combine deux moteurs d'extraction complémentaires :
 | `ASSOCIATION` | Organismes associatifs | `Secours Populaire`, `Croix-Rouge` |
 | `PSEUDO` | Identifiants en ligne et pseudonymes | `@jdupont_35` |
 
+### Entités contextuelles (Détecteur NER local)
+
+Le modèle spaCy `fr_core_news_lg` ne connaît que quatre étiquettes, converties en types de l'application. Sa confiance est la précision mesurée du modèle sur l'étiquette (environ 0,91 pour PER, 0,84 pour LOC, 0,79 pour ORG).
+
+| Étiquette du modèle | Type PII | Règle |
+| :--- | :--- | :--- |
+| `PER` (personne) | `PRENOM`, `NOM` | Découpé comme le fait le LLM ; civilités, titres et formules de politesse écartés. |
+| `LOC` (lieu) | `VILLE`, `ADRESSE_POSTALE` | Adresse pour une voie ou un lieu précédé d'un code postal ; numéro, voie, code postal et commune réunis. « France » et « Europe » ignorées. |
+| `ORG` (organisation) | `ASSOCIATION`, `ENTREPRISE` | Association quand le nom ou les mots qui le précèdent la désignent ainsi. |
+| `MISC` (divers) | `ASSOCIATION` | Retenu seulement pour le nom d'une association. |
+
+Le NER ne détecte ni les dates, ni les fonctions, ni les nationalités, ni les pseudonymes : ces types restent l'affaire du LLM.
+
 ---
 
 ## 6. Sécurité & Résilience
@@ -393,9 +407,11 @@ Avant toute analyse par le modèle de langage, le document textuel passe par le 
 
 ### Mode Dégradé & Résilience
 Si la méthode demandée est `"hybrid"` mais que le service LLM (Ollama ou SSPCloud) est indisponible ou dépasse le délai de temporisation :
-1. Le système bascule **automatiquement et sans interruption** sur le détecteur Regex.
-2. Le document est caviardé sur la base des expressions régulières.
+1. Le système bascule **automatiquement et sans interruption** sur le détecteur Regex, et sur le détecteur NER si son modèle est installé.
+2. Le document est caviardé sur la base des expressions régulières et des entités reconnues par le NER.
 3. La réponse inclut `"mode_degrade": true` et `"degraded_reason"` avec le détail de l'incident.
+
+Si la méthode demandée est `"ner"` mais que le modèle NER n'est pas installé, le document est caviardé par les seules expressions régulières, avec `"mode_degrade": true`. En mode `"hybrid"`, l'absence du modèle NER ne déclenche pas le mode dégradé : le NER est une fonctionnalité optionnelle (FO1).
 
 ### Empreinte et Traçabilité
 L'API calcule automatiquement le hash SHA-256 (`doc_hash`) du contenu brut :

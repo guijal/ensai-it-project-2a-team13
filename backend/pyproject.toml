@@ -21,6 +21,12 @@ dependencies = [
 # Dependencies used only for development, not for runtime
 [project.optional-dependencies]
 dev = ["bandit", "coverage", "httpx", "pylint", "pytest", "ruff"]
+# Détecteur NER (FO1) : spaCy et son modèle français (570 Mo). Sans eux, l'application fonctionne
+# sans ce détecteur.
+ner = [
+    "spacy>=3.8,<3.9",
+    "fr-core-news-lg @ https://github.com/explosion/spacy-models/releases/download/fr_core_news_lg-3.8.0/fr_core_news_lg-3.8.0-py3-none-any.whl",
+]
 
 [build-system]
 requires = ["setuptools>=61.0"]

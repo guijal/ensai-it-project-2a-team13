@@ -25,6 +25,13 @@ st.markdown(
 
 st.markdown("---")
 
+# Libelle affiche -> valeur attendue par l'API (champ detection_method)
+DETECTION_METHODS = {
+    "Hybride (Regex + LLM + NER)": "hybrid",
+    "Regex + NER local (sans LLM)": "ner",
+    "Regex seules (Normees)": "regex",
+}
+
 # Layout en 2 colonnes : Saisie & Parametres
 col_input, col_options = st.columns([3, 2])
 
@@ -92,12 +99,10 @@ with col_options:
     with st.container(border=True):
         detection_method = st.radio(
             "Methode de detection :",
-            [
-                "Hybride (Regex + LLM)",
-                "Regex seules (Normees)",
-            ],
+            list(DETECTION_METHODS),
             help=(
-                "Hybride : combine les motifs stricts (IBAN, NIR, etc.) et le LLM pour le texte libre (noms, adresses).\n"
+                "Hybride : combine les motifs stricts (IBAN, NIR, etc.), le LLM et le NER pour le texte libre (noms, adresses).\n"
+                "Regex + NER : modele de reconnaissance d'entites local (spaCy), rapide et sans appel au LLM.\n"
                 "Regex seules : deterministe et ultra-rapide, sans appel au modele de langage."
             ),
         )
@@ -141,7 +146,7 @@ if submit_btn:
         payload = {
             "text": source_text,
             "filename": document_filename,
-            "detection_method": "hybrid" if "Hybride" in detection_method else "regex",
+            "detection_method": DETECTION_METHODS[detection_method],
             "redaction_strategy": "masking" if "Balises" in redaction_strategy else "pseudonym",
             "injection_filter": strict_injection_filter,
             "user_id": get_current_user().get("user_id"),
@@ -193,10 +198,12 @@ if submit_btn:
         # Affichage des alertes de statut
         if is_degraded:
             extra_msg = f"\n\n*Motif : {degraded_reason}*" if degraded_reason else ""
+            used = ", ".join(result_data.get("detecteurs_utilises", [])) or "aucun"
             st.warning(
                 "**Avertissement : Mode degrade active**\n\n"
-                "Le modele LLM n'a pas pu repondre dans le delai imparti ou est indisponible. "
-                "L'application a automatiquement bascule sur le detecteur **Regex seul** pour assurer la continuite du service."
+                "Un detecteur requis par la methode choisie (le LLM, ou le NER en mode Regex + NER) "
+                "n'a pas pu repondre ou est indisponible. L'application a poursuivi avec les "
+                f"detecteurs disponibles : **{used}**."
                 + extra_msg
             )
 

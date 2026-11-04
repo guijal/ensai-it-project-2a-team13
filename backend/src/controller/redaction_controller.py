@@ -10,14 +10,15 @@ from src.controller.dependencies import require_administrator, require_authentic
 from src.service.audit_service import AuditService
 from src.service.detection_service import DetectionService
 from src.service.llm.injection_prefilter import InjectionPrefilter
+from src.service.ner_detector import NerDetector
 from src.service.redaction_service import RedactionService
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1", tags=["Caviardage"])
 
-# Singletons des services
-detection_service = DetectionService()
+# Singletons des services. Le modèle NER n'est chargé qu'à sa première utilisation.
+detection_service = DetectionService(ner_detector=NerDetector())
 redaction_service = RedactionService()
 injection_prefilter = InjectionPrefilter()
 audit_service = AuditService()
@@ -36,10 +37,11 @@ class SanitizeRequest(BaseModel):
         description="Nom du fichier source pour la traçabilité",
         examples=["rapport_annuel.txt"],
     )
-    detection_method: Literal["hybrid", "regex"] = Field(
+    detection_method: Literal["hybrid", "ner", "regex"] = Field(
         default="hybrid",
         description=(
-            "Méthode de détection souhaitée : 'hybrid' combine détection Regex et LLM souverain, "
+            "Méthode de détection souhaitée : 'hybrid' combine détection Regex, LLM souverain et "
+            "NER local (si son modèle est installé), 'ner' combine Regex et NER sans appeler le LLM, "
             "'regex' utilise uniquement les expressions régulières haute fidélité."
         ),
         examples=["hybrid"],
@@ -87,7 +89,7 @@ class PiiEntityResponse(BaseModel):
     masque: str = Field(..., description="Valeur de remplacement appliquée après caviardage", examples=["[EMAIL_1]"])
     debut: int = Field(..., description="Indice de début (inclus) dans le texte brut", examples=[35])
     fin: int = Field(..., description="Indice de fin (exclus) dans le texte brut", examples=[56])
-    detecteur: str = Field(..., description="Nom du moteur ayant identifié l'entité", examples=["RegexDetector", "LlmDetector"])
+    detecteur: str = Field(..., description="Nom du moteur ayant identifié l'entité", examples=["RegexDetector", "LlmDetector", "NerDetector"])
     confiance: float = Field(..., description="Indice de confiance normalisé (0.0 à 1.0)", examples=[1.0])
 
 
@@ -97,7 +99,7 @@ class SanitizeResponse(BaseModel):
     txt_caviarde: str = Field(..., description="Texte entièrement caviardé et anonymisé")
     pii_detectees: list[PiiEntityResponse] = Field(default_factory=list, description="Liste exhaustive des entités PII isolées")
     detecteurs_utilises: list[str] = Field(default_factory=list, description="Moteurs d'analyse mobilisés", examples=[["RegexDetector", "LlmDetector"]])
-    mode_degrade: bool = Field(default=False, description="Indique si le système a basculé en mode dégradé (LLM indisponible)")
+    mode_degrade: bool = Field(default=False, description="Indique si le système a basculé en mode dégradé (détecteur requis indisponible : LLM en mode hybride, NER en mode ner)")
     degraded_reason: str | None = Field(default=None, description="Diagnostic technique motivant la bascule en mode dégradé")
     doc_hash: str = Field(..., description="Empreinte cryptographique SHA-256 du document d'origine")
 
@@ -120,8 +122,8 @@ def _parse_population_size(raw_size: str | None) -> int | None:
     description=(
         "Point d'entrée principal orchestrant le pipeline d'anonymisation de bout en bout :\n\n"
         "1. **Sécurité (Couche 2)** : Interception préventive des motifs d'injection de prompt.\n"
-        "2. **Détection parallèle** : Analyse concurrente via Regex haute fidélité et LLM souverain.\n"
-        "3. **Résilience** : Bascule transparente en mode dégradé (Regex uniquement) si le LLM est indisponible.\n"
+        "2. **Détection parallèle** : Analyse concurrente via Regex haute fidélité, LLM souverain et NER local.\n"
+        "3. **Résilience** : Bascule transparente en mode dégradé (Regex, et NER s'il est installé) si le LLM est indisponible.\n"
         "4. **Caviardage** : Application de la stratégie choisie (masquage par balises indexées ou pseudonymisation cohérente)."
     ),
     responses={
@@ -140,7 +142,7 @@ async def sanitize_document(request: SanitizeRequest, current_user=Depends(requi
     """
     Traite et caviarde un document textuel conformément aux règles RGPD et de sécurité.
     1. Couche 2 : Contrôle anti-injection de prompt.
-    2. Détection asynchrone concurrente (Regex + LLM).
+    2. Détection asynchrone concurrente (Regex + LLM + NER).
     3. Caviardage selon la stratégie choisie (Masquage indexé ou Pseudonymisation).
     """
     t_start = time.perf_counter()

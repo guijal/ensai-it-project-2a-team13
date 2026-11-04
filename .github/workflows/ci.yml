@@ -44,8 +44,10 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
+      # --extra dev et non --all-extras : les tests utilisent un faux pipeline spaCy, le modèle
+      # NER (extra « ner », 570 Mo) ne leur sert pas.
       - name: Sync backend dependencies
-        run: uv sync --project backend --all-extras
+        run: uv sync --project backend --extra dev
 
       - name: Wait for PostgreSQL
         run: |
@@ -132,7 +134,7 @@ jobs:
 
       - name: Sync dependencies
         run: |
-          uv sync --project backend --all-extras
+          uv sync --project backend --extra dev
           uv sync --project frontend --all-extras
 
       - name: Generate test report and update README

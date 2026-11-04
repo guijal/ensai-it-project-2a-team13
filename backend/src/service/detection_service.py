@@ -25,16 +25,23 @@ class DetectionOutcome:
     degraded_reason: str | None = None
 
     def degraded(self) -> bool:
-        """Indique si la détection a été effectuée en mode dégradé (LLM indisponible)."""
+        """
+        Indique si la détection a été effectuée en mode dégradé : le détecteur sur lequel repose
+        la méthode choisie (le LLM en mode hybride, le NER en mode ner) n'a pas pu servir.
+        """
         return self.is_degraded
 
 
 class DetectionService:
     """
     Service d'orchestration de la détection de données personnelles.
-    Gère la parallélisation entre RegexDetector et LlmDetector, l'arbitrage
+    Gère la parallélisation entre RegexDetector, LlmDetector et NerDetector, l'arbitrage
     des conflits de chevauchement, le basculement automatique en mode dégradé
     et l'isolation multi-tenant des configurations LLM par utilisateur.
+
+    Le NER est une fonctionnalité optionnelle (FO1) : le service ne s'en sert que si on lui
+    fournit un détecteur. En mode hybride, il complète le LLM et le relaie quand celui-ci est
+    indisponible ; son absence ne déclenche pas le mode dégradé.
     """
 
     def __init__(
@@ -42,9 +49,11 @@ class DetectionService:
         regex_detector: PiiDetector | None = None,
         llm_detector: PiiDetector | None = None,
         dao: UserLlmConfigDao | None = None,
+        ner_detector: PiiDetector | None = None,
     ) -> None:
         self.regex_detector = regex_detector if regex_detector is not None else RegexDetector()
         self.llm_detector = llm_detector if llm_detector is not None else LlmDetector()
+        self.ner_detector = ner_detector
         self.dao = dao if dao is not None else UserLlmConfigDao()
         self.pool = UserLlmPool(
             default_detector=self.llm_detector if isinstance(self.llm_detector, LlmDetector) else None,
@@ -161,7 +170,8 @@ class DetectionService:
 
     def detect(self, text: str, method: str = "hybrid", user_id: int | None = None) -> DetectionOutcome:
         """
-        Détecte les PII dans le texte selon la méthode choisie ('hybrid' ou 'regex').
+        Détecte les PII dans le texte selon la méthode choisie : 'hybrid' (Regex, LLM et NER),
+        'ner' (Regex et NER, sans LLM) ou 'regex'.
         Version synchrone.
         """
         if not text.strip():
@@ -174,6 +184,9 @@ class DetectionService:
                 detectors_used=[self.regex_detector.name],
                 is_degraded=False,
             )
+
+        if method == "ner":
+            return self._ner_outcome(self.regex_detector.detect(text), self._detect_ner(text))
 
         detector = self._resolve_llm_detector(user_id)
 
@@ -192,7 +205,7 @@ class DetectionService:
         # 2. Détection LLM avec gestion du mode dégradé
         degraded_reason = None
         if not detector.is_available():
-            logger.warning("Le modèle LLM est indisponible. Bascule automatique en mode dégradé (Regex seul).")
+            logger.warning("Le modèle LLM est indisponible. Bascule automatique en mode dégradé (sans LLM).")
             is_degraded = True
             degraded_reason = "Le service LLM est indisponible ou le modèle n'est pas encore téléchargé dans Ollama."
         else:
@@ -201,13 +214,18 @@ class DetectionService:
                 detectors_used.append(detector.name)
             except Exception as e:
                 logger.warning(
-                    "Échec de l'appel LLM (%s). Bascule automatique en mode dégradé (Regex seul).", e
+                    "Échec de l'appel LLM (%s). Bascule automatique en mode dégradé (sans LLM).", e
                 )
                 is_degraded = True
                 degraded_reason = str(e)
 
-        # 3. Fusion et résolution des chevauchements
-        merged_entities = self._merge_entities(regex_entities, llm_entities)
+        # 3. Détection NER, si elle est configurée : elle complète le LLM ou le relaie
+        ner_entities, ner_failure = self._detect_ner(text)
+        if ner_failure is None:
+            detectors_used.append(self.ner_detector.name)
+
+        # 4. Fusion et résolution des chevauchements
+        merged_entities = self._merge_entities(regex_entities, llm_entities, ner_entities)
 
         return DetectionOutcome(
             entities=merged_entities,
@@ -231,15 +249,29 @@ class DetectionService:
                 is_degraded=False,
             )
 
+        # Le NER passe lui aussi par un fil d'exécution : son premier appel charge le modèle.
+        if method == "ner":
+            regex_entities, ner_result = await asyncio.gather(
+                asyncio.to_thread(self.regex_detector.detect, text),
+                asyncio.to_thread(self._detect_ner, text),
+            )
+            return self._ner_outcome(regex_entities, ner_result)
+
         detector = self._resolve_llm_detector(user_id)
 
         # Mode Hybride : vérification de disponibilité préalable
         if not detector.is_available():
             logger.warning("LLM non disponible au démarrage de l'analyse, mode dégradé.")
-            regex_entities = await asyncio.to_thread(self.regex_detector.detect, text)
+            regex_entities, (ner_entities, ner_failure) = await asyncio.gather(
+                asyncio.to_thread(self.regex_detector.detect, text),
+                asyncio.to_thread(self._detect_ner, text),
+            )
+            detectors_used = [self.regex_detector.name]
+            if ner_failure is None:
+                detectors_used.append(self.ner_detector.name)
             return DetectionOutcome(
-                entities=regex_entities,
-                detectors_used=[self.regex_detector.name],
+                entities=self._merge_entities(regex_entities, [], ner_entities),
+                detectors_used=detectors_used,
                 is_degraded=True,
                 degraded_reason="Le service LLM est injoignable ou le modèle n'est pas installé dans Ollama.",
             )
@@ -247,9 +279,10 @@ class DetectionService:
         # Exécution concurrente non-bloquante
         regex_task = asyncio.to_thread(self.regex_detector.detect, text)
         llm_task = asyncio.to_thread(detector.detect, text)
+        ner_task = asyncio.to_thread(self._detect_ner, text)
 
-        results = await asyncio.gather(regex_task, llm_task, return_exceptions=True)
-        regex_res, llm_res = results[0], results[1]
+        results = await asyncio.gather(regex_task, llm_task, ner_task, return_exceptions=True)
+        regex_res, llm_res, ner_res = results
 
         regex_entities = regex_res if isinstance(regex_res, list) else []
         detectors_used = [self.regex_detector.name]
@@ -265,7 +298,11 @@ class DetectionService:
             is_degraded = True
             degraded_reason = str(llm_res)
 
-        merged_entities = self._merge_entities(regex_entities, llm_entities)
+        ner_entities, ner_failure = ner_res if isinstance(ner_res, tuple) else ([], str(ner_res))
+        if ner_failure is None:
+            detectors_used.append(self.ner_detector.name)
+
+        merged_entities = self._merge_entities(regex_entities, llm_entities, ner_entities)
         return DetectionOutcome(
             entities=merged_entities,
             detectors_used=detectors_used,
@@ -273,17 +310,62 @@ class DetectionService:
             degraded_reason=degraded_reason,
         )
 
+    def _detect_ner(self, text: str) -> tuple[list[PiiEntity], str | None]:
+        """
+        Lance le détecteur NER, s'il est configuré et que son modèle est installé.
+
+        Returns:
+            Les entités détectées, et la raison pour laquelle le NER n'a pas servi (None s'il a
+            servi). Une erreur du détecteur est rattrapée : elle ne doit pas priver le document
+            des autres détections.
+        """
+        if self.ner_detector is None:
+            return [], "Aucun détecteur NER n'est configuré."
+        if not self.ner_detector.is_available():
+            return [], (
+                "Le modèle NER n'est pas installé "
+                "(uv sync --project backend --extra ner, puis redémarrer le backend)."
+            )
+        try:
+            return self.ner_detector.detect(text), None
+        except Exception as e:
+            logger.warning("Échec du détecteur NER (%s).", e)
+            return [], str(e)
+
+    def _ner_outcome(
+        self, regex_entities: list[PiiEntity], ner_result: tuple[list[PiiEntity], str | None]
+    ) -> DetectionOutcome:
+        """Résultat de la méthode 'ner' : en mode dégradé, avec les seules regex, si le NER n'a
+        pas pu servir."""
+        ner_entities, ner_failure = ner_result
+        detectors_used = [self.regex_detector.name]
+        if ner_failure is None:
+            detectors_used.append(self.ner_detector.name)
+        else:
+            logger.warning("Détecteur NER indisponible, mode dégradé (Regex seul) : %s", ner_failure)
+        return DetectionOutcome(
+            entities=self._merge_entities(regex_entities, [], ner_entities),
+            detectors_used=detectors_used,
+            is_degraded=ner_failure is not None,
+            degraded_reason=ner_failure,
+        )
+
     def _merge_entities(
-        self, regex_entities: list[PiiEntity], llm_entities: list[PiiEntity]
+        self,
+        regex_entities: list[PiiEntity],
+        llm_entities: list[PiiEntity],
+        ner_entities: list[PiiEntity] | None = None,
     ) -> list[PiiEntity]:
         """
-        Arbitre les conflits entre les détections Regex et LLM.
-        Les motifs certifiés par Regex (NIR, IBAN, cartes...) priment sur le LLM.
+        Arbitre les conflits entre les détections Regex, LLM et NER.
+        Les motifs certifiés par Regex (NIR, IBAN, cartes...) priment sur les modèles.
         Pour les autres, la détection la plus longue ou la plus confiante l'emporte.
+        Les détections du LLM sont examinées avant celles du NER : à étendue égale, le type
+        proposé par le LLM est conservé.
         """
         kept: list[PiiEntity] = list(regex_entities)
 
-        for candidate in llm_entities:
+        for candidate in [*llm_entities, *(ner_entities or [])]:
             # Vérifier les chevauchements avec les détections regex existantes
             overlaps = [e for e in kept if candidate.overlaps(e)]
             if not overlaps:
@@ -295,7 +377,7 @@ class DetectionService:
                     for e in overlaps
                 )
                 if not has_direct_regex:
-                    # Remplacement si le candidat LLM couvre une zone plus large avec une bonne confiance
+                    # Remplacement si le candidat couvre une zone plus large avec une bonne confiance
                     if all((candidate.end - candidate.start) > (e.end - e.start) for e in overlaps):
                         for o in overlaps:
                             kept.remove(o)
