@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 import requests
 import streamlit as st
+
 from utils.api_client import APIClient
 
 
@@ -116,7 +117,9 @@ def test_api_client_put_and_delete_methods():
     mock_resp_del.json.side_effect = Exception("No content")
     mock_resp_del.text = ""
 
-    with patch.object(client.session, "request", side_effect=[mock_resp_put, mock_resp_del]) as mock_req:
+    with patch.object(
+        client.session, "request", side_effect=[mock_resp_put, mock_resp_del]
+    ) as mock_req:
         res_put = client.put("/admin/users/42", json={"role": "superviseur"})
         assert res_put["status_code"] == 200
         assert res_put["data"] == {"updated": True}
@@ -152,7 +155,9 @@ def test_api_client_timeout_resilience():
     """Vérifier que le client intercepte Timeout sans provoquer de plantage de l'interface."""
     client = APIClient("http://localhost:5000")
 
-    with patch.object(client.session, "request", side_effect=requests.exceptions.Timeout("Read timeout")):
+    with patch.object(
+        client.session, "request", side_effect=requests.exceptions.Timeout("Read timeout")
+    ):
         result = client.post("/api/v1/sanitize", json={"text": "test"})
 
         assert result["status_code"] == 0
@@ -163,11 +168,43 @@ def test_api_client_connection_error_resilience():
     """Vérifier qu'une erreur de connexion (backend éteint) renvoie un statut 0 explicite."""
     client = APIClient("http://localhost:5000")
 
-    with patch.object(client.session, "request", side_effect=requests.exceptions.ConnectionError("Connexion refusée")):
+    with patch.object(
+        client.session,
+        "request",
+        side_effect=requests.exceptions.ConnectionError("Connexion refusée"),
+    ):
         result = client.get("/api/v1/config/llm")
 
         assert result["status_code"] == 0
         assert result["data"] == "Connection error"
+
+
+def test_api_client_other_request_error_is_returned():
+    """Les autres erreurs Requests sont converties en résultat exploitable par l'UI."""
+    client = APIClient("http://localhost:5000")
+    error = requests.exceptions.RequestException("invalid request")
+
+    with patch.object(client.session, "request", side_effect=error):
+        assert client.get("/health") == {"status_code": 0, "data": "invalid request"}
+
+
+def test_api_client_merges_custom_headers_and_honors_explicit_timeout():
+    """Le token complète les en-têtes fournis et un timeout explicite reste prioritaire."""
+    client = APIClient("http://localhost:5000", timeout=30)
+    st.session_state["access_token"] = "session-token"
+    st.session_state["llm_timeout"] = "90"
+    response = MagicMock(status_code=200, reason="OK", text="ok")
+    response.json.side_effect = ValueError("not json")
+
+    with patch.object(client.session, "request", return_value=response) as mock_request:
+        result = client.get("/health", headers={"Accept": "application/json"}, timeout=4)
+
+    assert result == {"status_code": 200, "data": "ok"}
+    assert mock_request.call_args.kwargs["headers"] == {
+        "Accept": "application/json",
+        "X-Auth-Token": "session-token",
+    }
+    assert mock_request.call_args.kwargs["timeout"] == 4
 
 
 def test_api_client_fallback_on_non_json_response():

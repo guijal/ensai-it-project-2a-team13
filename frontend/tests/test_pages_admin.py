@@ -1,12 +1,11 @@
 """Tests Streamlit de la page 4_Administration.py avec AppTest."""
+
 from pathlib import Path
 from unittest.mock import patch
 
 from streamlit.testing.v1 import AppTest
 
-ADMIN_PAGE_PATH = str(
-    Path(__file__).resolve().parents[1] / "src" / "pages" / "4_Administration.py"
-)
+ADMIN_PAGE_PATH = str(Path(__file__).resolve().parents[1] / "src" / "pages" / "4_Administration.py")
 
 
 def test_admin_page_unauthenticated():
@@ -51,7 +50,9 @@ def test_admin_page_api_error_shows_error_no_fake_users():
 
     assert not at.exception
     assert at.error
-    assert any("Impossible de recuperer la liste des utilisateurs" in str(err.value) for err in at.error)
+    assert any(
+        "Impossible de recuperer la liste des utilisateurs" in str(err.value) for err in at.error
+    )
     # Vérifie qu'aucun tableau de faux comptes n'est affiché
     assert len(at.dataframe) == 0
 
@@ -82,7 +83,10 @@ def test_admin_page_with_users_success():
         if path == "/admin/users":
             return {"status_code": 200, "data": sample_users}
         if path == "/admin/db/info":
-            return {"status_code": 200, "data": {"schema": "project", "host": "postgres", "tables": {}}}
+            return {
+                "status_code": 200,
+                "data": {"schema": "project", "host": "postgres", "tables": {}},
+            }
         if "/admin/db/table/" in path:
             return {"status_code": 200, "data": []}
         return {"status_code": 404, "data": "Not found"}
@@ -121,7 +125,10 @@ def test_admin_page_no_sessions_tab():
         if path == "/admin/users":
             return {"status_code": 200, "data": sample_users}
         if path == "/admin/db/info":
-            return {"status_code": 200, "data": {"schema": "project", "host": "postgres", "tables": {}}}
+            return {
+                "status_code": 200,
+                "data": {"schema": "project", "host": "postgres", "tables": {}},
+            }
         if "/admin/db/table/" in path:
             return {"status_code": 200, "data": []}
         return {"status_code": 404, "data": "Not found"}
@@ -161,7 +168,10 @@ def test_admin_page_update_role_api_error():
         if path == "/admin/users":
             return {"status_code": 200, "data": sample_users}
         if path == "/admin/db/info":
-            return {"status_code": 200, "data": {"schema": "project", "host": "postgres", "tables": {}}}
+            return {
+                "status_code": 200,
+                "data": {"schema": "project", "host": "postgres", "tables": {}},
+            }
         if "/admin/db/table/" in path:
             return {"status_code": 200, "data": []}
         return {"status_code": 404, "data": "Not found"}
@@ -205,14 +215,21 @@ def test_admin_page_update_status_api_error():
         if path == "/admin/users":
             return {"status_code": 200, "data": sample_users}
         if path == "/admin/db/info":
-            return {"status_code": 200, "data": {"schema": "project", "host": "postgres", "tables": {}}}
+            return {
+                "status_code": 200,
+                "data": {"schema": "project", "host": "postgres", "tables": {}},
+            }
         if "/admin/db/table/" in path:
             return {"status_code": 200, "data": []}
         return {"status_code": 404, "data": "Not found"}
 
     with patch("utils.api_client.api_client.get", side_effect=custom_get):
         at.run()
-        status_btn = next(b for b in at.button if "Desactiver le compte" in b.label or "Activer le compte" in b.label)
+        status_btn = next(
+            b
+            for b in at.button
+            if "Desactiver le compte" in b.label or "Activer le compte" in b.label
+        )
         with patch("utils.api_client.api_client.put") as mock_put:
             mock_put.return_value = {"status_code": 500, "data": "Internal Server Error"}
             status_btn.click().run()
@@ -248,7 +265,10 @@ def test_admin_page_create_user_api_error():
         if path == "/admin/users":
             return {"status_code": 200, "data": sample_users}
         if path == "/admin/db/info":
-            return {"status_code": 200, "data": {"schema": "project", "host": "postgres", "tables": {}}}
+            return {
+                "status_code": 200,
+                "data": {"schema": "project", "host": "postgres", "tables": {}},
+            }
         if "/admin/db/table/" in path:
             return {"status_code": 200, "data": []}
         return {"status_code": 404, "data": "Not found"}
@@ -272,3 +292,207 @@ def test_admin_page_create_user_api_error():
     assert any("Echec de creation de l'utilisateur" in str(err.value) for err in at.error)
     assert any("Email deja utilise" in str(err.value) for err in at.error)
     assert not at.success
+
+
+def _admin_page_with_session():
+    at = AppTest.from_file(ADMIN_PAGE_PATH, default_timeout=10)
+    at.session_state["access_token"] = "token_admin"
+    at.session_state["user_role"] = "administrateur"
+    at.session_state["current_user"] = {
+        "user_id": 1,
+        "email": "admin@ensai.fr",
+        "role": "administrateur",
+    }
+    return at
+
+
+def test_admin_page_empty_users_is_supported():
+    """Une base sans compte est affichée sans faire planter les actions de gestion."""
+    at = _admin_page_with_session()
+    with patch(
+        "utils.api_client.api_client.get",
+        side_effect=lambda path, **kwargs: (
+            {"status_code": 200, "data": []}
+            if path == "/admin/users"
+            else {"status_code": 200, "data": {"tables": {}}}
+            if path == "/admin/db/info"
+            else {"status_code": 200, "data": []}
+        ),
+    ):
+        at.run()
+
+    assert not at.exception
+    assert any("Aucun compte utilisateur" in str(info.value) for info in at.info)
+    assert not any(
+        button.label in {"Enregistrer le role", "Activer le compte", "Desactiver le compte"}
+        for button in at.button
+    )
+
+
+def test_admin_page_database_read_error_and_reset_error():
+    """Les erreurs DAO et de réinitialisation sont présentées sans masquer la page."""
+    at = _admin_page_with_session()
+    user = {
+        "user_id": 2,
+        "email": "user@ensai.fr",
+        "prenom": "User",
+        "nom": "One",
+        "role": "utilisateur",
+        "actif": True,
+        "derniere_connexion": "2026-11-01",
+    }
+
+    def api_get(path, **kwargs):
+        if path == "/admin/users":
+            return {"status_code": 200, "data": [user]}
+        if path == "/admin/db/info":
+            return {"status_code": 503, "data": None}
+        if path.startswith("/admin/db/table/"):
+            return {"status_code": 500, "data": "table unavailable"}
+        return {"status_code": 500, "data": "reset unavailable"}
+
+    with patch("utils.api_client.api_client.get", side_effect=api_get):
+        at.run()
+        table_radio = next(radio for radio in at.radio if "Sélectionnez la table" in radio.label)
+        table_radio.set_value("audit_log").run()
+        reset = next(
+            button for button in at.button if "Réinitialiser la base de données" in button.label
+        )
+        reset.click().run()
+
+    assert not at.exception
+    assert any("Impossible de consulter la table" in str(error.value) for error in at.error)
+    assert any("Échec de la réinitialisation" in str(error.value) for error in at.error)
+
+
+def test_admin_page_create_user_requires_email_and_password():
+    """Le formulaire d'administration signale les champs obligatoires manquants."""
+    at = _admin_page_with_session()
+    with patch(
+        "utils.api_client.api_client.get",
+        side_effect=lambda path, **kwargs: (
+            {"status_code": 200, "data": []}
+            if path == "/admin/users"
+            else {"status_code": 200, "data": {"tables": {}}}
+            if path == "/admin/db/info"
+            else {"status_code": 200, "data": []}
+        ),
+    ):
+        at.run()
+        submit = next(button for button in at.button if button.label == "Creer l'utilisateur")
+        submit.click().run()
+
+    assert not at.exception
+    assert any(
+        "Email et mot de passe temporaire sont obligatoires" in str(error.value)
+        for error in at.error
+    )
+
+
+def test_admin_page_create_user_success():
+    """La création valide envoie les champs et affiche la confirmation API."""
+    at = _admin_page_with_session()
+    with patch(
+        "utils.api_client.api_client.get",
+        side_effect=lambda path, **kwargs: (
+            {"status_code": 200, "data": []}
+            if path == "/admin/users"
+            else {"status_code": 200, "data": {"tables": {}}}
+            if path == "/admin/db/info"
+            else {"status_code": 200, "data": []}
+        ),
+    ):
+        at.run()
+        next(item for item in at.text_input if item.label == "Prenom").input("Jean")
+        next(item for item in at.text_input if item.label == "Nom").input("Dupont")
+        next(item for item in at.text_input if item.label == "Adresse e-mail").input(
+            "jean@ensai.fr"
+        )
+        next(item for item in at.text_input if item.label == "Mot de passe temporaire").input(
+            "temp-password"
+        )
+        submit = next(button for button in at.button if button.label == "Creer l'utilisateur")
+        with patch(
+            "utils.api_client.api_client.post", return_value={"status_code": 201, "data": {}}
+        ) as mock_post:
+            submit.click().run()
+
+    assert not at.exception
+    assert mock_post.call_args.args[0] == "/admin/users"
+    assert mock_post.call_args.kwargs["json"]["email"] == "jean@ensai.fr"
+    assert any("cree avec succes" in str(success.value) for success in at.success)
+
+
+def test_admin_page_api_exception_is_reported():
+    """Une exception lors du chargement des comptes est rendue en erreur lisible."""
+    at = _admin_page_with_session()
+    with patch("utils.api_client.api_client.get", side_effect=RuntimeError("backend offline")):
+        at.run()
+
+    assert not at.exception
+    assert any("backend offline" in str(error.value) for error in at.error)
+
+
+def test_admin_page_successful_account_actions_and_database_reset():
+    """Les mises à jour, la lecture DAO et la réinitialisation suivent leur retour nominal."""
+    at = _admin_page_with_session()
+    user = {
+        "user_id": 7,
+        "email": "agent@ensai.fr",
+        "prenom": "Agent",
+        "nom": "Test",
+        "role": "utilisateur",
+        "actif": True,
+        "derniere_connexion": "2026-11-01",
+    }
+
+    def api_get(path, **kwargs):
+        if path == "/admin/users":
+            return {"status_code": 200, "data": [user]}
+        if path == "/admin/db/info":
+            return {
+                "status_code": 200,
+                "data": {"schema": "anonymia", "host": "db.internal", "tables": {"audit_log": 1}},
+            }
+        if path == "/admin/db/table/utilisateur":
+            return {"status_code": 200, "data": [{"user_id": 7, "email": "agent@ensai.fr"}]}
+        if path == "/admin/db/table/audit_log":
+            return {"status_code": 200, "data": [{"id": 9, "statut": "Succes"}]}
+        return {"status_code": 200, "data": {"message": "database reset"}}
+
+    with patch("utils.api_client.api_client.get", side_effect=api_get):
+        at.run()
+        assert len(at.dataframe) == 2
+
+        role_select = next(item for item in at.selectbox if item.label == "Modifier le role :")
+        role_select.set_value("superviseur")
+        with (
+            patch(
+                "utils.api_client.api_client.put", return_value={"status_code": 200, "data": {}}
+            ) as put,
+            patch("streamlit.rerun"),
+        ):
+            next(
+                button for button in at.button if button.label == "Enregistrer le role"
+            ).click().run()
+        assert put.call_args.kwargs["json"] == {"role": "superviseur"}
+        assert any("mis a jour" in str(success.value) for success in at.success)
+
+        with (
+            patch(
+                "utils.api_client.api_client.put", return_value={"status_code": 200, "data": {}}
+            ) as put,
+            patch("streamlit.rerun"),
+        ):
+            next(
+                button for button in at.button if button.label == "Desactiver le compte"
+            ).click().run()
+        assert put.call_args.kwargs["json"] == {"actif": False}
+        assert any("Statut du compte" in str(info.value) for info in at.info)
+
+        with patch("streamlit.rerun"):
+            next(
+                button for button in at.button if "Réinitialiser la base de données" in button.label
+            ).click().run()
+
+    assert not at.exception

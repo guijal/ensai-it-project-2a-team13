@@ -110,14 +110,14 @@ if filter_detector != "Tous les modes":
             if "hybrid" in d.get("methode_detection", "")
             or ("LlmDetector" in d.get("detecteurs", "") and "NerDetector" in d.get("detecteurs", ""))
         ]
+    elif filter_detector.startswith("Regex + NER"):
+        filtered_data = [d for d in filtered_data if d.get("methode_detection") == "ner"]
     elif "LLM" in filter_detector:
         filtered_data = [
             d for d in filtered_data
             if d.get("methode_detection") == "llm"
             or ("LlmDetector" in d.get("detecteurs", "") and "NerDetector" not in d.get("detecteurs", ""))
         ]
-    elif "NER" in filter_detector:
-        filtered_data = [d for d in filtered_data if d.get("methode_detection") == "ner"]
     elif "Regex" in filter_detector:
         filtered_data = [
             d for d in filtered_data

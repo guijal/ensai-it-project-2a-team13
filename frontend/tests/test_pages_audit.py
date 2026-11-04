@@ -1,4 +1,6 @@
 """Tests Streamlit de la page 3_Historique_Audit.py avec AppTest."""
+
+from datetime import date, datetime
 from pathlib import Path
 from unittest.mock import patch
 
@@ -109,7 +111,7 @@ def test_audit_page_with_data_and_date_filter():
     # Le dataframe est affiché
     assert len(at.dataframe) >= 1
     # Les métriques sont calculées
-    assert any(m.label == "Total PII neutralisees" for m in at.metric)
+    assert any(m.label == "Total PII neutralisées" for m in at.metric)
 
 
 def test_audit_page_api_error():
@@ -129,7 +131,7 @@ def test_audit_page_api_error():
 
     assert not at.exception
     assert at.error
-    assert any("Impossible de recuperer le registre d'audit" in str(err.value) for err in at.error)
+    assert any("Impossible de récuperer le registre d'audit" in str(err.value) for err in at.error)
     assert len(at.dataframe) == 0
 
 
@@ -186,3 +188,170 @@ def test_audit_page_filter_regex_llm():
     df = at.dataframe[0].value
     assert len(df) == 1
     assert df.iloc[0]["id"] == 1
+
+
+def test_audit_page_detector_and_user_filters():
+    """Les filtres de mode et d'utilisateur ne conservent que les lignes correspondantes."""
+    detectors = [
+        ("RegexDetector", "regex"),
+        ("LlmDetector", "llm"),
+        ("NerDetector", "ner"),
+        ("RegexDetector, LlmDetector, NerDetector", "hybrid"),
+    ]
+    sample_data = [
+        {
+            "id": index,
+            "date": "2026-10-27 10:00:00",
+            "utilisateur": "admin@anonymia.ensai.fr" if index < 3 else "other@ensai.fr",
+            "statut": "Succes",
+            "nb_pii": 1,
+            "types_pii": "EMAIL (1)",
+            "detecteurs": names,
+            "methode_detection": method,
+        }
+        for index, (names, method) in enumerate(detectors, start=1)
+    ]
+    at = AppTest.from_file(AUDIT_PAGE_PATH, default_timeout=10)
+    at.session_state["access_token"] = "token_admin"
+    at.session_state["user_role"] = "administrateur"
+    at.session_state["current_user"] = {
+        "user_id": 1,
+        "email": "admin@anonymia.ensai.fr",
+        "role": "administrateur",
+    }
+
+    with patch(
+        "utils.api_client.api_client.get", return_value={"status_code": 200, "data": sample_data}
+    ):
+        at.run()
+        detector = next(item for item in at.selectbox if "Filtrer par detecteur" in item.label)
+        detector.set_value("Regex seules").run()
+        assert len(at.dataframe[0].value) == 1
+        assert at.dataframe[0].value.iloc[0]["id"] == 1
+
+        detector = next(item for item in at.selectbox if "Filtrer par detecteur" in item.label)
+        detector.set_value("Regex + NER (sans LLM)").run()
+        assert len(at.dataframe[0].value) == 1
+        assert at.dataframe[0].value.iloc[0]["id"] == 3
+
+        detector = next(item for item in at.selectbox if "Filtrer par detecteur" in item.label)
+        detector.set_value("Hybride (Regex + LLM + NER)").run()
+        user = next(item for item in at.selectbox if "Filtrer par utilisateur" in item.label)
+        user.set_value("other@ensai.fr").run()
+
+    assert not at.exception
+    assert len(at.dataframe[0].value) == 1
+    assert at.dataframe[0].value.iloc[0]["id"] == 4
+
+
+def test_audit_page_single_date_accepts_date_objects_and_excludes_missing_dates():
+    """Une date unique accepte les objets date et exclut les enregistrements sans date."""
+    today = date.today()
+    sample_data = [
+        {"id": 1, "date": today, "utilisateur": "a@ensai.fr", "types_pii": "Aucun"},
+        {"id": 2, "date": None, "utilisateur": "a@ensai.fr"},
+    ]
+    at = AppTest.from_file(AUDIT_PAGE_PATH, default_timeout=10)
+    at.session_state["access_token"] = "token_admin"
+    at.session_state["user_role"] = "administrateur"
+    at.session_state["current_user"] = {
+        "user_id": 1,
+        "email": "admin@ensai.fr",
+        "role": "administrateur",
+    }
+
+    with patch(
+        "utils.api_client.api_client.get", return_value={"status_code": 200, "data": sample_data}
+    ):
+        at.run()
+        at.date_input[0].set_value(today).run()
+
+    assert not at.exception
+    assert set(at.dataframe[0].value["id"]) == {1}
+    assert any("Aucune entité sensible neutralisée" in str(caption.value) for caption in at.caption)
+
+
+def test_audit_page_preserves_unparseable_date_values():
+    """Une date texte invalide reste affichée pour ne pas masquer silencieusement une ligne."""
+    at = AppTest.from_file(AUDIT_PAGE_PATH, default_timeout=10)
+    at.session_state["access_token"] = "token_admin"
+    at.session_state["user_role"] = "administrateur"
+    at.session_state["current_user"] = {
+        "user_id": 1,
+        "email": "admin@ensai.fr",
+        "role": "administrateur",
+    }
+
+    with patch(
+        "utils.api_client.api_client.get",
+        return_value={"status_code": 200, "data": [{"id": 1, "date": "not-a-date"}]},
+    ):
+        at.run()
+
+    assert not at.exception
+    assert len(at.dataframe[0].value) == 1
+
+
+def test_audit_page_preserves_non_string_date_values():
+    """Les dates déjà normalisées par un autre type ne bloquent pas la consultation."""
+    at = AppTest.from_file(AUDIT_PAGE_PATH, default_timeout=10)
+    at.session_state["access_token"] = "token_admin"
+    at.session_state["user_role"] = "administrateur"
+    at.session_state["current_user"] = {
+        "user_id": 1,
+        "email": "admin@ensai.fr",
+        "role": "administrateur",
+    }
+
+    with patch(
+        "utils.api_client.api_client.get",
+        return_value={"status_code": 200, "data": [{"id": 1, "date": 12345}]},
+    ):
+        at.run()
+
+    assert not at.exception
+    assert len(at.dataframe[0].value) == 1
+
+
+def test_audit_page_accepts_datetime_values():
+    """Les valeurs datetime sont ramenées à leur date avant le filtrage."""
+    at = AppTest.from_file(AUDIT_PAGE_PATH, default_timeout=10)
+    at.session_state["access_token"] = "token_admin"
+    at.session_state["user_role"] = "administrateur"
+    at.session_state["current_user"] = {
+        "user_id": 1,
+        "email": "admin@ensai.fr",
+        "role": "administrateur",
+    }
+    today = date.today()
+
+    with patch(
+        "utils.api_client.api_client.get",
+        return_value={
+            "status_code": 200,
+            "data": [{"id": 1, "date": datetime.combine(today, datetime.min.time())}],
+        },
+    ):
+        at.run()
+        at.date_input[0].set_value(today).run()
+
+    assert not at.exception
+    assert len(at.dataframe[0].value) == 1
+
+
+def test_audit_page_api_exception_is_reported():
+    """Une exception de transport API devient une erreur utilisateur et n'interrompt pas Streamlit."""
+    at = AppTest.from_file(AUDIT_PAGE_PATH, default_timeout=10)
+    at.session_state["access_token"] = "token_admin"
+    at.session_state["user_role"] = "administrateur"
+    at.session_state["current_user"] = {
+        "user_id": 1,
+        "email": "admin@ensai.fr",
+        "role": "administrateur",
+    }
+
+    with patch("utils.api_client.api_client.get", side_effect=RuntimeError("backend offline")):
+        at.run()
+
+    assert not at.exception
+    assert any("backend offline" in str(error.value) for error in at.error)
