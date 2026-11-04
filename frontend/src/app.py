@@ -26,12 +26,12 @@ render_user_sidebar()
 
 # En-tete principal
 st.title("Anonymia")
-st.subheader("Plateforme souveraine d'anonymisation et de caviardage de donnees personnelles")
+st.subheader("Plateforme d'anonymisation et de caviardage de données personnelles souveraine")
 
 st.markdown(
     """
-    **Anonymia** automatise la detection et la neutralisation des donnees a caractere personnel (PII)
-    presentes dans les documents administratifs textuels, en garantissant la souverainete des traitements
+    **Anonymia** automatise la détection et le caviardage des données à caractère personnel (PII)
+    présentes dans les documents administratifs textuels, en garantissant la souveraineté des traitements
     et la protection contre les injections de prompt.
     """
 )
@@ -45,7 +45,7 @@ with col_status1:
     health_res = api_client.get("/health")
     backend_ok = health_res.get("status_code") == 200
     if backend_ok:
-        st.success("**API Backend** : Connectee (`/health` OK)")
+        st.success("**API Backend** : Connectée (`/health` OK)")
     else:
         st.error(f"**API Backend** : Non disponible ({health_res.get('data')})")
 
@@ -54,7 +54,7 @@ with col_status2:
         user = get_current_user()
         st.info(f"**Session active** : {user.get('email')} (`{user.get('role')}`)")
     else:
-        st.warning("**Session** : Visiteur non connecte")
+        st.warning("**Session** : Visiteur non connecté")
 
 with col_status3:
     try:
@@ -74,7 +74,7 @@ with col_status3:
 
     st.info(f"**Moteur LLM** : {provider}")
 
-st.markdown("### Acces rapide aux fonctionnalites")
+st.markdown("### Accès rapide aux fonctionnalités")
 
 col1, col2 = st.columns(2)
 
@@ -82,18 +82,18 @@ with col1:
     with st.container(border=True):
         st.markdown("#### Caviardage de documents")
         st.write(
-            "Soumettez un texte ou importez un fichier `.txt` pour detecter les PII et generer une "
-            "version anonymisee par balises (`[NOM_1]`) ou pseudonymes coherents."
+            "Soumettez un texte ou importez un fichier `.txt` pour détecter les PII et générer une "
+            "version anonymisée par balises (`[NOM_1]`) ou pseudonymes cohérents."
         )
         if st.button("Lancer un caviardage", type="primary", use_container_width=True):
             st.switch_page("pages/2_Caviardage.py")
 
 with col2:
     with st.container(border=True):
-        st.markdown("#### Historique & Tracabilite (Audit)")
+        st.markdown("#### Historique & Tracabilité (Audit)")
         st.write(
-            "Consultez les metadonnees des documents traites (empreintes SHA-256, volumetrie, "
-            "detecteurs utilises) sans aucun stockage de texte brut ni de PII."
+            "Consultez les métadonnées des documents traités (empreintes SHA-256, volumétrie, "
+            "détecteurs utilisés). Vos PII et le texte brut ne sont pas stocké."
         )
         if st.button("Consulter l'historique d'audit", use_container_width=True):
             st.switch_page("pages/3_Historique_Audit.py")
@@ -104,8 +104,8 @@ with col3:
     with st.container(border=True):
         st.markdown("#### Configuration du LLM")
         st.write(
-            "Selectionnez le fournisseur de modele souverain (Ollama local ou API SSPCloud), "
-            "testez la connectivite et configurez les timeouts de traitement."
+            "Sélectionnez le fournisseur de modèle souverain (Ollama local ou API SSPCloud), "
+            "testez la connectivité et configurez les timeouts de traitement."
         )
         if st.button("Configurer le modele", use_container_width=True):
             st.switch_page("pages/5_Configuration.py")
@@ -114,18 +114,18 @@ with col4:
     with st.container(border=True):
         st.markdown("#### Administration des comptes")
         st.write(
-            "Gerez les utilisateurs de l'organisation, les roles (utilisateur, superviseur, administrateur) "
-            "et explorez les tables de la base de donnees."
+            "Gérez les utilisateurs de l'organisation, les rôles (utilisateur, superviseur, administrateur) "
+            "et explorez les tables de la base de données."
         )
         if st.button("Panneau d'administration", use_container_width=True):
             st.switch_page("pages/4_Administration.py")
 
 st.markdown("---")
-with st.expander("A propos du dispositif de securite en 3 couches"):
+with st.expander("A propos du dispositif de securité en 3 couches"):
     st.markdown(
         """
-        - **Couche 1 : Durcissement du prompt** : Consignes strictes au LLM pour traiter les donnees du document comme non fiables.
-        - **Couche 2 : Injection Filter** : Pre-filtrage automatise des documents pour bloquer les tentatives connues d'injection de prompt.
-        - **Couche 3 : Output Verifier** : Controle structurel de la conformite du format JSON et des index textuels.
+        - **Couche 1 : Durcissement du prompt** : Consignes strictes au LLM pour traiter les données du document comme non fiables.
+        - **Couche 2 : Injection Filter** : Pré-filtrage automatisé des documents pour bloquer les tentatives connues d'injection de prompt.
+        - **Couche 3 : Output Verifier** : Controle structurel de la conformité du format JSON et des index textuels.
         """
     )
