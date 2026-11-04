@@ -1,4 +1,5 @@
 import hashlib
+import html
 
 import streamlit as st
 
@@ -32,6 +33,122 @@ DETECTION_METHODS = {
     "Regex + NER local (sans LLM)": "ner",
     "Regex seules (Normées)": "regex",
 }
+
+
+# Configuration des styles par thématique
+THEMATIC_STYLES = {
+    "Identite": {
+        "types": {"PERSON", "PRENOM", "NOM", "DATE_NAISSANCE", "SEXE", "NATIONALITE", "PUBLIC_FIGURE", "RELATIVE"},
+        "bg": "#dbeafe", "border": "#3b82f6", "text": "#1e40af", "label": "🔵 Identité",
+    },
+    "Contact": {
+        "types": {"EMAIL", "TELEPHONE", "ADRESSE_POSTALE", "VILLE", "CODE_POSTAL", "COORDONNEES_GPS", "LOCATION"},
+        "bg": "#d1fae5", "border": "#10b981", "text": "#065f46", "label": "🟢 Contact",
+    },
+    "Finances": {
+        "types": {"IBAN", "CARTE_BANCAIRE", "REMUNERATION", "COMPTE_BANCAIRE"},
+        "bg": "#f3e8ff", "border": "#a855f7", "text": "#6b21a8", "label": "🟣 Finances",
+    },
+    "Officiel": {
+        "types": {"SECURITE_SOCIALE", "PASSEPORT", "CARTE_IDENTITE", "PERMIS_CONDUIRE", "PLAQUE_IMMATRICULATION", "INTERNAL_ID"},
+        "bg": "#fee2e2", "border": "#ef4444", "text": "#991b1b", "label": "🔴 Identifiants",
+    },
+    "Professionnel": {
+        "types": {"ENTREPRISE", "POSTE", "NUMERO_ETUDIANT"},
+        "bg": "#fef3c7", "border": "#f59e0b", "text": "#92400e", "label": "🟡 Emploi / Études",
+    },
+    "Systeme": {
+        "types": {"ADRESSE_IP", "IDENTIFIANT_CONNEXION"},
+        "bg": "#f1f5f9", "border": "#64748b", "text": "#334155", "label": "⚪ Système",
+    },
+}
+
+# Configuration des styles par niveau de confiance
+CONFIDENCE_STYLES = {
+    "certain": {
+        "min": 0.95, "max": 1.01,
+        "bg": "#dcfce7", "border": "#22c55e", "text": "#15803d",
+        "badge": "🟢 Certain (95–100%)",
+    },
+    "contextuel": {
+        "min": 0.80, "max": 0.95,
+        "bg": "#e0e7ff", "border": "#6366f1", "text": "#3730a3",
+        "badge": "🔵 IA Contextuel (80–94%)",
+    },
+    "precaution": {
+        "min": 0.0, "max": 0.80,
+        "bg": "#ffedd5", "border": "#f97316", "text": "#9a3412",
+        "badge": "🟠 Précaution (<80%)",
+    },
+}
+
+
+def resolve_entity_style(pii_type: str, confidence: float, mode: str) -> tuple[dict, str]:
+    """Retourne le style CSS et l'étiquette selon le mode choisi ('thematic' ou 'confidence')."""
+    if mode == "thematic":
+        for _cat, cfg in THEMATIC_STYLES.items():
+            if pii_type in cfg["types"]:
+                return cfg, f"[{pii_type}]"
+        return {"bg": "#f1f5f9", "border": "#94a3b8", "text": "#334155"}, f"[{pii_type}]"
+    else:  # mode == "confidence"
+        conf_pct = f"{confidence * 100:.0f}%"
+        if confidence >= 0.95:
+            return CONFIDENCE_STYLES["certain"], f"[{conf_pct}]"
+        elif confidence >= 0.80:
+            return CONFIDENCE_STYLES["contextuel"], f"[{conf_pct}]"
+        else:
+            return CONFIDENCE_STYLES["precaution"], f"[{conf_pct}]"
+
+
+def build_bimodal_highlighted_html(source_text: str, entities: list[dict], color_mode: str = "thematic") -> str:
+    """Construit le document HTML sécurisé avec surlignage bimodal sans chevauchement."""
+    if not entities:
+        return (
+            f"<div style='white-space: pre-wrap; font-family: monospace; padding: 12px; "
+            f"border: 1px solid #e2e8f0; border-radius: 8px; background-color: #f8fafc;'>"
+            f"{html.escape(source_text)}</div>"
+        )
+
+    # Trier les entités par début croissant
+    sorted_entities = sorted(entities, key=lambda x: x.get("debut", 0))
+
+    html_parts = []
+    cursor = 0
+    for ent in sorted_entities:
+        deb = ent.get("debut", 0)
+        fin = ent.get("fin", 0)
+        if deb < cursor or deb >= len(source_text) or fin > len(source_text):
+            continue
+
+        pii_type = ent.get("type", "PII")
+        conf_val = float(ent.get("confiance", 1.0))
+        detector = ent.get("detecteur", "Inconnu")
+        style, tag = resolve_entity_style(pii_type, conf_val, color_mode)
+
+        # Texte normal précédant
+        html_parts.append(html.escape(source_text[cursor:deb]))
+
+        # Segment surligné avec infobulle descriptive
+        chunk = html.escape(source_text[deb:fin])
+        tooltip = f"Type: {pii_type} | Confiance: {conf_val * 100:.0f}% | Détecteur: {detector}"
+        badge_html = (
+            f"<mark style='background-color: {style["bg"]}; color: {style["text"]}; "
+            f"border: 1px solid {style["border"]}; border-radius: 4px; padding: 2px 5px; margin: 0 1px;' "
+            f"title='{tooltip}'>"
+            f"<strong>{chunk}</strong> "
+            f"<span style='font-size: 0.72em; opacity: 0.85; padding-left: 2px;'>{tag}</span>"
+            f"</mark>"
+        )
+        html_parts.append(badge_html)
+        cursor = fin
+
+    html_parts.append(html.escape(source_text[cursor:]))
+    body = "".join(html_parts)
+    return (
+        f"<div style='white-space: pre-wrap; font-family: -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif; "
+        f"font-size: 0.92rem; line-height: 1.6; max-height: 350px; overflow-y: auto; padding: 12px; "
+        f"border: 1px solid #cbd5e1; border-radius: 8px; background-color: #f8fafc;'>{body}</div>"
+    )
 
 # Layout en 2 colonnes : Saisie & Parametres
 col_input, col_options = st.columns([3, 2])
@@ -197,74 +314,153 @@ if submit_btn:
                 st.error(f"Erreur inattendue de l'API (HTTP {response.get('status_code')}) : {response.get('data')}")
                 st.stop()
 
-        # Affichage des alertes de statut
-        if is_degraded:
-            extra_msg = f"\n\n*Motif : {degraded_reason}*" if degraded_reason else ""
-            used = ", ".join(result_data.get("detecteurs_utilises", [])) or "aucun"
-            st.warning(
-                "**Avertissement : Mode dégradé active**\n\n"
-                "Un détecteur requis par la methode choisie (le LLM en mode Hybride ou Regex + LLM, ou le NER en mode Regex + NER) "
-                "n'a pas pu repondre ou est indisponible. L'application a poursuivi avec les "
-                f"détecteurs disponibles : **{used}**."
-                + extra_msg
-            )
+        st.session_state["last_caviardage_result"] = {
+            "result_data": result_data,
+            "doc_hash": doc_hash,
+            "is_degraded": is_degraded,
+            "degraded_reason": degraded_reason,
+            "source_text": source_text,
+            "document_filename": document_filename,
+        }
 
-        st.success(f"Document caviardé avec succès ! Empreinte SHA-256 : `{doc_hash[:16]}...`")
+# Affichage des résultats persistants
+if "last_caviardage_result" in st.session_state:
+    cached = st.session_state["last_caviardage_result"]
+    res_data = cached["result_data"]
+    res_hash = cached["doc_hash"]
+    res_degraded = cached["is_degraded"]
+    res_reason = cached["degraded_reason"]
+    res_source_text = cached["source_text"]
+    res_filename = cached["document_filename"]
 
-        st.markdown("### 3. Résultats du caviardage")
-
-        tab_compare, tab_pii, tab_export = st.tabs(
-            [
-                "Comparaison Avant / Après",
-                "Entites PII Detectées",
-                "Export & Téléchargement",
-            ]
+    # Affichage des alertes de statut
+    if res_degraded:
+        extra_msg = f"\n\n*Motif : {res_reason}*" if res_reason else ""
+        used = ", ".join(res_data.get("detecteurs_utilises", [])) or "aucun"
+        st.warning(
+            "**Avertissement : Mode dégradé active**\n\n"
+            "Un détecteur requis par la methode choisie (le LLM en mode Hybride ou Regex + LLM, ou le NER en mode Regex + NER) "
+            "n'a pas pu repondre ou est indisponible. L'application a poursuivi avec les "
+            f"détecteurs disponibles : **{used}**."
+            + extra_msg
         )
 
-        with tab_compare:
-            col_orig, col_redacted = st.columns(2)
-            with col_orig:
-                st.markdown("**Texte d'origine :**")
-                st.text_area(
-                    "Texte d'origine", value=source_text, height=350, disabled=True, key="orig_res"
-                )
-            with col_redacted:
-                st.markdown("**Texte caviardé :**")
-                st.text_area(
-                    "Texte caviardé", value=result_data["txt_caviarde"], height=350, key="red_res"
-                )
+    st.success(f"Document caviarde avec succes ! Empreinte SHA-256 : `{res_hash[:16]}...`")
 
-        with tab_pii:
-            piis = result_data.get("pii_detectées", [])
-            st.markdown(f"**Nombre d'entités sensibles identifiées :** `{len(piis)}`")
-            if piis:
-                # Mise en forme dans un tableau
-                table_data = [
-                    {
-                        "Type de PII": p["type"],
-                        "Valeur originale": p.get("valeur", "***"),
-                        "Substitution": p.get("masque", "[MASQUE]"),
-                        "Position": f"[{p.get('debut')}:{p.get('fin')}]",
-                        "Détecteur": p.get("detecteur", "Inconnu"),
-                        "Confiance": f"{float(p.get('confiance', 1.0)) * 100:.0f}%",
-                    }
-                    for p in piis
-                ]
-                st.dataframe(table_data, use_container_width=True)
+    st.markdown("### 3. Résultats du caviardage")
+
+    tab_compare, tab_pii, tab_export = st.tabs(
+        [
+            "Comparaison Avant / Après",
+            "Entites PII Detectées",
+            "Export & Téléchargement",
+        ]
+    )
+
+    with tab_compare:
+        piis = res_data.get("pii_detectees") or res_data.get("pii_detectées") or []
+
+        # Contrôles de surlignage bimodal
+        col_ctrl1, col_ctrl2 = st.columns([1, 2])
+        with col_ctrl1:
+            highlight_enabled = st.toggle(
+                "🎨 Surligner les données personnelles",
+                value=True,
+                key="hl_toggle",
+                help="Colore les données identifiées directement dans le texte d'origine.",
+            )
+        with col_ctrl2:
+            if highlight_enabled and piis:
+                hl_mode = st.radio(
+                    "Mode de coloration :",
+                    ["Par thématique de PII", "Par niveau de confiance"],
+                    horizontal=True,
+                    key="hl_mode_radio",
+                )
             else:
-                st.info("Aucune donnée personnelle n'a été détectée dans le document.")
+                hl_mode = "Par thématique de PII"
 
-        with tab_export:
-            st.markdown("#### Télécharger le document caviardé")
-            st.write(
-                "Le document anonymisé peut être téléchargé directement. Conformément à la politique "
-                "de confidentialité, aucun texte brut n'est conservé en base de donnees."
+        # Légende dynamique des couleurs
+        if highlight_enabled and piis:
+            if hl_mode == "Par thématique de PII":
+                legend_items = " • ".join(
+                    f"<span style='background-color: {s["bg"]}; color: {s["text"]}; border: 1px solid {s["border"]}; "
+                    f"border-radius: 4px; padding: 1px 6px; font-weight: 500; font-size: 0.8rem;'>{s["label"]}</span>"
+                    for s in THEMATIC_STYLES.values()
+                )
+                st.caption(f"**Légende thématique :** {legend_items}", unsafe_allow_html=True)
+            else:
+                legend_items = " • ".join(
+                    f"<span style='background-color: {s["bg"]}; color: {s["text"]}; border: 1px solid {s["border"]}; "
+                    f"border-radius: 4px; padding: 1px 6px; font-weight: 500; font-size: 0.8rem;'>{s["badge"]}</span>"
+                    for s in CONFIDENCE_STYLES.values()
+                )
+                st.caption(f"**Légende de confiance :** {legend_items}", unsafe_allow_html=True)
+
+        col_orig, col_redacted = st.columns(2)
+        with col_orig:
+            st.markdown("**Texte d'origine :**")
+            if highlight_enabled and piis:
+                mode_key = "thematic" if hl_mode == "Par thématique de PII" else "confidence"
+                html_highlighted = build_bimodal_highlighted_html(res_source_text, piis, color_mode=mode_key)
+                st.markdown(html_highlighted, unsafe_allow_html=True)
+            else:
+                st.text_area(
+                    "Texte d'origine", value=res_source_text, height=350, disabled=True, key="orig_res"
+                )
+        with col_redacted:
+            st.markdown("**Texte caviardé :**")
+            st.text_area(
+                "Texte caviardé", value=res_data["txt_caviarde"], height=350, key="red_res"
             )
-            output_filename = f"caviarde_{document_filename}"
-            st.download_button(
-                label=f"Télécharger {output_filename}",
-                data=result_data["txt_caviarde"],
-                file_name=output_filename,
-                mime="text/plain",
-                type="primary",
+
+    with tab_pii:
+        piis = res_data.get("pii_detectees") or res_data.get("pii_detectées") or []
+        st.markdown(f"**Nombre d'entités sensibles identifiées :** `{len(piis)}`")
+
+        # --- Encadré pédagogique explicatif sur l'indice de confiance ---
+        with st.expander("ℹ️ Comprendre l'indice de confiance et les choix d'anonymisation", expanded=False):
+            st.markdown(
+                """
+                **L'indice de confiance (70% à 100%)** reflète le niveau de certitude du système dans l'identification d'une donnée personnelle (PII).
+
+                * 🟢 **95% à 100% — Certitude absolue (Normes officielles) :**
+                  Données validées par des contrôles d'intégrité stricts (format officiel d'email/téléphone, clé de contrôle de carte bancaire, IBAN ou numéro de Sécurité sociale).
+                * 🔵 **80% à 94% — Confiance contextuelle élevée (IA souveraine & Sémantique) :**
+                  Noms, prénoms, fonctions professionnelles ou entreprises repérés par nos modèles linguistiques locaux selon le contexte de la phrase.
+                * 🟠 **70% à 79% — Alerte & Caviardage de précaution (Protection maximale) :**
+                  Chaîne ressemblant fortement à un identifiant personnel mais comportant une possible anomalie formelle ou clé invalide.
+                """
             )
+
+        if piis:
+            # Mise en forme dans un tableau
+            table_data = [
+                {
+                    "Type de PII": p["type"],
+                    "Valeur originale": p.get("valeur", "***"),
+                    "Substitution": p.get("masque", "[MASQUE]"),
+                    "Position": f"[{p.get('debut')}:{p.get('fin')}]",
+                    "Détecteur": p.get("detecteur", "Inconnu"),
+                    "Confiance": f"{float(p.get('confiance', 1.0)) * 100:.0f}%",
+                }
+                for p in piis
+            ]
+            st.dataframe(table_data, use_container_width=True)
+        else:
+            st.info("Aucune donnée personnelle n'a été détectée dans le document.")
+
+    with tab_export:
+        st.markdown("#### Télécharger le document caviardé")
+        st.write(
+            "Le document anonymisé peut être téléchargé directement. Conformément à la politique "
+            "de confidentialité, aucun texte brut n'est conservé en base de donnees."
+        )
+        output_filename = f"caviarde_{res_filename}"
+        st.download_button(
+            label=f"Télécharger {output_filename}",
+            data=res_data["txt_caviarde"],
+            file_name=output_filename,
+            mime="text/plain",
+            type="primary",
+        )
