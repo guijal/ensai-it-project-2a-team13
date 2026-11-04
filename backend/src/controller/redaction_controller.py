@@ -37,11 +37,11 @@ class SanitizeRequest(BaseModel):
         description="Nom du fichier source pour la traçabilité",
         examples=["rapport_annuel.txt"],
     )
-    detection_method: Literal["hybrid", "ner", "regex"] = Field(
+    detection_method: Literal["hybrid", "ner", "regex", "llm"] = Field(
         default="hybrid",
         description=(
             "Méthode de détection souhaitée : 'hybrid' combine détection Regex, LLM souverain et "
-            "NER local (si son modèle est installé), 'ner' combine Regex et NER sans appeler le LLM, "
+            "NER local (si son modèle est installé), 'llm' combine Regex et LLM sans appeler le NER, 'ner' combine Regex et NER sans appeler le LLM, "
             "'regex' utilise uniquement les expressions régulières haute fidélité."
         ),
         examples=["hybrid"],

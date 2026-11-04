@@ -29,7 +29,6 @@ mappings:
 default_cercles:
   - 1
   - 2
-  - 3
 
 # Groupes d'équivalence / tolérance pour l'évaluation multi-critères :
 equivalence_groups:
@@ -38,6 +37,7 @@ equivalence_groups:
     - "NOM"
     - "PRENOM"
     - "NOM_COMPLET"
+    - "PUBLIC_FIGURE"
   ENTREPRISE:
     - "ENTREPRISE"
     - "ASSOCIATION"

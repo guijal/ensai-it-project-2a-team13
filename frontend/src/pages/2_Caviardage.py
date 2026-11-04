@@ -28,6 +28,7 @@ st.markdown("---")
 # Libelle affiche -> valeur attendue par l'API (champ detection_method)
 DETECTION_METHODS = {
     "Hybride (Regex + LLM + NER)": "hybrid",
+    "Regex + LLM (sans NER)": "llm",
     "Regex + NER local (sans LLM)": "ner",
     "Regex seules (Normees)": "regex",
 }
@@ -102,6 +103,7 @@ with col_options:
             list(DETECTION_METHODS),
             help=(
                 "Hybride : combine les motifs stricts (IBAN, NIR, etc.), le LLM et le NER pour le texte libre (noms, adresses).\n"
+                "Regex + LLM : combine les motifs stricts et le LLM pour le texte libre, sans passer par le modele NER local.\n"
                 "Regex + NER : modele de reconnaissance d'entites local (spaCy), rapide et sans appel au LLM.\n"
                 "Regex seules : deterministe et ultra-rapide, sans appel au modele de langage."
             ),
@@ -201,7 +203,7 @@ if submit_btn:
             used = ", ".join(result_data.get("detecteurs_utilises", [])) or "aucun"
             st.warning(
                 "**Avertissement : Mode degrade active**\n\n"
-                "Un detecteur requis par la methode choisie (le LLM, ou le NER en mode Regex + NER) "
+                "Un detecteur requis par la methode choisie (le LLM en mode Hybride ou Regex + LLM, ou le NER en mode Regex + NER) "
                 "n'a pas pu repondre ou est indisponible. L'application a poursuivi avec les "
                 f"detecteurs disponibles : **{used}**."
                 + extra_msg

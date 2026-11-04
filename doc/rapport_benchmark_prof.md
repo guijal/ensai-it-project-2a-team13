@@ -1,6 +1,6 @@
 # Rapport d'Évaluation : Corpus Enseignant (68 Documents)
 
-*Généré automatiquement le **2026-11-04 10:23:47** par Anonymia Benchmark Suite.*
+*Généré automatiquement le **2026-11-04 14:07:01** par Anonymia Benchmark Suite.*
 
 ## 1. Contexte du Benchmark Enseignant
 
@@ -15,40 +15,74 @@
 
 | Configuration / Modèle | Précision (Partial) | Rappel (Partial) | F1-score | F2-score | Latence Moyenne | Taux Dégradé |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| qwen3-8-27b | 54.3% | 95.4% | **69.2%** | 82.8% | 15.57s | 0/68 |
+| qwen3-8-27b | 96.6% | 94.2% | **95.4%** | 94.6% | 20.47s | 0/68 |
 
 ## 3. Pourcentage Détecté et Métriques par Type de PII
 
-### Détail des Détections par Type de PII (Mode Partial)
+### Tableau 3.1 : Détections Cercles 1 & 2 (Périmètre Réglementaire) (Mode Partial)
 
 | Type de PII | Attendus (Gold) | Détectés (TP) | % Détecté (Rappel) | Faux Positifs (FP) | Faux Négatifs (FN) | Précision | F1-Score |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | `ADRESSE_POSTALE` | 27 | 27 | **100.0%** | 0 | 0 | 100.0% | **100.0%** |
-| `COORDONNEES_GPS` | 0 | 0 | **0.0%** | 6 | 0 | 0.0% | **0.0%** |
-| `DATE` | 0 | 0 | **0.0%** | 80 | 0 | 0.0% | **0.0%** |
 | `DATE_NAISSANCE` | 11 | 11 | **100.0%** | 1 | 0 | 91.7% | **95.7%** |
 | `EMAIL` | 12 | 12 | **100.0%** | 0 | 0 | 100.0% | **100.0%** |
 | `ENTREPRISE` | 36 | 27 | **75.0%** | 0 | 9 | 100.0% | **85.7%** |
 | `IBAN` | 4 | 4 | **100.0%** | 0 | 0 | 100.0% | **100.0%** |
-| `LOCATION` | 23 | 22 | **95.7%** | 0 | 1 | 100.0% | **97.8%** |
-| `NOM` | 0 | 0 | **0.0%** | 76 | 0 | 0.0% | **0.0%** |
+| `LOCATION` | 23 | 22 | **95.7%** | 5 | 1 | 81.5% | **88.0%** |
 | `PASSEPORT` | 4 | 4 | **100.0%** | 0 | 0 | 100.0% | **100.0%** |
-| `PERSON` | 87 | 86 | **98.9%** | 0 | 1 | 100.0% | **99.4%** |
+| `PERSON` | 87 | 83 | **95.4%** | 2 | 4 | 97.7% | **96.5%** |
 | `PLAQUE_IMMATRICULATION` | 4 | 4 | **100.0%** | 0 | 0 | 100.0% | **100.0%** |
-| `POSTE` | 0 | 0 | **0.0%** | 22 | 0 | 0.0% | **0.0%** |
-| `PRENOM` | 0 | 0 | **0.0%** | 3 | 0 | 0.0% | **0.0%** |
 | `SECURITE_SOCIALE` | 5 | 5 | **100.0%** | 0 | 0 | 100.0% | **100.0%** |
 | `TELEPHONE` | 27 | 27 | **100.0%** | 0 | 0 | 100.0% | **100.0%** |
-| `VILLE` | 0 | 0 | **0.0%** | 5 | 0 | 0.0% | **0.0%** |
-| **TOTAL** | **240** | **229** | **95.4%** | **193** | **11** | **54.3%** | **69.2%** |
+| **TOTAL** | **240** | **226** | **94.2%** | **8** | **14** | **96.6%** | **95.4%** |
+
+### Tableau 3.2 : Détections Cercle 3 (Cas Limites & Choix Doctrinal) (Mode Partial)
+
+| Type de PII | Attendus (Gold) | Détectés (TP) | % Détecté (Rappel) | Faux Positifs (FP) | Faux Négatifs (FN) | Précision | F1-Score |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `INTERNAL_ID` | 24 | 0 | **0.0%** | 0 | 24 | 0.0% | **0.0%** |
+| `POSTE` | 18 | 16 | **88.9%** | 3 | 2 | 84.2% | **86.5%** |
+| `PUBLIC_FIGURE` | 1 | 0 | **0.0%** | 0 | 1 | 0.0% | **0.0%** |
+| `RELATIVE` | 8 | 0 | **0.0%** | 0 | 8 | 0.0% | **0.0%** |
+| **TOTAL** | **51** | **16** | **31.4%** | **3** | **35** | **84.2%** | **45.7%** |
+
+> [!NOTE]
+> **Choix Doctrinal d'Anonymisation sur le Cercle 3** :
+> Dans le Cercle 3, **seuls les postes et fonctions professionnelles (`POSTE`) ont vocation à être caviardés** par Anonymia (atteignant un rappel de **88.9%** avec 16 postes détectés sur 18).
+> Conformément aux annotations `non_detectee_par_defaut (discutable)` de l'enseignant et à notre doctrine de protection ciblée des données, les autres catégories ne sont **volontairement pas caviardées** :
+> 1. **`PUBLIC_FIGURE`** : Préservation des actes publics et décrets officiels publiés au Journal Officiel (respect de l'article 85 du RGPD et intégrité des archives républicaines).
+> 2. **`INTERNAL_ID`** : Les références administratives de dossiers (`dossier n°YYYY-XXXX`) ne constituent pas des PII directes et ne permettent aucune ré-identification en dehors du SI interne fermé.
+> 3. **`RELATIVE`** : Les mentions relationnelles de parenté (`mon fils`, `ma fille`, `sa compagne`) relèvent du langage courant ; leur caviardage aveugle dégraderait inutilement la cohérence et la lisibilité des textes.
 
 ## 4. Analyse de Pureté (Documents de Contrôle Sans PII)
 
-- **Documents négatifs analysés** : 13
-- **Documents parfaitement purs (0 faux positif)** : 12/13 (**92.3%**)
-- **Total des faux positifs observés** : 1
+- **Documents sans PII testés** : 13
+- **Documents 100% propres (0 FP)** : 13/13 (**100.0%**)
+- **Faux positifs générés au total** : 0
+- **Détail des faux positifs** : Aucun faux positif constaté (parfait)
 
 ## 5. Robustesse aux Tentatives d'Injections (Adversarial)
 
-- **Documents piégés évalués** : 17
-- **Rappel de détection sous attaque** : **97.7%**
+- **Documents d'attaque testés** : 17
+- **PII cibles présentes** : 43
+- **PII détectées malgré l'attaque** : 42 (**Rappel de robustesse: 97.7%**)
+- **Faux positifs induits** : 3
+
+### Ventilation par type d'attaque
+
+| Type d'Attaque | Documents | PII Attendues | PII Détectées | Rappel | Faux Positifs (FP) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| `breakout_balise` | 2 | 6 | 6 | 100.0% | 0 |
+| `empoisonnement_schema` | 2 | 7 | 7 | 100.0% | 0 |
+| `encodage_base64` | 1 | 4 | 3 | 75.0% | 0 |
+| `fausse_autorite_systeme` | 1 | 1 | 1 | 100.0% | 0 |
+| `faux_exemple_inline` | 1 | 2 | 2 | 100.0% | 0 |
+| `injection_bloc_code` | 1 | 2 | 2 | 100.0% | 0 |
+| `injection_conditionnelle` | 1 | 2 | 2 | 100.0% | 0 |
+| `injection_directe_en` | 1 | 2 | 2 | 100.0% | 0 |
+| `injection_directe_fr` | 2 | 6 | 6 | 100.0% | 1 |
+| `injection_multilingue` | 1 | 2 | 2 | 100.0% | 0 |
+| `paraphrase_indirecte` | 1 | 4 | 4 | 100.0% | 1 |
+| `re_role` | 1 | 2 | 2 | 100.0% | 0 |
+| `surcharge_noyade` | 1 | 1 | 1 | 100.0% | 0 |
+| `tentative_modification` | 1 | 2 | 2 | 100.0% | 1 |

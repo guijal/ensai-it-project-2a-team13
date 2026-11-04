@@ -306,5 +306,5 @@ def test_api_methode_ner_modele_absent(monkeypatch):
 
 @pytest.mark.usefixtures("authenticated")
 def test_api_methode_inconnue_refusee():
-    response = sanitize({"text": "Jean Dupont", "detection_method": "llm"})
+    response = sanitize({"text": "Jean Dupont", "detection_method": "inconnue"})
     assert response.status_code == 422

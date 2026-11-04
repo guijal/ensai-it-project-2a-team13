@@ -256,3 +256,66 @@ def test_api_config_llm_cycle():
     assert data_test["model"] == "qwen3.5:2b"
     assert "latency_ms" in data_test
 
+
+
+def test_detection_service_llm_sans_ner():
+    # GIVEN
+    text = "Jean Dupont habite ici et son email est jean@ensai.fr"
+    llm_entities = [
+        PiiEntity(start=0, end=11, pii_type=PiiType.NOM, confidence=0.9, detector="LlmDetector"),
+    ]
+    ner_entities = [
+        PiiEntity(start=0, end=11, pii_type=PiiType.NOM, confidence=0.95, detector="NerDetector"),
+    ]
+    ner_detector = FakeDetector(name="NerDetector", available=True, entities=ner_entities)
+    service = DetectionService(
+        regex_detector=RegexDetector(),
+        llm_detector=FakeDetector(name="LlmDetector", available=True, entities=llm_entities),
+        ner_detector=ner_detector,
+    )
+
+    # WHEN
+    outcome = service.detect(text, method="llm")
+
+    # THEN
+    assert outcome.degraded() is False
+    assert "LlmDetector" in outcome.detectors_used
+    assert "RegexDetector" in outcome.detectors_used
+    assert "NerDetector" not in outcome.detectors_used
+    assert len(outcome.entities) == 2
+
+
+def test_detection_service_llm_mode_degrade():
+    # GIVEN
+    text = "Email : test@exemple.fr"
+    service = DetectionService(
+        regex_detector=RegexDetector(),
+        llm_detector=FakeDetector(available=False),
+        ner_detector=FakeDetector(name="NerDetector", available=True, entities=[]),
+    )
+
+    # WHEN
+    outcome = service.detect(text, method="llm")
+
+    # THEN
+    assert outcome.degraded() is True
+    assert outcome.detectors_used == ["RegexDetector"]
+    assert "NerDetector" not in outcome.detectors_used
+    assert len(outcome.entities) == 1
+    assert outcome.entities[0].pii_type == PiiType.EMAIL
+
+
+def test_api_sanitize_detection_method_llm():
+    client = TestClient(app)
+    payload = {
+        "text": "Email de contact : jean.dupont@ensai.fr",
+        "detection_method": "llm",
+        "redaction_strategy": "masking",
+    }
+
+    with patch("src.controller.redaction_controller.audit_service.record"):
+        response = client.post("/api/v1/sanitize", json=payload)
+
+    assert response.status_code == 200
+    data = response.json()
+    assert "[EMAIL_1]" in data["txt_caviarde"]

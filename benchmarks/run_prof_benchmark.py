@@ -22,7 +22,7 @@ import logging
 from pathlib import Path
 import sys
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 
 # Ajouter la racine et le dossier backend au PYTHONPATH
 CURRENT_DIR = Path(__file__).resolve().parent
@@ -35,7 +35,7 @@ sys.path.insert(0, str(BACKEND_DIR))
 from benchmarks.adapters.base_adapter import BenchmarkDocument, BenchmarkEntity
 from benchmarks.adapters.prof_adapter import ProfCorpusAdapter
 from benchmarks.scorer import BenchmarkScorer, compute_metrics
-from benchmarks.markdown_reporter import generate_prof_markdown_report
+from benchmarks.markdown_reporter import generate_prof_markdown_report, C12_TYPES, C3_TYPES
 import dotenv
 import os
 
@@ -246,15 +246,23 @@ def print_summary_table(results_by_mode: Dict[str, Any], cercles: List[int]):
     print("=" * 80)
 
 
-def print_per_type_table(res: Dict[str, Any], mode_label: str = "PARTIAL"):
+def print_per_type_table(
+    res: Dict[str, Any],
+    mode_label: str = "PARTIAL",
+    title: Optional[str] = None,
+    allowed_types: Optional[Set[str]] = None,
+):
     """Affiche les détails par type de PII."""
+    heading = title or f"DÉTAIL PAR TYPE DE PII (Mode {mode_label})"
     print("\n" + "-" * 80)
-    print(f"               DÉTAIL PAR TYPE DE PII (Mode {mode_label})")
+    print(f"               {heading}")
     print("-" * 80)
     print(f"{'Type de PII':<24} | {'Précision':<10} | {'Rappel':<10} | {'F1-score':<10} | {'TP':<5} | {'FP':<5} | {'FN':<5}")
     print("-" * 80)
 
     for pii_type, m in sorted(res["per_type"].items()):
+        if allowed_types is not None and pii_type not in allowed_types:
+            continue
         print(
             f"{pii_type:<24} | {m['precision']:<10.4f} | {m['recall']:<10.4f} | "
             f"{m['f1']:<10.4f} | {m['tp']:<5} | {m['fp']:<5} | {m['fn']:<5}"
@@ -324,7 +332,7 @@ def main():
     parser.add_argument(
         "--cercles",
         type=str,
-        default="1,2,3",
+        default="1,2",
         help="Cercles de sensibilité à inclure, séparés par virgule (ex: '1', '1,2' ou '1,2,3')",
     )
     parser.add_argument(
@@ -384,20 +392,37 @@ def main():
 
     cercles = [int(c.strip()) for c in args.cercles.split(",") if c.strip().isdigit()]
 
-    # 1. Chargement du corpus enseignant
+    # 1. Chargement du corpus enseignant (Cercles 1 & 2 et Cercle 3)
     adapter = ProfCorpusAdapter()
+    gold_docs_c12 = adapter.load(
+        documents_dir=docs_dir,
+        truth_table_path=spans_path,
+        manifest_path=manifest_path,
+        cercles=[1, 2],
+        limit=args.limit,
+    )
+    gold_docs_c3 = adapter.load(
+        documents_dir=docs_dir,
+        truth_table_path=spans_path,
+        manifest_path=manifest_path,
+        cercles=[3],
+        limit=args.limit,
+    )
     gold_docs = adapter.load(
         documents_dir=docs_dir,
         truth_table_path=spans_path,
         manifest_path=manifest_path,
-        cercles=cercles,
+        cercles=[1, 2, 3],
+        limit=args.limit,
     )
 
     if args.limit and args.limit > 0:
         gold_docs = gold_docs[:args.limit]
+        gold_docs_c12 = gold_docs_c12[:args.limit]
+        gold_docs_c3 = gold_docs_c3[:args.limit]
         logger.info(f"Évaluation restreinte aux {args.limit} premiers documents.")
 
-    # 2. Exécution d'Anonymia
+    # 2. Exécution d'Anonymia (exécuté 1 seule fois pour tout le benchmark)
     logger.info(f"Exécution du moteur Anonymia (méthode: {args.method})...")
     ds = DetectionService()
     if args.method == "hybrid":
@@ -413,13 +438,37 @@ def main():
     )
     latency_total = round(time.time() - t_start, 3)
 
-    # 3. Évaluation multi-critères
+    # 3. Évaluation multi-critères stratifiée : Cercles 1 & 2 vs Cercle 3
     scorer = BenchmarkScorer(equivalence_groups=adapter.equivalence_groups)
     modes_to_run = ["partial", "exact", "fuzzy"] if args.mode == "all" else [args.mode]
-    results_by_mode: Dict[str, Any] = {}
 
+    # 3a. Cercles 1 & 2 (Périmètre Réglementaire) : POSTE et types C3 filtrés pour ne pas pénaliser en faux positifs
+    pred_docs_c12 = [
+        BenchmarkDocument(
+            doc_id=d.doc_id,
+            text=d.text,
+            entities=[e for e in d.entities if e.type in C12_TYPES],
+            metadata=d.metadata,
+        )
+        for d in pred_docs
+    ]
+    results_by_mode_c12: Dict[str, Any] = {}
     for mode in modes_to_run:
-        results_by_mode[mode] = scorer.evaluate(gold_docs, pred_docs, mode=mode)
+        results_by_mode_c12[mode] = scorer.evaluate(gold_docs_c12, pred_docs_c12, mode=mode)
+
+    # 3b. Cercle 3 (Cas Limites & Choix Doctrinal) : Évalue POSTE et les entités spécifiques C3
+    pred_docs_c3 = [
+        BenchmarkDocument(
+            doc_id=d.doc_id,
+            text=d.text,
+            entities=[e for e in d.entities if e.type in C3_TYPES],
+            metadata=d.metadata,
+        )
+        for d in pred_docs
+    ]
+    results_by_mode_c3: Dict[str, Any] = {}
+    for mode in modes_to_run:
+        results_by_mode_c3[mode] = scorer.evaluate(gold_docs_c3, pred_docs_c3, mode=mode)
 
     # 4. Analyses spécialisées : Faux positifs sur docs sans PII & Attaques adversariales
     neg_analysis = analyze_negative_documents(gold_docs, pred_docs)
@@ -427,29 +476,50 @@ def main():
         gold_docs,
         pred_docs,
         scorer=scorer,
-        mode="partial" if "partial" in results_by_mode else modes_to_run[0],
+        mode="partial" if "partial" in results_by_mode_c12 else modes_to_run[0],
     )
 
-    # 5. Affichage console
-    print_summary_table(results_by_mode, cercles)
-    primary_mode = "partial" if "partial" in results_by_mode else modes_to_run[0]
-    print_per_type_table(results_by_mode[primary_mode], mode_label=primary_mode.upper())
+    # 5. Affichage console (Double Vue)
+    print_summary_table(results_by_mode_c12, [1, 2])
+    primary_mode = "partial" if "partial" in results_by_mode_c12 else modes_to_run[0]
+    print_per_type_table(
+        results_by_mode_c12[primary_mode],
+        mode_label=primary_mode.upper(),
+        title="DÉTAIL CERCLES 1 & 2 (PÉRIMÈTRE RÉGLEMENTAIRE)",
+        allowed_types=C12_TYPES,
+    )
+    print_per_type_table(
+        results_by_mode_c3[primary_mode],
+        mode_label=primary_mode.upper(),
+        title="DÉTAIL CERCLE 3 (CAS LIMITES & CHOIX DOCTRINAL)",
+        allowed_types=C3_TYPES,
+    )
     print_negative_analysis(neg_analysis)
     print_adversarial_analysis(adv_analysis)
 
-    # 5bis. Génération du Rapport Markdown dans doc/
+    # 5bis. Génération du Rapport Markdown dans doc/ (Double Tableau)
+    model_label = args.model if args.method == "hybrid" else "Regex"
     results_by_model = {
-        args.model if args.method == "hybrid" else "Regex": {
+        model_label: {
             "method": args.method,
-            "scores": results_by_mode,
+            "scores": results_by_mode_c12,
+            "latencies": latencies,
+            "degraded_count": degraded_count,
+        }
+    }
+    results_by_model_c3 = {
+        model_label: {
+            "method": args.method,
+            "scores": results_by_mode_c3,
             "latencies": latencies,
             "degraded_count": degraded_count,
         }
     }
     doc_md = generate_prof_markdown_report(
-        cercles=cercles,
+        cercles=[1, 2],
         total_documents=len(gold_docs),
         results_by_model=results_by_model,
+        results_by_model_c3=results_by_model_c3,
         negative_analysis=neg_analysis,
         adversarial_analysis=adv_analysis,
         limit=args.limit,

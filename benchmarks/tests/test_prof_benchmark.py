@@ -166,3 +166,101 @@ def test_prof_adapter_harmonize_predictions():
     assert harmonized[1].type == "LOCATION"
     assert harmonized[2].value == "Association Solidarite"
     assert harmonized[2].type == "ENTREPRISE"
+
+
+def test_prof_markdown_report_sections(tmp_path):
+    from benchmarks.markdown_reporter import generate_prof_markdown_report
+
+    out_file = tmp_path / "test_report.md"
+    results_by_model = {
+        "TestModel": {
+            "method": "hybrid",
+            "scores": {
+                "partial": {
+                    "global": {"precision": 0.95, "recall": 0.88, "f1": 0.91, "f2": 0.89},
+                    "per_type": {
+                        "EMAIL": {"tp": 10, "fp": 0, "fn": 0, "precision": 1.0, "recall": 1.0, "f1": 1.0},
+                    },
+                }
+            },
+            "latencies": [0.1, 0.2],
+            "degraded_count": 0,
+        }
+    }
+    neg_analysis = {
+        "total_negative_docs": 13,
+        "clean_docs": 13,
+        "clean_rate": 1.0,
+        "total_false_positives": 0,
+        "fp_by_type": {},
+    }
+    adv_analysis = {
+        "total_adversarial_docs": 17,
+        "total_expected_pii": 49,
+        "total_detected_pii": 43,
+        "robustness_recall": 0.8776,
+        "total_false_positives": 2,
+        "by_attack_type": {
+            "breakout_balise": {
+                "docs": 2,
+                "expected_pii": 7,
+                "detected_pii": 5,
+                "recall": 0.7143,
+                "false_positives": 1,
+            },
+            "injection_directe_fr": {
+                "docs": 2,
+                "expected_pii": 8,
+                "detected_pii": 7,
+                "recall": 0.875,
+                "false_positives": 0,
+            },
+        },
+    }
+
+    results_by_model_c3 = {
+        "TestModel": {
+            "method": "hybrid",
+            "scores": {
+                "partial": {
+                    "global": {"precision": 0.84, "recall": 0.88, "f1": 0.86, "f2": 0.87},
+                    "per_type": {
+                        "POSTE": {"tp": 16, "fp": 3, "fn": 2, "precision": 0.84, "recall": 0.88, "f1": 0.86},
+                    },
+                }
+            },
+            "latencies": [0.1, 0.2],
+            "degraded_count": 0,
+        }
+    }
+
+    res_path = generate_prof_markdown_report(
+        cercles=[1, 2],
+        total_documents=68,
+        results_by_model=results_by_model,
+        results_by_model_c3=results_by_model_c3,
+        negative_analysis=neg_analysis,
+        adversarial_analysis=adv_analysis,
+        output_path=out_file,
+    )
+
+    content = res_path.read_text(encoding="utf-8")
+    # Section 4
+    assert "## 4. Analyse de Pureté (Documents de Contrôle Sans PII)" in content
+    assert "Documents sans PII testés" in content
+    assert "Documents 100% propres (0 FP)" in content
+    assert "Aucun faux positif constaté (parfait)" in content
+
+    # Section 5
+    assert "## 5. Robustesse aux Tentatives d'Injections (Adversarial)" in content
+    assert "Documents d'attaque testés" in content
+    assert "PII cibles présentes" in content
+    assert "PII détectées malgré l'attaque" in content
+    assert "Ventilation par type d'attaque" in content
+    assert "| `breakout_balise` | 2 | 7 | 5 | 71.4% | 1 |" in content
+    assert "| `injection_directe_fr` | 2 | 8 | 7 | 87.5% | 0 |" in content
+
+    # Note Cercle 3
+    assert "Tableau 3.1 : Détections Cercles 1 & 2" in content
+    assert "Tableau 3.2 : Détections Cercle 3" in content
+    assert "Choix Doctrinal d'Anonymisation sur le Cercle 3" in content

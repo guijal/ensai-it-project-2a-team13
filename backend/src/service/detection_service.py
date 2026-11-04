@@ -170,7 +170,7 @@ class DetectionService:
 
     def detect(self, text: str, method: str = "hybrid", user_id: int | None = None) -> DetectionOutcome:
         """
-        Détecte les PII dans le texte selon la méthode choisie : 'hybrid' (Regex, LLM et NER),
+        Détecte les PII dans le texte selon la méthode choisie : 'hybrid' (Regex, LLM et NER), 'llm' (Regex et LLM, sans NER),
         'ner' (Regex et NER, sans LLM) ou 'regex'.
         Version synchrone.
         """
@@ -189,6 +189,41 @@ class DetectionService:
             return self._ner_outcome(self.regex_detector.detect(text), self._detect_ner(text))
 
         detector = self._resolve_llm_detector(user_id)
+
+        if method == "llm":
+            regex_entities: list[PiiEntity] = []
+            llm_entities: list[PiiEntity] = []
+            is_degraded = False
+            detectors_used = [self.regex_detector.name]
+
+            try:
+                regex_entities = self.regex_detector.detect(text)
+            except Exception as e:
+                logger.error("Erreur inattendue lors de la détection Regex: %s", e)
+
+            degraded_reason = None
+            if not detector.is_available():
+                logger.warning("Le modèle LLM est indisponible. Bascule automatique en mode dégradé (sans LLM).")
+                is_degraded = True
+                degraded_reason = "Le service LLM est indisponible ou le modèle n'est pas encore téléchargé dans Ollama."
+            else:
+                try:
+                    llm_entities = detector.detect(text)
+                    detectors_used.append(detector.name)
+                except Exception as e:
+                    logger.warning(
+                        "Échec de l'appel LLM (%s). Bascule automatique en mode dégradé (sans LLM).", e
+                    )
+                    is_degraded = True
+                    degraded_reason = str(e)
+
+            merged_entities = self._merge_entities(regex_entities, llm_entities, [])
+            return DetectionOutcome(
+                entities=merged_entities,
+                detectors_used=detectors_used,
+                is_degraded=is_degraded,
+                degraded_reason=degraded_reason,
+            )
 
         # Méthode hybride
         regex_entities: list[PiiEntity] = []
@@ -256,6 +291,46 @@ class DetectionService:
                 asyncio.to_thread(self._detect_ner, text),
             )
             return self._ner_outcome(regex_entities, ner_result)
+
+        if method == "llm":
+            detector = self._resolve_llm_detector(user_id)
+            if not detector.is_available():
+                logger.warning("LLM non disponible au démarrage de l'analyse, mode dégradé.")
+                regex_entities = await asyncio.to_thread(self.regex_detector.detect, text)
+                return DetectionOutcome(
+                    entities=regex_entities,
+                    detectors_used=[self.regex_detector.name],
+                    is_degraded=True,
+                    degraded_reason="Le service LLM est injoignable ou le modèle n'est pas installé dans Ollama.",
+                )
+
+            regex_task = asyncio.to_thread(self.regex_detector.detect, text)
+            llm_task = asyncio.to_thread(detector.detect, text)
+
+            results = await asyncio.gather(regex_task, llm_task, return_exceptions=True)
+            regex_res, llm_res = results
+
+            regex_entities = regex_res if isinstance(regex_res, list) else []
+            detectors_used = [self.regex_detector.name]
+            is_degraded = False
+            degraded_reason = None
+
+            if isinstance(llm_res, list):
+                llm_entities = llm_res
+                detectors_used.append(detector.name)
+            else:
+                logger.warning("Erreur lors de l'appel LLM asynchrone (%s), bascule en mode dégradé.", llm_res)
+                llm_entities = []
+                is_degraded = True
+                degraded_reason = str(llm_res)
+
+            merged_entities = self._merge_entities(regex_entities, llm_entities, [])
+            return DetectionOutcome(
+                entities=merged_entities,
+                detectors_used=detectors_used,
+                is_degraded=is_degraded,
+                degraded_reason=degraded_reason,
+            )
 
         detector = self._resolve_llm_detector(user_id)
 

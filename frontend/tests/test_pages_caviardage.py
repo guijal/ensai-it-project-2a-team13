@@ -168,3 +168,59 @@ def test_caviardage_backend_unreachable_shows_error_not_injection_alert():
     assert at.error
     assert any("Impossible de joindre le backend FastAPI" in str(e.value) for e in at.error)
     assert not any("ALERTE SECURITE" in str(e.value) for e in at.error)
+
+
+def test_caviardage_submission_with_regex_llm_method():
+    """Vérifie que la méthode 'Regex + LLM (sans NER)' transmet bien detection_method='llm' à l'API."""
+    at = AppTest.from_file(CAVIARDAGE_PAGE_PATH, default_timeout=10)
+    at.session_state["access_token"] = "valid_token"
+    at.session_state["user_role"] = "utilisateur"
+    at.session_state["current_user"] = {
+        "user_id": 3,
+        "email": "agent.redaction@ensai.fr",
+        "role": "utilisateur",
+        "prenom": "Camille",
+        "nom": "Martin",
+        "organisation": "ENSAI",
+    }
+    at.run()
+
+    assert at.text_area
+    at.text_area[0].set_value("Mon email est agent.redaction@ensai.fr")
+
+    # Sélectionner la méthode 'Regex + LLM (sans NER)'
+    radio_method = next(r for r in at.radio if "Methode de detection" in r.label)
+    radio_method.set_value("Regex + LLM (sans NER)")
+
+    mock_response = {
+        "status_code": 200,
+        "data": {
+            "txt_caviarde": "Mon email est [EMAIL_1]",
+            "pii_detectees": [
+                {
+                    "type": "EMAIL",
+                    "valeur": "agent.redaction@ensai.fr",
+                    "masque": "[EMAIL_1]",
+                    "debut": 13,
+                    "fin": 38,
+                    "detecteur": "RegexDetector",
+                    "confiance": 1.0,
+                }
+            ],
+            "doc_hash": "dummyhash456",
+            "latence_ms": 15,
+            "mode_degrade": False,
+            "detecteurs_utilises": ["RegexDetector", "LlmDetector"],
+        },
+    }
+
+    with patch("utils.api_client.api_client.post", return_value=mock_response) as mock_post:
+        btn = next(b for b in at.button if "Lancer le caviardage" in b.label)
+        btn.click().run()
+
+        assert mock_post.called
+        payload = mock_post.call_args[1].get("json", {})
+        assert payload.get("detection_method") == "llm"
+
+    assert not at.exception
+    assert at.success
