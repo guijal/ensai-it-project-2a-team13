@@ -150,8 +150,8 @@ def main():
     parser.add_argument(
         "--cercles",
         type=str,
-        default="1,2",
-        help="Cercles de sensibilité pour le corpus enseignant (ex: '1,2' ou '1,2,3')",
+        default="1,2,3",
+        help="Cercles de sensibilité pour le corpus enseignant (défaut: '1,2,3')",
     )
 
     args, extra_args = parser.parse_known_args()

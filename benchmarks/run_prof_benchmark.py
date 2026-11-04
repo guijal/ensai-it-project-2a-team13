@@ -97,11 +97,12 @@ def run_anonymia_detection(
                 )
             )
 
+        harmonized_entities = ProfCorpusAdapter.harmonize_predictions(pred_entities, doc.text)
         pred_docs.append(
             BenchmarkDocument(
                 doc_id=doc.doc_id,
                 text=doc.text,
-                entities=pred_entities,
+                entities=harmonized_entities,
                 metadata={
                     "method": method,
                     "is_degraded": outcome.is_degraded,
@@ -323,7 +324,7 @@ def main():
     parser.add_argument(
         "--cercles",
         type=str,
-        default="1,2",
+        default="1,2,3",
         help="Cercles de sensibilité à inclure, séparés par virgule (ex: '1', '1,2' ou '1,2,3')",
     )
     parser.add_argument(

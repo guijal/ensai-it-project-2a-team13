@@ -14,12 +14,12 @@ mappings:
   LICENSE_PLATE: "PLAQUE_IMMATRICULATION"
   ADDRESS_FULL: "ADRESSE_POSTALE"
 
-  # Cercle 2 : Sensibilité moyenne (Par défaut, désactivable)
+  # Cercle 2 : Sensibilité moyenne (Par défaut)
   DATE_OF_BIRTH: "DATE_NAISSANCE"
   LOCATION: "LOCATION"
   ORG: "ENTREPRISE"
 
-  # Cercle 3 : Contextuel / Discutable (Non détecté par défaut)
+  # Cercle 3 : Contextuel / Discutable (Inclus par défaut pour évaluation exhaustive)
   JOB_TITLE: "POSTE"
   INTERNAL_ID: "INTERNAL_ID"
   RELATIVE: "RELATIVE"
@@ -29,6 +29,7 @@ mappings:
 default_cercles:
   - 1
   - 2
+  - 3
 
 # Groupes d'équivalence / tolérance pour l'évaluation multi-critères :
 equivalence_groups:

@@ -56,9 +56,9 @@ plaque_immatriculation_regex = re.compile(r"\b[A-Za-z]{2}-\d{3}-[A-Za-z]{2}\b")
 _octet = r"(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])"
 adresse_ip_regex = re.compile(rf"(?<![\d.]){_octet}(?:\.{_octet}){{3}}(?!\.\d|\d)")
 
-# 12. Coordonnées GPS (latitude [-90, +90], longitude [-180, +180])
-_lat = r"[-+]?(?:90(?:\.0+)?|[1-8]?\d(?:\.\d+)?)"
-_lon = r"[-+]?(?:180(?:\.0+)?|(?:1[0-7]\d|\d{1,2})(?:\.\d+)?)"
+# 12. Coordonnées GPS (latitude [-90, +90], longitude [-180, +180] avec décimales obligatoires)
+_lat = r"[-+]?(?:90(?:\.0+)?|[1-8]?\d\.\d+)"
+_lon = r"[-+]?(?:180(?:\.0+)?|(?:1[0-7]\d|\d{1,2})\.\d+)"
 coordonnees_gps_regex = re.compile(
     rf"(?<![a-zA-Z0-9_+.-]){_lat}\s*,\s*{_lon}(?![a-zA-Z0-9_+-]|\.\d)"
 )

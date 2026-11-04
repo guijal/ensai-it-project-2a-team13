@@ -143,3 +143,26 @@ def test_adversarial_analysis():
     assert res["total_detected_pii"] == 1
     assert res["robustness_recall"] == 1.0
     assert "injection_directe_fr" in res["by_attack_type"]
+
+
+def test_prof_adapter_harmonize_predictions():
+    text = "M. Jean Dupont habite a Paris le 12/03/2024 chez Association Solidarite."
+    entities = [
+        BenchmarkEntity(type="PRENOM", start=3, end=7, value="Jean"),
+        BenchmarkEntity(type="NOM", start=8, end=14, value="Dupont"),
+        BenchmarkEntity(type="VILLE", start=24, end=29, value="Paris"),
+        BenchmarkEntity(type="DATE", start=33, end=43, value="12/03/2024"),
+        BenchmarkEntity(type="ASSOCIATION", start=49, end=72, value="Association Solidarite"),
+    ]
+
+    harmonized = ProfCorpusAdapter.harmonize_predictions(entities, text)
+    types = [h.type for h in harmonized]
+    assert "DATE" not in types
+    assert types == ["PERSON", "LOCATION", "ENTREPRISE"]
+    assert harmonized[0].value == "Jean Dupont"
+    assert harmonized[0].start == 3
+    assert harmonized[0].end == 14
+    assert harmonized[1].value == "Paris"
+    assert harmonized[1].type == "LOCATION"
+    assert harmonized[2].value == "Association Solidarite"
+    assert harmonized[2].type == "ENTREPRISE"

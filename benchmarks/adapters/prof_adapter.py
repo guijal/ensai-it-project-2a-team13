@@ -30,17 +30,83 @@ class ProfCorpusAdapter(BaseBenchmarkAdapter):
             )
 
         self.mappings: Dict[str, str] = {}
-        self.default_cercles: List[int] = [1, 2]
+        self.default_cercles: List[int] = [1, 2, 3]
         self.equivalence_groups: Dict[str, List[str]] = {}
 
         if mapping_path.exists():
             with open(mapping_path, "r", encoding="utf-8") as f:
                 cfg = yaml.safe_load(f) or {}
             self.mappings = cfg.get("mappings", {})
-            self.default_cercles = cfg.get("default_cercles", [1, 2])
+            self.default_cercles = cfg.get("default_cercles", [1, 2, 3])
             self.equivalence_groups = cfg.get("equivalence_groups", {})
         else:
             logger.warning(f"Fichier de configuration introuvable : {mapping_path}")
+
+    @staticmethod
+    def harmonize_predictions(entities: List[BenchmarkEntity], text: str) -> List[BenchmarkEntity]:
+        """Harmonise les prédictions d'Anonymia avec la vérité terrain du professeur :
+        1. Ignore les DATE génériques (seules les DATE_OF_BIRTH / DATE_NAISSANCE sont annotées dans le corpus).
+        2. Fusionne les séquences de noms contiguës (PRENOM + NOM -> PERSON).
+        3. Normalise les types (PRENOM/NOM -> PERSON, VILLE -> LOCATION, ASSOCIATION -> ENTREPRISE).
+        """
+        # 1. Ignorer les DATE génériques (non annotées dans le corpus enseignant)
+        filtered = [e for e in entities if e.type != "DATE"]
+
+        # 2. Trier par offset de début puis fin
+        sorted_entities = sorted(filtered, key=lambda e: (e.start, e.end))
+
+        merged: List[BenchmarkEntity] = []
+        i = 0
+        n = len(sorted_entities)
+
+        while i < n:
+            curr = sorted_entities[i]
+
+            # Fusion des séquences de noms contiguës (ex: "Jean" [PRENOM] + "Dupont" [NOM] -> "Jean Dupont" [PERSON])
+            if curr.type in ("PRENOM", "NOM", "PERSON"):
+                start = curr.start
+                end = curr.end
+                orig_types = [curr.type]
+                while i + 1 < n:
+                    nxt = sorted_entities[i + 1]
+                    if nxt.type in ("PRENOM", "NOM", "PERSON") and end <= nxt.start <= end + 2:
+                        end = nxt.end
+                        orig_types.append(nxt.type)
+                        i += 1
+                    else:
+                        break
+
+                merged.append(
+                    BenchmarkEntity(
+                        type="PERSON",
+                        start=start,
+                        end=end,
+                        value=text[start:end],
+                        original_type="+".join(orig_types),
+                    )
+                )
+                i += 1
+                continue
+
+            # Normalisation vers le schéma de vérité terrain de l'enseignant
+            target_type = curr.type
+            if target_type == "VILLE":
+                target_type = "LOCATION"
+            elif target_type == "ASSOCIATION":
+                target_type = "ENTREPRISE"
+
+            merged.append(
+                BenchmarkEntity(
+                    type=target_type,
+                    start=curr.start,
+                    end=curr.end,
+                    value=curr.value,
+                    original_type=curr.original_type,
+                )
+            )
+            i += 1
+
+        return merged
 
     def load(
         self,
