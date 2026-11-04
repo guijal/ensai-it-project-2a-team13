@@ -16,7 +16,7 @@ DEMO_ACCOUNTS = {
         "email": "agent.redaction@ensai.fr",
         "mdp": "user123",
         "role": "utilisateur",
-        "description": "Agent de redaction (Anonymisation standard)",
+        "description": "Agent de rédaction (Anonymisation standard)",
     },
     "superviseur": {
         "label": "Mode Superviseur",
@@ -46,14 +46,14 @@ st.title("Espace Authentification")
 
 if is_authenticated():
     current_user = get_current_user()
-    st.success(f"Vous etes actuellement connecte en tant que **{current_user.get('email')}**.")
+    st.success(f"Vous êtes actuellement connecté en tant que **{current_user.get('email')}**.")
 
     col1, col2 = st.columns(2)
     with col1:
         st.write(
             f"**Nom complet :** {current_user.get('prenom', '')} {current_user.get('nom', '')}"
         )
-        st.write(f"**Role :** `{current_user.get('role')}`")
+        st.write(f"**Rôle :** `{current_user.get('role')}`")
     with col2:
         st.write(f"**Organisation :** {current_user.get('organisation', 'ENSAI')}")
         st.write(f"**Identifiant :** `{current_user.get('user_id')}`")
@@ -70,15 +70,15 @@ if is_authenticated():
 
 if DEMO_MODE:
     tab_login, tab_register, tab_demo = st.tabs(
-        ["Connexion", "Creation de compte", "Comptes de test (Demo)"]
+        ["Connexion", "Création de compte", "Comptes de test (Démo)"]
     )
 else:
     tab_login, tab_register = st.tabs(
-        ["Connexion", "Creation de compte"]
+        ["Connexion", "Création de compte"]
     )
 
 with tab_login:
-    st.subheader("Connexion a Anonymia")
+    st.subheader("Connexion à Anonymia")
     with st.form("login_form"):
         email = st.text_input("Adresse e-mail", placeholder="utilisateur@ensai.fr")
         password = st.text_input("Mot de passe", type="password")
@@ -101,12 +101,12 @@ with tab_login:
                     st.session_state["current_user"] = {
                         "user_id": data.get("user_id", 1),
                         "email": email,
-                        "role": data.get("role", "utilisateur"),
-                        "prenom": data.get("prenom", "Utilisateur"),
+                        "rôle": data.get("role", "utilisateur"),
+                        "prénom": data.get("prenom", "Utilisateur"),
                         "nom": data.get("nom", "Anonymia"),
                         "organisation": data.get("organisation", "ENSAI"),
                     }
-                    st.success("Connexion reussie !")
+                    st.success("Connexion réussie !")
                     st.rerun()
                 elif response.get("status_code") == 401:
                     st.error("Identifiants incorrects ou compte inactif.")
@@ -119,11 +119,11 @@ with tab_login:
                     )
 
 with tab_register:
-    st.subheader("Creer un compte")
+    st.subheader("Créer un compte")
     with st.form("register_form"):
         col_r1, col_r2 = st.columns(2)
         with col_r1:
-            reg_prenom = st.text_input("Prenom", placeholder="Jean")
+            reg_prenom = st.text_input("Prénom", placeholder="Jean")
             reg_nom = st.text_input("Nom", placeholder="Dupont")
         with col_r2:
             reg_email = st.text_input(
@@ -144,7 +144,7 @@ with tab_register:
             else:
                 logger.info(f"Registration attempt for: {reg_email}")
                 payload = {
-                    "prenom": reg_prenom,
+                    "prénom": reg_prenom,
                     "nom": reg_nom,
                     "email": reg_email,
                     "organisation": reg_org,
@@ -152,21 +152,21 @@ with tab_register:
                 }
                 res = api_client.post("/auth/register", json=payload)
                 if res.get("status_code") in [200, 201]:
-                    st.success("Compte cree avec succes ! Vous pouvez maintenant vous connecter.")
+                    st.success("Compte créé avec succès ! Vous pouvez maintenant vous connecter.")
                 else:
                     err_msg = res.get("data")
                     if isinstance(err_msg, dict):
-                        err_msg = err_msg.get("detail", str(err_msg))
+                        err_msg = err_msg.get("détail", str(err_msg))
                     st.error(
-                        f"Echec de la creation de compte : {err_msg or 'Erreur lors de l\'inscription.'}"
+                        f"Echec de la création de compte : {err_msg or 'Erreur lors de l\'inscription.'}"
                     )
 
 if DEMO_MODE:
     with tab_demo:
-        st.subheader("Connexion rapide aux comptes de test (Demo)")
+        st.subheader("Connexion rapide aux comptes de test (Démo)")
         st.caption(
-            "Ces profils preconfigures utilisent les comptes reels de la base de donnees (`pop_db.sql`). "
-            "L'authentification s'effectue reellement aupres de l'API backend."
+            "Ces profils préconfigurés utilisent les comptes réels de la base de données (`pop_db.sql`). "
+            "L'authentification s'effectue réellement auprès de l'API backend."
         )
         col_d1, col_d2, col_d3 = st.columns(3)
 

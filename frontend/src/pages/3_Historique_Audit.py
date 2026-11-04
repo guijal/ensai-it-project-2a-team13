@@ -19,11 +19,11 @@ render_user_sidebar()
 # Acces reserve aux superviseurs et administrateurs
 check_authentication(allowed_roles=["superviseur", "administrateur"])
 
-st.title("Tracabilite & Audit des Traitements")
+st.title("Tracabilité & Audit des Traitements")
 st.markdown(
-    "Consultation des metadonnees d'execution des caviardages. "
-    "**Garantie de confidentialite :** Conformement a l'architecture d'Anonymia, "
-    "aucun texte brut ni donnee personnelle n'est stocke en base de donnees."
+    "Consultation des métadonnées d'exécution des caviardages. "
+    "**Politique de confidentialité :** Dans une optique de protection des données, Anonymia "
+    "ne stocke ni les documents originaux ni les données personnelles en base de données."
 )
 
 st.markdown("---")
@@ -36,7 +36,7 @@ except Exception as exc:
 
 if api_res.get("status_code") != 200 or not isinstance(api_res.get("data"), list):
     err_detail = api_res.get("data") or "Erreur de communication avec le serveur."
-    st.error(f"Impossible de recuperer le registre d'audit depuis le serveur : {err_detail}")
+    st.error(f"Impossible de récuperer le registre d'audit depuis le serveur : {err_detail}")
     st.stop()
 
 audit_data = api_res.get("data")
@@ -48,7 +48,7 @@ with col_f1:
     today = date.today()
     default_start = today - timedelta(days=30)
     date_range = st.date_input(
-        "Periode d'audit :",
+        "Période d'audit :",
         value=(default_start, today),
         max_value=today,
     )
@@ -140,7 +140,7 @@ AUDIT_COLUMNS = [
 
 df = pd.DataFrame(filtered_data, columns=AUDIT_COLUMNS)
 
-st.markdown("### Registre des operations")
+st.markdown("### Registre des opérations")
 
 if df.empty:
     if not audit_data:
@@ -162,21 +162,21 @@ else:
 st.markdown("---")
 
 # Graphiques de synthese (FO4)
-st.markdown("### Statistiques d'activite")
+st.markdown("### Statistiques d'activité")
 
 col_metric1, col_metric2, col_metric3 = st.columns(3)
 with col_metric1:
-    st.metric("Documents traites", len(filtered_data))
+    st.metric("Documents traités", len(filtered_data))
 with col_metric2:
     total_pii = sum(int(d.get("nb_pii", 0)) for d in filtered_data)
-    st.metric("Total PII neutralisees", total_pii)
+    st.metric("Total PII neutralisées", total_pii)
 with col_metric3:
     injections_count = sum(1 for d in filtered_data if "Injection" in str(d.get("statut", "")))
     st.metric(
-        "Injections bloquees", injections_count, delta="Protection active", delta_color="normal"
+        "Injections bloquées", injections_count, delta="Protection active", delta_color="normal"
     )
 
-st.markdown("#### Repartition des entites sensibles neutralisees")
+st.markdown("#### Répartition des entités sensibles neutralisées")
 if filtered_data:
     pii_counts: dict[str, int] = {}
     for d in filtered_data:
@@ -199,6 +199,6 @@ if filtered_data:
         df_chart = pd.DataFrame(list(pii_counts.items()), columns=["Type de PII", "Occurrences"])
         st.bar_chart(df_chart.set_index("Type de PII"))
     else:
-        st.caption("Aucune entite sensible neutralisee sur les enregistrements selectionnes.")
+        st.caption("Aucune entité sensible neutralisée sur les enregistrements selectionnés.")
 else:
-    st.caption("Aucune donnee d'audit disponible pour afficher le graphique de repartition.")
+    st.caption("Aucune donnée d'audit disponible pour afficher le graphique de repartition.")

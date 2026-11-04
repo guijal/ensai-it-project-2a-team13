@@ -172,7 +172,7 @@ with tab_database:
                 st.error(f"Échec de la réinitialisation : {reset_res.get('data')}")
 
 with tab_create:
-    st.subheader("Creer un compte habilite")
+    st.subheader("Créer un compte habilité")
     with st.form("admin_create_user_form"):
         c1, c2 = st.columns(2)
         with c1:
@@ -181,7 +181,7 @@ with tab_create:
             new_email = st.text_input("Adresse e-mail")
         with c2:
             new_role_create = st.selectbox(
-                "Role assigne", ["utilisateur", "superviseur", "administrateur"]
+                "Rôle assigné", ["utilisateur", "superviseur", "administrateur"]
             )
             temp_password = st.text_input("Mot de passe temporaire", type="password")
 

@@ -19,8 +19,8 @@ check_authentication(allowed_roles=["utilisateur", "superviseur", "administrateu
 
 st.title("Caviardage de documents textuels")
 st.markdown(
-    "Soumettez votre texte, configurez les detecteurs et la strategie d'anonymisation "
-    "pour produire un document securise conforme RGPD."
+    "Soumettez votre texte, configurez les détecteurs et la stratégie d'anonymisation "
+    "pour produire un document securisé conforme RGPD."
 )
 
 st.markdown("---")
@@ -30,7 +30,7 @@ DETECTION_METHODS = {
     "Hybride (Regex + LLM + NER)": "hybrid",
     "Regex + LLM (sans NER)": "llm",
     "Regex + NER local (sans LLM)": "ner",
-    "Regex seules (Normees)": "regex",
+    "Regex seules (Normées)": "regex",
 }
 
 # Layout en 2 colonnes : Saisie & Parametres
@@ -40,7 +40,7 @@ with col_input:
     st.subheader("1. Document source")
     input_mode = st.radio(
         "Mode d'entree :",
-        ["Saisie manuelle de texte", "Televersement de fichier (.txt)"],
+        ["Saisie manuelle de texte", "Téléversement de fichier (.txt)"],
         horizontal=True,
     )
 
@@ -95,7 +95,7 @@ with col_input:
             )
 
 with col_options:
-    st.subheader("2. Parametres d'anonymisation")
+    st.subheader("2. Paramètres d'anonymisation")
 
     with st.container(border=True):
         detection_method = st.radio(
@@ -112,21 +112,21 @@ with col_options:
         redaction_strategy = st.radio(
             "Strategie de caviardage :",
             [
-                "Balises indexees (ex: [NOM_1], [NIR_1])",
-                "Pseudonymisation coherente",
+                "Balises indexées (ex: [NOM_1], [NIR_1])",
+                "Pseudonymisation cohérente",
             ],
             help=(
-                "Balises : masquage explicite par etiquettes numerotees.\n"
-                "Pseudonymisation : remplacement par des donnees synthetiques credibles "
-                "avec maintien de la coherence dans tout le texte."
+                "Balises : masquage explicite par etiquettes numerotées.\n"
+                "Pseudonymisation : remplacement par des données synthétiques crédibles "
+                "avec maintien de la cohérence dans tout le texte."
             ),
         )
 
-        with st.expander("Parametres de securite"):
+        with st.expander("Paramètres de sécurité"):
             strict_injection_filter = st.checkbox(
-                "Activer le filtre preventif anti-injection (Couche 2)",
+                "Activer le filtre préventif anti-injection (Couche 2)",
                 value=True,
-                help="Intercepte les motifs malveillants visant a manipuler le LLM.",
+                help="Intercepte les motifs malveillants visant à manipuler le LLM.",
             )
 
         submit_btn = st.button("Lancer le caviardage", type="primary", use_container_width=True)
@@ -135,7 +135,7 @@ with col_options:
 if submit_btn:
     if not source_text.strip():
         st.warning(
-            "Veuillez renseigner un texte ou televerser un fichier avant de lancer le traitement."
+            "Veuillez renseigner un texte ou téléverser un fichier avant de lancer le traitement."
         )
     else:
         logger.info(
@@ -156,7 +156,7 @@ if submit_btn:
             "user_organisation": get_current_user().get("organisation", ""),
         }
 
-        with st.spinner("Traitement en cours (anti-injection, detection et substitution)..."):
+        with st.spinner("Traitement en cours (anti-injection, détection et substitution)..."):
             # Appel API vers le backend avec le timeout configure par l'utilisateur
             configured_timeout = float(st.session_state.get("llm_timeout", 90))
             client_timeout = max(240.0, configured_timeout + 30.0)
@@ -174,23 +174,23 @@ if submit_btn:
                 # Alerte de securite : le backend a rejete le document (couche 2)
                 st.error(
                     "**ALERTE SECURITE - TENTATIVE D'INJECTION DETECTEE (Couche 2/3)**\n\n"
-                    "Le document soumis contient des motifs suspects visant a detourner les instructions du modele "
-                    "(*Prompt Injection*). Le traitement a ete bloque pour proteger l'integrite du systeme."
+                    "Le document soumis contient des motifs suspects visant à detourner les instructions du modèle "
+                    "(*Prompt Injection*). Le traitement a été bloqué pour proteger l'integrité du système."
                 )
                 logger.warning(f"Prompt injection intercepted for doc {doc_hash[:8]}")
                 st.stop()
             elif response.get("data") == "Timeout":
                 st.error(
-                    f"**Delai d'attente depasse ({int(configured_timeout)}s)**\n\n"
-                    "Le serveur backend n'a pas repondu dans le temps imparti. Verifiez qu'Ollama est actif "
-                    "et que le modele repond via le bouton de test dans **Configuration**."
+                    f"**Délai d'attente dépassé ({int(configured_timeout)}s)**\n\n"
+                    "Le serveur backend n'a pas répondu dans le temps imparti. Vérifiez qu'Ollama est actif "
+                    "et que le modèle répond via le bouton de test dans **Configuration**."
                 )
                 st.stop()
             elif response.get("status_code") == 0:
                 st.error(
                     f"**Impossible de joindre le backend FastAPI sur `{api_client.base_url}` :** "
                     f"`{response.get('data')}`\n\n"
-                    "Assurez-vous que le serveur backend est bien demarre (`uv run --project backend python backend/src/main.py`)."
+                    "Assurez-vous que le serveur backend est bien démarré (`uv run --project backend python backend/src/main.py`)."
                 )
                 st.stop()
             else:
@@ -202,22 +202,22 @@ if submit_btn:
             extra_msg = f"\n\n*Motif : {degraded_reason}*" if degraded_reason else ""
             used = ", ".join(result_data.get("detecteurs_utilises", [])) or "aucun"
             st.warning(
-                "**Avertissement : Mode degrade active**\n\n"
-                "Un detecteur requis par la methode choisie (le LLM en mode Hybride ou Regex + LLM, ou le NER en mode Regex + NER) "
+                "**Avertissement : Mode dégradé active**\n\n"
+                "Un détecteur requis par la methode choisie (le LLM en mode Hybride ou Regex + LLM, ou le NER en mode Regex + NER) "
                 "n'a pas pu repondre ou est indisponible. L'application a poursuivi avec les "
-                f"detecteurs disponibles : **{used}**."
+                f"détecteurs disponibles : **{used}**."
                 + extra_msg
             )
 
-        st.success(f"Document caviarde avec succes ! Empreinte SHA-256 : `{doc_hash[:16]}...`")
+        st.success(f"Document caviardé avec succès ! Empreinte SHA-256 : `{doc_hash[:16]}...`")
 
-        st.markdown("### 3. Resultats du caviardage")
+        st.markdown("### 3. Résultats du caviardage")
 
         tab_compare, tab_pii, tab_export = st.tabs(
             [
-                "Comparaison Avant / Apres",
-                "Entites PII Detectees",
-                "Export & Telechargement",
+                "Comparaison Avant / Après",
+                "Entites PII Detectées",
+                "Export & Téléchargement",
             ]
         )
 
@@ -229,14 +229,14 @@ if submit_btn:
                     "Texte d'origine", value=source_text, height=350, disabled=True, key="orig_res"
                 )
             with col_redacted:
-                st.markdown("**Texte caviarde :**")
+                st.markdown("**Texte caviardé :**")
                 st.text_area(
-                    "Texte caviarde", value=result_data["txt_caviarde"], height=350, key="red_res"
+                    "Texte caviardé", value=result_data["txt_caviarde"], height=350, key="red_res"
                 )
 
         with tab_pii:
-            piis = result_data.get("pii_detectees", [])
-            st.markdown(f"**Nombre d'entites sensibles identifiees :** `{len(piis)}`")
+            piis = result_data.get("pii_detectées", [])
+            st.markdown(f"**Nombre d'entités sensibles identifiées :** `{len(piis)}`")
             if piis:
                 # Mise en forme dans un tableau
                 table_data = [
@@ -245,24 +245,24 @@ if submit_btn:
                         "Valeur originale": p.get("valeur", "***"),
                         "Substitution": p.get("masque", "[MASQUE]"),
                         "Position": f"[{p.get('debut')}:{p.get('fin')}]",
-                        "Detecteur": p.get("detecteur", "Inconnu"),
+                        "Détecteur": p.get("detecteur", "Inconnu"),
                         "Confiance": f"{float(p.get('confiance', 1.0)) * 100:.0f}%",
                     }
                     for p in piis
                 ]
                 st.dataframe(table_data, use_container_width=True)
             else:
-                st.info("Aucune donnee personnelle n'a ete detectee dans le document.")
+                st.info("Aucune donnée personnelle n'a été détectée dans le document.")
 
         with tab_export:
-            st.markdown("#### Telecharger le document caviarde")
+            st.markdown("#### Télécharger le document caviardé")
             st.write(
-                "Le document anonymise peut etre telecharge directement. Conformement a la politique "
-                "de confidentialite, aucun texte brut n'est conserve en base de donnees."
+                "Le document anonymisé peut être téléchargé directement. Conformément à la politique "
+                "de confidentialité, aucun texte brut n'est conservé en base de donnees."
             )
             output_filename = f"caviarde_{document_filename}"
             st.download_button(
-                label=f"Telecharger {output_filename}",
+                label=f"Télécharger {output_filename}",
                 data=result_data["txt_caviarde"],
                 file_name=output_filename,
                 mime="text/plain",
