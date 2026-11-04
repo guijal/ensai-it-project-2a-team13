@@ -1,10 +1,7 @@
 import logging
 
-try:
-    from src.dao.db_connection import DBConnection
-except ImportError:
-    from dao.db_connection import DBConnection
-from src.business_object.audit_log import AuditLog
+from src.business_object.audit_log import AuditLog, safe_filename_extension
+from src.dao.db_connection import DBConnection
 from utils.log_utils import log
 
 logger = logging.getLogger(__name__)
@@ -13,7 +10,6 @@ logger = logging.getLogger(__name__)
 class AuditLogDao:
     """Data Access Object pour la table audit_log."""
 
-    @log
     def insert(self, entry: AuditLog) -> AuditLog:
         """Insère une entrée d'audit en base de données.
 
@@ -23,6 +19,7 @@ class AuditLogDao:
         Returns:
             L'entrée créée avec son identifiant et horodatage générés.
         """
+        entry.nom_fichier = safe_filename_extension(entry.nom_fichier)
         try:
             with DBConnection().connection as connection:
                 with connection.cursor() as cursor:
@@ -69,13 +66,13 @@ class AuditLogDao:
 
     @log
     def list_all(self, limit: int = 200) -> list[dict]:
-        """Retourne les dernières entrées d'audit, formatées pour l'API.
+        """Return the latest audit rows as raw database records.
 
         Args:
             limit: Nombre maximal d'entrées retournées.
 
         Returns:
-            Liste de dictionnaires conformes au schéma attendu par le frontend.
+            Liste de dictionnaires avec les noms de colonnes de la base.
         """
         try:
             with DBConnection().connection as connection:
@@ -87,7 +84,7 @@ class AuditLogDao:
                                nb_pii, types_pii, detecteurs, strategie,
                                methode_detection, mode_degrade, latence_ms
                           FROM audit_log
-                         ORDER BY date_traitement DESC
+                         ORDER BY date_traitement DESC, id_audit DESC
                          LIMIT %(limit)s
                         """,
                         {"limit": limit},
@@ -97,24 +94,4 @@ class AuditLogDao:
             logger.error("Erreur lors du listing des audit_log : %s", e)
             raise
 
-        return [
-            {
-                "id": row["id_audit"],
-                "date": row["date_traitement"].strftime("%Y-%m-%d %H:%M:%S")
-                if row["date_traitement"]
-                else "",
-                "utilisateur": row["email_utilisateur"] or "",
-                "organisation": row["organisation"] or "",
-                "doc_hash": row["doc_hash"],
-                "nom_fichier": row["nom_fichier"] or "document.txt",
-                "statut": row["statut"],
-                "nb_pii": row["nb_pii"],
-                "types_pii": row["types_pii"] or "",
-                "detecteurs": row["detecteurs"] or "",
-                "strategie": row["strategie"] or "masking",
-                "methode_detection": row["methode_detection"] or "hybrid",
-                "mode_degrade": row["mode_degrade"],
-                "latence_ms": row["latence_ms"] or 0,
-            }
-            for row in rows
-        ]
+        return [dict(row, nom_fichier=safe_filename_extension(row.get("nom_fichier"))) for row in rows]

@@ -12,8 +12,9 @@ def test_data_init_db_sql():
     sql_file = get_data_dir() / "init_db.sql"
     assert sql_file.exists(), "data/init_db.sql doit exister"
     content = sql_file.read_text(encoding="utf-8")
-    assert "CREATE TABLE utilisateur" in content
-    assert "CREATE TABLE audit_log" in content
+    assert "CREATE TABLE IF NOT EXISTS utilisateur" in content
+    assert "CREATE TABLE IF NOT EXISTS audit_log" in content
+    assert "CREATE TABLE IF NOT EXISTS session_utilisateur" in content
     assert "email" in content
     assert "mdp_hash" in content
     assert len(content.strip()) > 50

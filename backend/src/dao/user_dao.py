@@ -1,10 +1,7 @@
 import logging
 
-try:
-    from src.dao.db_connection import DBConnection
-except ImportError:
-    from dao.db_connection import DBConnection
 from src.business_object.user import User
+from src.dao.db_connection import DBConnection
 from utils.log_utils import log
 
 logger = logging.getLogger(__name__)
@@ -13,7 +10,6 @@ logger = logging.getLogger(__name__)
 class UserDao:
     """Data Access Object pour la table utilisateur."""
 
-    @log
     def get_by_email(self, email: str) -> User | None:
         """Recherche un utilisateur par son adresse e-mail.
 
@@ -39,7 +35,6 @@ class UserDao:
             return None
         return self._row_to_utilisateur(row)
 
-    @log
     def get_by_id(self, id_utilisateur: int) -> User | None:
         """Recherche un utilisateur par son identifiant.
 
@@ -65,7 +60,6 @@ class UserDao:
             return None
         return self._row_to_utilisateur(row)
 
-    @log
     def list_all(self) -> list[User]:
         """Retourne la liste de tous les utilisateurs.
 
@@ -85,7 +79,6 @@ class UserDao:
 
         return [self._row_to_utilisateur(row) for row in rows]
 
-    @log
     def create(self, utilisateur: User) -> User:
         """Insère un nouvel utilisateur en base de données.
 
@@ -204,6 +197,21 @@ class UserDao:
                     return cursor.rowcount > 0
         except Exception as e:
             logger.error("Erreur lors de la mise à jour de dernière connexion : %s", e)
+            raise
+
+    @log
+    def update_password_hash(self, id_utilisateur: int, password_hash: str) -> bool:
+        """Replace a legacy password hash after successful authentication."""
+        try:
+            with DBConnection().connection as connection:
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        "UPDATE utilisateur SET mdp_hash = %(mdp_hash)s WHERE id_utilisateur = %(id)s",
+                        {"id": id_utilisateur, "mdp_hash": password_hash},
+                    )
+                    return cursor.rowcount > 0
+        except Exception as e:
+            logger.error("Erreur lors de la mise à niveau du mot de passe : %s", e)
             raise
 
     @staticmethod

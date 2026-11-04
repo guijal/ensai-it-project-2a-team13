@@ -7,7 +7,6 @@ Vérifie la chaîne complète :
 4. Garantie d'étanchéité par rapport à la base de données réelle.
 """
 from fastapi.testclient import TestClient
-
 from src.main import app
 
 
@@ -34,7 +33,8 @@ def test_e2e_caviardage_to_audit_pipeline():
         "user_email": user_info["email"],
         "user_organisation": user_info["organisation"],
     }
-    sanitize_res = client.post("/api/v1/sanitize", json=sanitize_payload)
+    headers = {"X-Auth-Token": user_info["access_token"]}
+    sanitize_res = client.post("/api/v1/sanitize", json=sanitize_payload, headers=headers)
     assert sanitize_res.status_code == 200
     data_sanitized = sanitize_res.json()
     assert "[EMAIL_1]" in data_sanitized["txt_caviarde"]
@@ -42,7 +42,7 @@ def test_e2e_caviardage_to_audit_pipeline():
     doc_hash = data_sanitized["doc_hash"]
 
     # 3. Consultation du registre d'audit via l'API
-    audit_res = client.get("/api/v1/audit/logs")
+    audit_res = client.get("/api/v1/audit/logs", headers=headers)
     assert audit_res.status_code == 200
     logs = audit_res.json()
     assert len(logs) >= 1
@@ -50,7 +50,7 @@ def test_e2e_caviardage_to_audit_pipeline():
     # La dernière entrée doit correspondre à notre traitement
     latest = logs[0]
     assert latest["doc_hash"] == doc_hash
-    assert latest["nom_fichier"] == "dossier_confidentiel.txt"
+    assert latest["nom_fichier"] == ".txt"
     assert latest["utilisateur"] == "admin@anonymia.ensai.fr"
     assert latest["organisation"] == "DSI ENSAI"
     assert latest["statut"] == "Succes"

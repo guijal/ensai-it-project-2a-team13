@@ -3,9 +3,10 @@ import secrets
 from typing import Any
 
 from src.business_object.user import User
+from src.dao.session_dao import SessionDao
 from src.dao.user_dao import UserDao
 from utils.log_utils import log
-from utils.security import hash_password
+from utils.security import hash_password, is_legacy_password_hash, verify_password
 
 logger = logging.getLogger(__name__)
 
@@ -15,28 +16,52 @@ class UserService:
 
     _sessions: dict[str, dict[str, Any]] = {}
 
-    def __init__(self, user_dao: UserDao | None = None) -> None:
+    def __init__(self, user_dao: UserDao | None = None, session_dao: SessionDao | None = None) -> None:
         self.dao = user_dao if user_dao is not None else UserDao()
+        self.session_dao = session_dao if session_dao is not None else SessionDao()
 
     @classmethod
     def get_session(cls, token: str | None) -> dict[str, Any] | None:
         """Récupère les informations de session associées à un jeton d'accès."""
         if not token:
             return None
-        return cls._sessions.get(token)
+        if token in cls._sessions:
+            return cls._sessions[token]
+        try:
+            user_id = SessionDao().get_active_user_id(token)
+            if user_id is not None:
+                user = UserDao().get_by_id(user_id)
+                if user and user.actif:
+                    sess = {
+                        "access_token": token,
+                        "user_id": user.id_utilisateur,
+                        "email": user.email,
+                        "role": user.role,
+                        "prenom": user.prenom,
+                        "nom": user.nom,
+                        "organisation": user.organisation,
+                    }
+                    cls._sessions[token] = sess
+                    return sess
+        except Exception as exc:
+            logger.debug("Échec résolution session en base : %s", exc)
+        return None
 
     @classmethod
     def register_session(cls, token: str, session: dict[str, Any]) -> None:
-        """Enregistre une session active (utilisé lors du login ou des tests)."""
+        """Enregistre une session active en mémoire (utilisé lors du login ou des tests)."""
         cls._sessions[token] = session
 
-    @log
-    def authenticate(self, email: str, password_or_hash: str) -> dict[str, Any] | None:
+    def authenticate(
+        self, email: str, password: str, ip_address: str = "", user_agent: str = ""
+    ) -> dict[str, Any] | None:
         """Authentifie un utilisateur par son email et son mot de passe (ou hash).
 
         Args:
             email: Adresse email.
-            password_or_hash: Mot de passe en clair ou déjà hashé en SHA-256.
+            password: Mot de passe en clair reçu du client.
+            ip_address: Adresse IP du client.
+            user_agent: User-Agent du navigateur ou client HTTP.
 
         Returns:
             Dictionnaire des informations de session de l'utilisateur, ou None si échec.
@@ -46,15 +71,13 @@ class UserService:
             logger.warning("Authentification rejetée pour %s (inconnu ou inactif)", email)
             return None
 
-        # Le mot de passe peut être déjà hashé (depuis le frontend) ou en clair
-        expected_hash = user.mdp_hash
-        candidate_hash = password_or_hash
-        if len(password_or_hash) != 64 or not all(c in "0123456789abcdefABCDEF" for c in password_or_hash):
-            candidate_hash = hash_password(password_or_hash)
-
-        if not secrets.compare_digest(candidate_hash.lower(), expected_hash.lower()):
+        if not verify_password(password, user.mdp_hash):
             logger.warning("Mot de passe incorrect pour %s", email)
             return None
+
+        if is_legacy_password_hash(user.mdp_hash):
+            user.mdp_hash = hash_password(password)
+            self.dao.update_password_hash(user.id_utilisateur, user.mdp_hash)
 
         # Mise à jour de la dernière connexion
         try:
@@ -62,7 +85,12 @@ class UserService:
         except Exception as e:
             logger.warning("Impossible de mettre à jour derniere_connexion : %s", e)
 
-        token = f"token_{secrets.token_hex(16)}"
+        token = f"token_{secrets.token_urlsafe(32)}"
+        try:
+            self.session_dao.create(user.id_utilisateur, token, ip_address, user_agent)
+        except Exception as exc:
+            logger.warning("Impossible de persister la session en base : %s", exc)
+
         session_info = {
             "access_token": token,
             "user_id": user.id_utilisateur,
@@ -75,7 +103,6 @@ class UserService:
         self.register_session(token, session_info)
         return session_info
 
-    @log
     def register(
         self,
         email: str,
@@ -83,17 +110,15 @@ class UserService:
         prenom: str = "",
         nom: str = "",
         organisation: str = "",
-        role: str = "utilisateur",
     ) -> User:
         """Enregistre un nouvel utilisateur.
 
         Args:
             email: Adresse email.
-            mdp_hash_or_plain: Mot de passe en clair ou hashé SHA-256.
+            mdp_hash_or_plain: Mot de passe en clair, haché côté serveur avec un sel aléatoire.
             prenom: Prénom de l'utilisateur.
             nom: Nom de l'utilisateur.
             organisation: Nom de l'organisation.
-            role: Rôle attribué (par défaut 'utilisateur').
 
         Returns:
             L'utilisateur créé.
@@ -101,19 +126,17 @@ class UserService:
         Raises:
             ValueError: Si l'utilisateur existe déjà ou si les paramètres sont invalides.
         """
+        return self._create_user(email, mdp_hash_or_plain, prenom, nom, organisation, "utilisateur")
+
+    def _create_user(
+        self, email: str, password: str, prenom: str, nom: str, organisation: str, role: str
+    ) -> User:
         email = email.strip().lower()
         existing = self.dao.get_by_email(email)
         if existing is not None:
             raise ValueError(f"Un compte existe déjà pour l'adresse {email}")
 
-        if len(mdp_hash_or_plain) == 64 and all(c in "0123456789abcdefABCDEF" for c in mdp_hash_or_plain):
-            final_hash = mdp_hash_or_plain.lower()
-        else:
-            final_hash = hash_password(mdp_hash_or_plain)
-
-        valid_roles = {"utilisateur", "superviseur", "administrateur"}
-        if role not in valid_roles:
-            role = "utilisateur"
+        final_hash = hash_password(password)
 
         user = User(
             email=email,
@@ -126,27 +149,18 @@ class UserService:
         )
         return self.dao.create(user)
 
-    @log
-    def list_all_users(self) -> list[dict[str, Any]]:
-        """Liste tous les utilisateurs sous forme de dictionnaires."""
-        users = self.dao.list_all()
-        return [
-            {
-                "user_id": u.id_utilisateur,
-                "email": u.email,
-                "prenom": u.prenom,
-                "nom": u.nom,
-                "role": u.role,
-                "organisation": u.organisation,
-                "actif": u.actif,
-                "derniere_connexion": (
-                    u.derniere_connexion.strftime("%Y-%m-%d %H:%M")
-                    if u.derniere_connexion
-                    else "Jamais"
-                ),
-            }
-            for u in users
-        ]
+    def create_user_with_role(
+        self, email: str, password: str, prenom: str = "", nom: str = "",
+        organisation: str = "", role: str = "utilisateur",
+    ) -> User:
+        """Create a user with an explicit role for a protected admin route."""
+        if role not in {"utilisateur", "superviseur", "administrateur"}:
+            raise ValueError(f"Rôle invalide : {role}")
+        return self._create_user(email, password, prenom, nom, organisation, role)
+
+    def list_all_users(self) -> list[User]:
+        """Return user domain objects; API serialization belongs to the controller."""
+        return self.dao.list_all()
 
     @log
     def update_user_role(self, user_id: int, new_role: str) -> bool:
@@ -158,7 +172,10 @@ class UserService:
     @log
     def update_user_status(self, user_id: int, actif: bool) -> bool:
         """Active ou désactive un utilisateur."""
-        return self.dao.update_actif(user_id, actif)
+        updated = self.dao.update_actif(user_id, actif)
+        if updated and not actif:
+            self.session_dao.revoke_user_sessions(user_id)
+        return updated
 
 
 # Alias

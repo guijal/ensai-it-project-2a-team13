@@ -7,73 +7,12 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-SQLITE_INIT_SCHEMA = """
-CREATE TABLE IF NOT EXISTS utilisateur (
-    id_utilisateur      INTEGER PRIMARY KEY AUTOINCREMENT,
-    email               TEXT UNIQUE NOT NULL,
-    mdp_hash            TEXT NOT NULL,
-    prenom              TEXT NOT NULL DEFAULT '',
-    nom                 TEXT NOT NULL DEFAULT '',
-    role                TEXT NOT NULL DEFAULT 'utilisateur',
-    organisation        TEXT NOT NULL DEFAULT '',
-    actif               BOOLEAN NOT NULL DEFAULT 1,
-    date_creation       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    derniere_connexion  TIMESTAMP
-);
+DATA_DIR = Path(__file__).resolve().parents[3] / "data"
 
 
-CREATE TABLE IF NOT EXISTS configuration_llm_utilisateur (
-    id_config           INTEGER PRIMARY KEY AUTOINCREMENT,
-    id_utilisateur      INTEGER UNIQUE NOT NULL REFERENCES utilisateur(id_utilisateur) ON DELETE CASCADE,
-    provider            TEXT NOT NULL DEFAULT 'Ollama (local)',
-    base_url            TEXT NOT NULL,
-    model               TEXT NOT NULL,
-    timeout             REAL NOT NULL DEFAULT 30.0,
-    api_key_encrypted   TEXT,
-    date_modification   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE IF NOT EXISTS audit_log (
-    id_audit           INTEGER PRIMARY KEY AUTOINCREMENT,
-    date_traitement    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    id_utilisateur     INTEGER,
-    email_utilisateur  TEXT,
-    organisation       TEXT DEFAULT '',
-    doc_hash           TEXT NOT NULL,
-    nom_fichier        TEXT DEFAULT 'document.txt',
-    statut             TEXT NOT NULL DEFAULT 'Succes',
-    nb_pii             INTEGER NOT NULL DEFAULT 0,
-    types_pii          TEXT DEFAULT '',
-    detecteurs         TEXT DEFAULT '',
-    strategie          TEXT DEFAULT 'masking',
-    methode_detection  TEXT DEFAULT 'hybrid',
-    mode_degrade       BOOLEAN NOT NULL DEFAULT 0,
-    latence_ms         INTEGER DEFAULT 0
-);
-"""
-
-SQLITE_POP_DATA = [
-    (
-        "admin@anonymia.ensai.fr",
-        "240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9",
-        "Admin", "Principal", "administrateur", "DSI ENSAI", 1,
-    ),
-    (
-        "superviseur.dpo@ensai.fr",
-        "4e4c56e4a15f89f05c2f4c72613da2a18c9665d4f0d6acce16415eb06f9be776",
-        "Alexandre", "Durand", "superviseur", "Direction DPO", 1,
-    ),
-    (
-        "agent.redaction@ensai.fr",
-        "e606e38b0d8c19b24cf0ee3808183162ea7cd63ff7912dbb22b5e803286b4446",
-        "Camille", "Martin", "utilisateur", "ENSAI Admin", 1,
-    ),
-    (
-        "ancien.collaborateur@ensai.fr",
-        "d2f92d9b73585f972a9329c913400cbca3e530962039d90950e8d35f983b399c",
-        "Paul", "Lefevre", "utilisateur", "ENSAI Admin", 0,
-    ),
-]
+def _sqlite_compatible_sql(sql: str) -> str:
+    """Translate the small PostgreSQL-specific subset in the canonical SQL files."""
+    return re.sub(r"\bSERIAL\b", "INTEGER", sql, flags=re.IGNORECASE)
 
 
 class SQLiteCursorAdapter:
@@ -126,8 +65,8 @@ class SQLiteCursorAdapter:
             if isinstance(val, str) and ("date" in key or "connexion" in key or "traitement" in key):
                 try:
                     data[key] = datetime.datetime.fromisoformat(val)
-                except Exception as exc:
-                    logger.debug("Conversion datetime ignorée pour %s: %s", key, exc)
+                except (ValueError, Exception) as exc:
+                    logger.debug("Valeur de date non ISO pour %s : %s", key, exc)
             elif key == "actif" and isinstance(val, int):
                 data[key] = bool(val)
         return data
@@ -144,42 +83,32 @@ class SQLiteConnectionAdapter:
             autocommit=True,
         )
         self._conn.row_factory = sqlite3.Row
-        self._conn.execute("PRAGMA foreign_keys = ON;")
         self._init_database()
 
     def _init_database(self) -> None:
-        """Initialise le schéma et les données initiales si absentes."""
+        """Initialize SQLite from the shared schema and seed SQL files."""
         with self._conn:
-            self._conn.executescript(SQLITE_INIT_SCHEMA)
-            # Vérifier si la table utilisateur est vide
+            self._conn.execute("PRAGMA foreign_keys = ON")
+            schema_sql = (DATA_DIR / "init_db.sql").read_text(encoding="utf-8")
+            self._conn.executescript(_sqlite_compatible_sql(schema_sql))
             cur = self._conn.cursor()
             cur.execute("SELECT COUNT(*) FROM utilisateur")
             count = cur.fetchone()[0]
             if count == 0:
-                cur.executemany(
-                    """
-                    INSERT INTO utilisateur (email, mdp_hash, prenom, nom, role, organisation, actif)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    SQLITE_POP_DATA,
-                )
-                logger.info("Base SQLite initialisée avec les comptes de démonstration.")
+                seed_sql = (DATA_DIR / "pop_db.sql").read_text(encoding="utf-8")
+                self._conn.executescript(_sqlite_compatible_sql(seed_sql))
+                logger.info("Base SQLite initialisée depuis data/init_db.sql et data/pop_db.sql.")
 
     def reset_database(self) -> bool:
         """Réinitialise la base SQLite avec le schéma et les données initiales."""
         with self._conn:
+            self._conn.execute("PRAGMA foreign_keys = OFF")
             self._conn.execute("DROP TABLE IF EXISTS configuration_llm_utilisateur")
             self._conn.execute("DROP TABLE IF EXISTS audit_log")
+            self._conn.execute("DROP TABLE IF EXISTS session_utilisateur")
             self._conn.execute("DROP TABLE IF EXISTS utilisateur")
-            self._conn.executescript(SQLITE_INIT_SCHEMA)
-            cur = self._conn.cursor()
-            cur.executemany(
-                """
-                INSERT INTO utilisateur (email, mdp_hash, prenom, nom, role, organisation, actif)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                """,
-                SQLITE_POP_DATA,
-            )
+            self._conn.execute("PRAGMA foreign_keys = ON")
+            self._init_database()
         return True
 
     def __enter__(self) -> "SQLiteConnectionAdapter":

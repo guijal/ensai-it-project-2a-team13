@@ -5,6 +5,7 @@ Garantit l'étanchéité des tests :
 - Protection stricte de la base de données locale (data/anonymia.db) contre toute pollution.
 """
 import os
+
 import pytest
 
 from utils.env_variables import load_environment_variables

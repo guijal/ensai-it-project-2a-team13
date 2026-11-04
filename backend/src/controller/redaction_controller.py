@@ -2,15 +2,15 @@ import logging
 import time
 from typing import Literal
 
-from fastapi import APIRouter, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from src.business_object.document import Document, RedactionContext
+from src.controller.dependencies import require_administrator, require_authenticated_user
 from src.service.audit_service import AuditService
 from src.service.detection_service import DetectionService
 from src.service.llm.injection_prefilter import InjectionPrefilter
 from src.service.redaction_service import RedactionService
-from src.service.user_service import UserService
 
 logger = logging.getLogger(__name__)
 
@@ -44,84 +44,81 @@ class SanitizeRequest(BaseModel):
         ),
         examples=["hybrid"],
     )
-    redaction_strategy: Literal["masking", "pseudonym"] = Field(
+    redaction_strategy: Literal["masking", "pseudonymization"] = Field(
         default="masking",
         description=(
-            "Stratégie de caviardage appliquée : 'masking' pour des balises indexées type [NOM_1], "
-            "'pseudonym' pour des pseudonymes synthétiques et cohérents."
+            "Stratégie de caviardage : 'masking' remplace par des balises indexées type [NOM_1], "
+            "'pseudonymization' génère des faux profils réalistes et cohérents (ex: Michel Durand)."
         ),
         examples=["masking"],
     )
-    population_size: str | None = Field(
-        default=None,
-        description="Contexte d'échelle de l'organisation pour ajuster le risque de ré-identification",
-        examples=["Petite structure (< 50)"],
-    )
     injection_filter: bool = Field(
         default=True,
-        description=(
-            "Rejette le document si le préfiltre y repère une tentative d'injection (Couche 2). "
-            "Désactivé, le document est analysé et le modèle reste averti de la tentative."
-        ),
+        description="Active le filtre de sécurité anti-injection de prompt (Couche 2)",
         examples=[True],
+    )
+    population_size: str | None = Field(
+        default=None,
+        description="Taille de la population de la commune (pour la règle de diffusion k-anonymat)",
+        examples=["Moins de 10 000 habitants"],
     )
     user_id: int | None = Field(
         default=None,
-        description="Identifiant numérique de l'utilisateur effectuant le caviardage",
+        description="Identifiant de l'utilisateur effectuant l'action (pour l'audit)",
         examples=[1],
     )
     user_email: str | None = Field(
         default=None,
-        description="Adresse e-mail ou nom d'utilisateur",
+        description="Adresse e-mail de l'utilisateur (pour traçabilité dans l'audit)",
         examples=["agent.redaction@ensai.fr"],
     )
     user_organisation: str | None = Field(
-        default="",
-        description="Organisation de rattachement de l'utilisateur",
+        default=None,
+        description="Organisation de rattachement de l'agent",
         examples=["ENSAI Admin"],
     )
 
 
 class PiiEntityResponse(BaseModel):
-    """Entité personnelle (PII) détectée dans le document."""
+    """Entité personnelle détectée dans le document."""
 
-    type: str = Field(..., description="Type de l'entité PII (ex: EMAIL, NOM, TELEPHONE, IBAN)", examples=["EMAIL"])
-    valeur: str = Field(..., description="Valeur originale du texte détecté", examples=["jean.dupont@ensai.fr"])
-    masque: str = Field(..., description="Valeur de substitution appliquée", examples=["[EMAIL_1]"])
-    debut: int = Field(..., description="Indice de début (caractère) dans le texte original", examples=[35])
-    fin: int = Field(..., description="Indice de fin (caractère) dans le texte original", examples=[56])
-    detecteur: str = Field(..., description="Nom du détecteur ayant repéré l'entité (RegexDetector ou LlmDetector)", examples=["RegexDetector"])
-    confiance: float = Field(..., description="Indice de confiance de la détection (de 0.0 à 1.0)", examples=[1.0])
+    type: str = Field(..., description="Type de donnée personnelle détectée", examples=["EMAIL", "TELEPHONE", "NOM"])
+    valeur: str = Field(..., description="Valeur textuelle brute trouvée dans le texte source", examples=["jean.dupont@ensai.fr"])
+    masque: str = Field(..., description="Valeur de remplacement appliquée après caviardage", examples=["[EMAIL_1]"])
+    debut: int = Field(..., description="Indice de début (inclus) dans le texte brut", examples=[35])
+    fin: int = Field(..., description="Indice de fin (exclus) dans le texte brut", examples=[56])
+    detecteur: str = Field(..., description="Nom du moteur ayant identifié l'entité", examples=["RegexDetector", "LlmDetector"])
+    confiance: float = Field(..., description="Indice de confiance normalisé (0.0 à 1.0)", examples=[1.0])
 
 
 class SanitizeResponse(BaseModel):
-    """Résultat complet du processus de détection et de caviardage."""
+    """Résultat complet du processus d'analyse et de caviardage."""
 
-    txt_caviarde: str = Field(..., description="Texte intégral caviardé après masquage ou pseudonymisation")
-    pii_detectees: list[PiiEntityResponse] = Field(..., description="Liste détaillée des entités PII détectées")
-    detecteurs_utilises: list[str] = Field(..., description="Liste des détecteurs effectivement sollicités", examples=[["RegexDetector", "LlmDetector"]])
-    mode_degrade: bool = Field(..., description="Indique si le système a basculé en mode dégradé (LLM indisponible, regex seules)", examples=[False])
-    degraded_reason: str | None = Field(default=None, description="Motif de la bascule en mode dégradé, si applicable")
-    doc_hash: str = Field(..., description="Empreinte SHA-256 du texte brut avant traitement pour le registre d'audit", examples=["a591a6d40bf420404a011733cfb7b190d62c65bf0bcda32b57b277d9ad9f146e"])
+    txt_caviarde: str = Field(..., description="Texte entièrement caviardé et anonymisé")
+    pii_detectees: list[PiiEntityResponse] = Field(default_factory=list, description="Liste exhaustive des entités PII isolées")
+    detecteurs_utilises: list[str] = Field(default_factory=list, description="Moteurs d'analyse mobilisés", examples=[["RegexDetector", "LlmDetector"]])
+    mode_degrade: bool = Field(default=False, description="Indique si le système a basculé en mode dégradé (LLM indisponible)")
+    degraded_reason: str | None = Field(default=None, description="Diagnostic technique motivant la bascule en mode dégradé")
+    doc_hash: str = Field(..., description="Empreinte cryptographique SHA-256 du document d'origine")
 
 
 def _parse_population_size(raw_size: str | None) -> int | None:
+    """Convertit la sélection IHM de taille de population en entier pour le k-anonymat."""
     if not raw_size:
         return None
-    if "< 50" in raw_size:
-        return 30
-    if "50 - 500" in raw_size:
-        return 200
-    return 10000
+    if "Moins de 10 000" in raw_size:
+        return 5000
+    if "Plus de 10 000" in raw_size:
+        return 15000
+    return None
 
 
 @router.post(
     "/sanitize",
     response_model=SanitizeResponse,
-    tags=["Caviardage"],
-    summary="Analyser et caviarder un document textuel",
+    summary="Caviarder un document administratif",
     description=(
-        "Traite et caviarde un document textuel conformément aux règles RGPD et de sécurité.\n\n"
+        "Point d'entrée principal orchestrant le pipeline d'anonymisation de bout en bout :\n\n"
         "1. **Sécurité (Couche 2)** : Interception préventive des motifs d'injection de prompt.\n"
         "2. **Détection parallèle** : Analyse concurrente via Regex haute fidélité et LLM souverain.\n"
         "3. **Résilience** : Bascule transparente en mode dégradé (Regex uniquement) si le LLM est indisponible.\n"
@@ -139,7 +136,7 @@ def _parse_population_size(raw_size: str | None) -> int | None:
         },
     },
 )
-async def sanitize_document(request: SanitizeRequest):
+async def sanitize_document(request: SanitizeRequest, current_user=Depends(require_authenticated_user)):
     """
     Traite et caviarde un document textuel conformément aux règles RGPD et de sécurité.
     1. Couche 2 : Contrôle anti-injection de prompt.
@@ -147,6 +144,10 @@ async def sanitize_document(request: SanitizeRequest):
     3. Caviardage selon la stratégie choisie (Masquage indexé ou Pseudonymisation).
     """
     t_start = time.perf_counter()
+    # Never trust identity or organization fields supplied in the request body.
+    request.user_id = current_user.id_utilisateur
+    request.user_email = current_user.email
+    request.user_organisation = current_user.organisation
     text = request.text
     if not text.strip():
         return SanitizeResponse(
@@ -180,7 +181,10 @@ async def sanitize_document(request: SanitizeRequest):
                 organisation=request.user_organisation or "",
             )
         except Exception as exc:
-            logger.debug("Échec journalisation audit injection : %s", exc)
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Impossible d'enregistrer l'événement d'audit ; la requête n'a pas été traitée.",
+            ) from exc
 
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -243,7 +247,10 @@ async def sanitize_document(request: SanitizeRequest):
             organisation=request.user_organisation or "",
         )
     except Exception as exc:
-        logger.debug("Échec enregistrement audit_log : %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Le caviardage a échoué à être journalisé ; le résultat n'est pas confirmé.",
+        ) from exc
 
     return SanitizeResponse(
         txt_caviarde=result.text,
@@ -292,7 +299,7 @@ class LlmConfigRequest(BaseModel):
     )
     user_id: int | None = Field(
         default=None,
-        description="Identifiant numérique de l'utilisateur (optionnel, supplanté par le token de session si connecté)",
+        description="Identifiant numérique de l'utilisateur cible (réservé aux administrateurs)",
         examples=[1],
     )
 
@@ -320,18 +327,6 @@ class LlmTestResponse(BaseModel):
     message: str = Field(..., description="Message d'information ou diagnostic d'erreur", examples=["Modèle 'qwen3.5:2b' opérationnel sur http://localhost:11434/v1."])
 
 
-def _resolve_request_user_id(
-    x_auth_token: str | None = None,
-    explicit_user_id: int | None = None,
-) -> int | None:
-    """Résout l'identifiant utilisateur authentifié (priorité absolue au token de session)."""
-    if x_auth_token:
-        sess = UserService.get_session(x_auth_token)
-        if sess:
-            return sess.get("user_id")
-    return explicit_user_id
-
-
 @router.get(
     "/config/llm",
     response_model=LlmConfigResponse,
@@ -347,7 +342,7 @@ def _resolve_request_user_id(
 async def get_llm_configuration(
     base_url: str | None = None,
     user_id: int | None = Query(None),
-    x_auth_token: str | None = Header(None, alias="X-Auth-Token"),
+    current_user=Depends(require_authenticated_user),
 ):
     """Récupère la configuration actuelle du modèle LLM et la liste des modèles installés."""
     if base_url:
@@ -365,9 +360,9 @@ async def get_llm_configuration(
                 installed_models=models,
             )
         except Exception as exc:
-            logger.debug("Échec scan sonde LLM sur %s : %s", base_url, exc)
+            logger.debug("Impossible de sonder l'URL LLM demandée (%s) : %s", base_url, exc)
 
-    target_user_id = _resolve_request_user_id(x_auth_token, user_id)
+    target_user_id = user_id if (current_user.role == "administrateur" and user_id is not None) else current_user.id_utilisateur
     config = detection_service.get_llm_config(user_id=target_user_id)
     return LlmConfigResponse(**config)
 
@@ -389,10 +384,10 @@ async def get_llm_configuration(
 )
 async def update_llm_configuration(
     request: LlmConfigRequest,
-    x_auth_token: str | None = Header(None, alias="X-Auth-Token"),
+    current_user=Depends(require_authenticated_user),
 ):
     """Met à jour dynamiquement le modèle LLM et ses paramètres de connexion."""
-    target_user_id = _resolve_request_user_id(x_auth_token, request.user_id)
+    target_user_id = request.user_id if (current_user.role == "administrateur" and request.user_id is not None) else current_user.id_utilisateur
     try:
         updated = detection_service.configure_llm(
             base_url=request.base_url,
@@ -419,10 +414,10 @@ async def update_llm_configuration(
 )
 async def reset_llm_configuration(
     user_id: int | None = Query(None),
-    x_auth_token: str | None = Header(None, alias="X-Auth-Token"),
+    current_user=Depends(require_authenticated_user),
 ):
     """Rétablit les paramètres LLM par défaut du système pour l'utilisateur."""
-    target_user_id = _resolve_request_user_id(x_auth_token, user_id)
+    target_user_id = user_id if (current_user.role == "administrateur" and user_id is not None) else current_user.id_utilisateur
     if target_user_id is not None:
         reset_cfg = detection_service.reset_llm_config(target_user_id)
         return LlmConfigResponse(**reset_cfg)
@@ -443,10 +438,10 @@ async def reset_llm_configuration(
 )
 async def test_llm_connection(
     user_id: int | None = Query(None),
-    x_auth_token: str | None = Header(None, alias="X-Auth-Token"),
+    current_user=Depends(require_authenticated_user),
 ):
     """Teste la connectivité réelle et mesure la latence avec le modèle actuellement configuré."""
-    target_user_id = _resolve_request_user_id(x_auth_token, user_id)
+    target_user_id = user_id if (current_user.role == "administrateur" and user_id is not None) else current_user.id_utilisateur
     t0 = time.perf_counter()
     config = detection_service.get_llm_config(user_id=target_user_id)
     is_avail = config["is_available"]

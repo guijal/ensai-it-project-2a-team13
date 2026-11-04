@@ -2,6 +2,7 @@ import logging
 import os
 from typing import Any
 
+from src.business_object.audit_log import safe_filename_extension
 from src.dao.db_connection import DBConnection
 from utils.log_utils import log
 
@@ -14,7 +15,9 @@ TABLE_COUNT_QUERIES = {
 }
 
 TABLE_SELECT_QUERIES = {
-    "utilisateur": "SELECT * FROM utilisateur LIMIT %(limit)s",
+    "utilisateur": """SELECT id_utilisateur, email, prenom, nom, role, organisation,
+                             actif, date_creation, derniere_connexion
+                        FROM utilisateur LIMIT %(limit)s""",
     "audit_log": "SELECT * FROM audit_log LIMIT %(limit)s",
     "configuration_llm_utilisateur": "SELECT * FROM configuration_llm_utilisateur LIMIT %(limit)s",
 }
@@ -29,14 +32,16 @@ class DbMetadataDao:
     def get_database_info(self) -> dict[str, Any]:
         """Récupère les informations générales et le résumé des tables de la BDD."""
         schema = os.getenv("POSTGRES_SCHEMA", "project")
+        database_connection = DBConnection()
+        is_sqlite = database_connection.is_sqlite
         info: dict[str, Any] = {
-            "schema": schema,
-            "host": os.getenv("POSTGRES_HOST", "postgres"),
-            "database": os.getenv("POSTGRES_DATABASE", "defaultdb"),
+            "schema": "SQLite" if is_sqlite else schema,
+            "host": "SQLite local" if is_sqlite else os.getenv("POSTGRES_HOST", ""),
+            "database": "fichier local" if is_sqlite else os.getenv("POSTGRES_DATABASE", "defaultdb"),
             "tables": {},
         }
         try:
-            with DBConnection().connection as connection:
+            with database_connection.connection as connection:
                 with connection.cursor() as cursor:
                     for table in sorted(ALLOWED_TABLES):
                         query = TABLE_COUNT_QUERIES.get(table)
@@ -71,6 +76,8 @@ class DbMetadataDao:
                 with connection.cursor() as cursor:
                     cursor.execute(query, {"limit": limit})
                     rows = cursor.fetchall()
+            if table_name == "audit_log":
+                rows = [dict(row, nom_fichier=safe_filename_extension(row.get("nom_fichier"))) for row in rows]
             return [dict(r) for r in rows]
         except Exception as exc:
             logger.error("Erreur lors de la récupération de la table %s : %s", table_name, exc)

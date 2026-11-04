@@ -1,6 +1,6 @@
 import logging
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
 from src.service.user_service import UserService
@@ -15,7 +15,7 @@ class LoginRequest(BaseModel):
     """Corps de requête pour la connexion."""
 
     email: str = Field(..., description="Adresse e-mail de l'utilisateur", examples=["admin@anonymia.ensai.fr"])
-    password: str = Field(..., description="Mot de passe en clair ou condensat SHA-256")
+    password: str = Field(..., description="Mot de passe saisi par l'utilisateur")
 
 
 class LoginResponse(BaseModel):
@@ -34,11 +34,10 @@ class RegisterRequest(BaseModel):
     """Corps de requête pour la création d'un compte utilisateur."""
 
     email: str = Field(..., description="Adresse e-mail professionnelle", examples=["agent.redaction@ensai.fr"])
-    mdp_hash: str = Field(..., description="Mot de passe en clair ou condensat SHA-256")
+    mdp_hash: str = Field(..., description="Mot de passe saisi ; le serveur le hache avant stockage")
     prenom: str = Field(default="", description="Prénom")
     nom: str = Field(default="", description="Nom de famille")
     organisation: str = Field(default="ENSAI", description="Organisation de rattachement")
-    role: str = Field(default="utilisateur", description="Rôle demandé (utilisateur, superviseur, administrateur)")
 
 
 @router.post(
@@ -52,11 +51,13 @@ class RegisterRequest(BaseModel):
     },
 )
 @router.post("/api/v1/auth/login", response_model=LoginResponse, include_in_schema=False)
-async def login(request: LoginRequest):
+def login(request: LoginRequest, http_request: Request):
     """Vérifie les identifiants et renvoie la session."""
     session = user_service.authenticate(
         email=request.email,
-        password_or_hash=request.password,
+        password=request.password,
+        ip_address=http_request.client.host if http_request.client else "",
+        user_agent=http_request.headers.get("user-agent", ""),
     )
     if not session:
         raise HTTPException(
@@ -77,7 +78,7 @@ async def login(request: LoginRequest):
     },
 )
 @router.post("/api/v1/auth/register", status_code=status.HTTP_201_CREATED, include_in_schema=False)
-async def register(request: RegisterRequest):
+def register(request: RegisterRequest):
     """Enregistre un nouvel utilisateur."""
     try:
         user = user_service.register(
@@ -86,7 +87,6 @@ async def register(request: RegisterRequest):
             prenom=request.prenom,
             nom=request.nom,
             organisation=request.organisation,
-            role=request.role,
         )
         return {
             "message": "Compte créé avec succès.",

@@ -13,11 +13,12 @@ if _backend_dir not in sys.path:
     sys.path.insert(0, _backend_dir)
 
 # ruff: noqa: E402
-from fastapi import FastAPI, Request, status
+from fastapi import Depends, FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from src.controller import admin_controller, auth_controller, redaction_controller
+from src.controller.dependencies import require_administrator
 from utils.env_variables import display_values, load_environment_variables
 from utils.log_utils import LogMiddleware, get_logger, initialize_logs
 from utils.reset_database import ResetDatabase
@@ -129,7 +130,7 @@ async def health():
     summary="Réinitialisation de la base de données",
     description="Réinitialise le schéma relationnel et recharge les tables de référence PostgreSQL.",
 )
-async def reset_database():
+def reset_database(_admin=Depends(require_administrator)):
     """Reset the database"""
     logger.info("Database reset")
     success = ResetDatabase().run()

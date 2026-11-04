@@ -1,19 +1,15 @@
 -- Création des tables.
--- Ce script est rejoué intégralement à chaque « Reset Database » :
--- il doit donc rester idempotent (DROP TABLE IF EXISTS avant chaque CREATE).
+-- Source de schéma partagée par PostgreSQL et SQLite. Le reset PostgreSQL
+-- supprime le schéma avant ce script ; SQLite ne détruit pas les données au démarrage.
 
 -- ============================================================================
 -- TABLE : utilisateur
 -- Gestion des comptes, rôles et habilitations de l'application Anonymia.
 -- ============================================================================
-DROP TABLE IF EXISTS configuration_llm_utilisateur;
-DROP TABLE IF EXISTS audit_log;
-DROP TABLE IF EXISTS utilisateur;
-
-CREATE TABLE utilisateur (
+CREATE TABLE IF NOT EXISTS utilisateur (
     id_utilisateur  SERIAL       PRIMARY KEY,
     email           VARCHAR(150) UNIQUE NOT NULL,
-    mdp_hash        VARCHAR(64)  NOT NULL,
+    mdp_hash        VARCHAR(255) NOT NULL,
     prenom          VARCHAR(80)  NOT NULL DEFAULT '',
     nom             VARCHAR(80)  NOT NULL DEFAULT '',
     role            VARCHAR(20)  NOT NULL DEFAULT 'utilisateur'
@@ -28,7 +24,7 @@ CREATE TABLE utilisateur (
 -- TABLE : configuration_llm_utilisateur
 -- Configuration personnalisée du moteur LLM souverain par utilisateur.
 -- ============================================================================
-CREATE TABLE configuration_llm_utilisateur (
+CREATE TABLE IF NOT EXISTS configuration_llm_utilisateur (
     id_config           SERIAL       PRIMARY KEY,
     id_utilisateur      INTEGER      UNIQUE NOT NULL REFERENCES utilisateur(id_utilisateur) ON DELETE CASCADE,
     provider            VARCHAR(50)  NOT NULL DEFAULT 'Ollama (local)',
@@ -39,14 +35,14 @@ CREATE TABLE configuration_llm_utilisateur (
     date_modification   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE INDEX idx_config_llm_user ON configuration_llm_utilisateur(id_utilisateur);
+CREATE INDEX IF NOT EXISTS idx_config_llm_user ON configuration_llm_utilisateur(id_utilisateur);
 
 -- ============================================================================
 -- TABLE : audit_log
 -- Journal d'audit des opérations de caviardage (métadonnées uniquement,
 -- aucun texte brut ni donnée personnelle n'est jamais stocké).
 -- ============================================================================
-CREATE TABLE audit_log (
+CREATE TABLE IF NOT EXISTS audit_log (
     id_audit           SERIAL       PRIMARY KEY,
     date_traitement    TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     id_utilisateur     INTEGER      REFERENCES utilisateur(id_utilisateur),
@@ -62,4 +58,19 @@ CREATE TABLE audit_log (
     methode_detection  VARCHAR(20)  DEFAULT 'hybrid',
     mode_degrade       BOOLEAN      NOT NULL DEFAULT FALSE,
     latence_ms         INTEGER      DEFAULT 0
+);
+
+-- ============================================================================
+-- TABLE : session_utilisateur
+-- Sessions persistées, expirables et révocables. Seul le hash du jeton est stocké.
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS session_utilisateur (
+    session_id  VARCHAR(36) PRIMARY KEY,
+    user_id     INTEGER NOT NULL REFERENCES utilisateur(id_utilisateur),
+    token_hash  VARCHAR(64) NOT NULL UNIQUE,
+    ip_addresse TEXT NOT NULL DEFAULT '',
+    user_agent  TEXT NOT NULL DEFAULT '',
+    expire_a    TIMESTAMP NOT NULL,
+    fait_le     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    actif       BOOLEAN NOT NULL DEFAULT TRUE
 );

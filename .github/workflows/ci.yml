@@ -63,7 +63,7 @@ jobs:
           POSTGRES_PASSWORD: postgres_pwd
           POSTGRES_SCHEMA: project
         run: |
-          uv run --project backend coverage run -m pytest
+          uv run --project backend coverage run -m pytest backend/tests
           uv run --project backend coverage report
 
       - name: Lint backend with Ruff

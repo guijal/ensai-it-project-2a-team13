@@ -63,10 +63,11 @@ def test_audit_log_dao_list_all():
         logs = dao.list_all(limit=10)
 
         assert len(logs) == 1
-        assert logs[0]["id"] == 1
-        assert logs[0]["utilisateur"] == "admin@ensai.fr"
+        assert logs[0]["id_audit"] == 1
+        assert logs[0]["email_utilisateur"] == "admin@ensai.fr"
         assert logs[0]["nb_pii"] == 2
-        assert "2026-04-01" in logs[0]["date"]
+        assert "2026-04-01" in logs[0]["date_traitement"].isoformat()
+        assert logs[0]["nom_fichier"] == ".txt"
 
 
 def test_audit_log_dao_exceptions():

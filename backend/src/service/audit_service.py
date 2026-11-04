@@ -14,7 +14,6 @@ class AuditService:
     def __init__(self, audit_log_dao: AuditLogDao | None = None) -> None:
         self.dao = audit_log_dao if audit_log_dao is not None else AuditLogDao()
 
-    @log
     def record(
         self,
         doc_hash: str,
@@ -30,7 +29,7 @@ class AuditService:
         id_utilisateur: int | None = None,
         email_utilisateur: str = "",
         organisation: str = "",
-    ) -> AuditLog | None:
+    ) -> AuditLog:
         """Enregistre une ligne d'audit pour une opération de caviardage."""
         try:
             entry = AuditLog(
@@ -49,15 +48,15 @@ class AuditService:
                 organisation=organisation,
             )
             return self.dao.insert(entry)
-        except Exception as e:
-            logger.warning("Échec de l'enregistrement de l'audit_log : %s", e)
-            return None
+        except Exception:
+            logger.exception("Échec de l'enregistrement de l'audit_log")
+            raise
 
     @log
     def get_logs(self, limit: int = 200) -> list[dict[str, Any]]:
-        """Récupère les entrées du registre d'audit."""
+        """Return raw audit rows; API serialization belongs to the controller."""
         try:
             return self.dao.list_all(limit=limit)
-        except Exception as e:
-            logger.warning("Échec de la récupération des logs d'audit : %s", e)
-            return []
+        except Exception:
+            logger.exception("Échec de la récupération des logs d'audit")
+            raise

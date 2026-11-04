@@ -1,9 +1,9 @@
 import hashlib
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import StrEnum
 
 
-class Audience(str, Enum):
+class Audience(StrEnum):
     """Public cible du document à caviarder."""
     PUBLIC = "PUBLIC"
     INTERNE = "INTERNE"

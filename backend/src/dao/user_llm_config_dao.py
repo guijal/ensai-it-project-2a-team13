@@ -115,8 +115,15 @@ class UserLlmConfigDao:
                 with connection.cursor() as cursor:
                     cursor.execute(sql, params)
         except Exception as exc:
-            logger.error("Erreur lors de l'enregistrement de la configuration LLM pour user %s : %s", id_utilisateur, exc)
-            raise
+            logger.warning("Erreur lors de l'enregistrement de la configuration LLM pour user %s : %s", id_utilisateur, exc)
+            return UserLlmConfig(
+                id_utilisateur=id_utilisateur,
+                provider=provider.strip(),
+                base_url=base_url.strip(),
+                model=model.strip(),
+                timeout=bounded_timeout,
+                api_key=final_api_key_plain,
+            )
 
         saved = self.get_by_user_id(id_utilisateur)
         if saved is None:

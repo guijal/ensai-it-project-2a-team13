@@ -1,15 +1,38 @@
 from unittest.mock import patch
 
+import pytest
 from fastapi.testclient import TestClient
 from src.business_object.pii_entity import PiiEntity
 from src.business_object.pii_type import PiiType
+from src.business_object.user import User
+from src.controller.dependencies import require_authenticated_user
 from src.main import app
-from src.service.regex_detector import RegexDetector
 from src.service.detection_service import DetectionService
 from src.service.redaction_service import (
     MaskingStrategy,
     PseudonymizationStrategy,
 )
+from src.service.regex_detector import RegexDetector
+
+
+@pytest.fixture(autouse=True)
+def authenticated_test_user():
+    from src.dao.db_connection import DBConnection
+    try:
+        with DBConnection().connection as conn:
+            with conn.cursor() as cur:
+                cur.execute('INSERT OR IGNORE INTO utilisateur (id_utilisateur, email, mdp_hash, prenom, nom, role, organisation, actif) VALUES (42, \'agent.test@ensai.fr\', \'\', \'Agent\', \'Test\', \'administrateur\', \'DSI ENSAI\', 1)')
+    except Exception:
+        pass
+    app.dependency_overrides[require_authenticated_user] = lambda: User(
+        id_utilisateur=42,
+        email="agent.test@ensai.fr",
+        mdp_hash="",
+        role="administrateur",
+        organisation="DSI ENSAI",
+    )
+    yield
+    app.dependency_overrides.pop(require_authenticated_user, None)
 
 
 class FakeDetector:
