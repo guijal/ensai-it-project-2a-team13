@@ -64,12 +64,20 @@ def interactive_selection() -> tuple[str, str, str | None]:
     # 2. Choix de la méthode
     print("\n2. Méthode d'évaluation :")
     print("  [1] Regex seul (Déterministe - Haute vitesse)")
-    print("  [2] Hybride (Regex + Modèle LLM souverain)")
-    method_choice = input("Votre choix [1-2] (défaut: 2) : ").strip() or "2"
-    selected_method = "regex" if method_choice == "1" else "hybrid"
+    print("  [2] Regex + NER (Modèle spaCy local - Rapide sans LLM)")
+    print("  [3] Regex + LLM (Modèle LLM souverain sans NER)")
+    print("  [4] Regex + LLM + NER (Hybride complet - LLM souverain + NER local)")
+    method_choice = input("Votre choix [1-4] (défaut: 4) : ").strip() or "4"
+    method_map = {
+        "1": "regex",
+        "2": "ner",
+        "3": "llm",
+        "4": "hybrid",
+    }
+    selected_method = method_map.get(method_choice, "hybrid")
 
     selected_model: str | None = None
-    if selected_method == "hybrid":
+    if selected_method in ("llm", "hybrid"):
         current_env_model = get_current_model("qwen3.5:2b")
         base_url = os.getenv("LLM_BASE_URL", "http://127.0.0.1:11434")
         installed_models = fetch_local_ollama_models(base_url)
@@ -120,9 +128,13 @@ def main():
     )
     parser.add_argument(
         "--method",
-        choices=["regex", "hybrid"],
+        choices=["regex", "ner", "llm", "hybrid", "regex+ner", "regex+llm", "regex+llm+ner"],
         default=None,
-        help="Méthode de détection ('regex' ou 'hybrid')",
+        help="Méthode de détection :\n"
+             "  'regex'           : Regex seul\n"
+             "  'ner' / 'regex+ner' : Regex + NER spaCy local\n"
+             "  'llm' / 'regex+llm' : Regex + LLM souverain (sans NER)\n"
+             "  'hybrid' / 'regex+llm+ner' : Regex + LLM + NER local",
     )
     parser.add_argument(
         "--model",
@@ -160,6 +172,19 @@ def main():
     if args.model:
         save_model_to_env(args.model)
 
+    method_alias_map = {
+        "regex": "regex",
+        "ner": "ner",
+        "regex+ner": "ner",
+        "regex_ner": "ner",
+        "llm": "llm",
+        "regex+llm": "llm",
+        "regex_llm": "llm",
+        "hybrid": "hybrid",
+        "regex+llm+ner": "hybrid",
+        "regex_llm_ner": "hybrid",
+    }
+
     # 1. Résolution des choix (CLI ou menu interactif)
     if args.benchmark is None and sys.stdin.isatty():
         chosen_bench, chosen_method, chosen_model = interactive_selection()
@@ -174,12 +199,23 @@ def main():
         if args.method is None:
             args.method = "regex"
 
+    if args.method:
+        args.method = method_alias_map.get(args.method.lower(), args.method)
+
     current_model = args.model or get_current_model("qwen3.5:2b")
     timeout = args.timeout or float(os.getenv("LLM_TIMEOUT", "180.0"))
 
+    method_display_names = {
+        "regex": "REGEX SEUL",
+        "ner": "REGEX + NER",
+        "llm": "REGEX + LLM",
+        "hybrid": "REGEX + LLM + NER",
+    }
+    display_method = method_display_names.get(args.method, args.method.upper())
+
     print("\n" + "=" * 65)
-    print(f"Lancement Benchmark : {args.benchmark.upper()} | Méthode : {args.method.upper()}")
-    if args.method == "hybrid":
+    print(f"Lancement Benchmark : {args.benchmark.upper()} | Méthode : {display_method}")
+    if args.method in ("llm", "hybrid"):
         print(f"Modèle configuré (.env) : {current_model} | Timeout max : {timeout}s")
     print("=" * 65 + "\n")
 
@@ -190,7 +226,7 @@ def main():
 
         # Injection des arguments pour le script prof
         prof_argv = ["run_prof_benchmark.py", "--method", args.method, "--cercles", args.cercles]
-        if args.method == "hybrid":
+        if args.method in ("llm", "hybrid"):
             prof_argv += ["--model", current_model, "--timeout", str(timeout)]
         if args.limit:
             prof_argv += ["--limit", str(args.limit)]
@@ -204,7 +240,7 @@ def main():
         from benchmarks.run_redact_benchmark import main as run_redact
 
         redact_argv = ["run_redact_benchmark.py", "--split", args.split, "--method", args.method]
-        if args.method == "hybrid":
+        if args.method in ("llm", "hybrid"):
             redact_argv += ["--model", current_model, "--timeout", str(timeout)]
         if args.limit:
             redact_argv += ["--limit", str(args.limit)]

@@ -53,6 +53,7 @@ from benchmarks.scorer import BenchmarkScorer
 from src.business_object.pii_type import PiiType
 from src.dao.user_llm_config_dao import UserLlmConfigDao
 from src.service.detection_service import DetectionService
+from src.service.ner_detector import NerDetector
 from src.utils.crypto_utils import decrypt_secret, mask_secret
 
 logging.basicConfig(
@@ -298,9 +299,9 @@ def main():
     )
     parser.add_argument(
         "--method",
-        choices=["regex", "hybrid"],
+        choices=["regex", "ner", "llm", "hybrid", "regex+ner", "regex+llm", "regex+llm+ner"],
         default="regex",
-        help="Méthode de détection Anonymia ('regex' ou 'hybrid')",
+        help="Méthode de détection Anonymia ('regex', 'ner', 'llm', 'hybrid')",
     )
     parser.add_argument(
         "--only-disclosed",
@@ -413,8 +414,22 @@ def main():
     scorer = BenchmarkScorer(equivalence_groups=adapter.equivalence_groups)
     results_by_model: dict = {}
 
+    method_alias_map = {
+        "regex": "regex",
+        "ner": "ner",
+        "regex+ner": "ner",
+        "regex_ner": "ner",
+        "llm": "llm",
+        "regex+llm": "llm",
+        "regex_llm": "llm",
+        "hybrid": "hybrid",
+        "regex+llm+ner": "hybrid",
+        "regex_llm_ner": "hybrid",
+    }
+    eval_method = method_alias_map.get(args.method.lower(), args.method)
+
     # 3. Exécution selon la méthode
-    if args.method == "regex":
+    if eval_method == "regex":
         logger.info(f"Lancement de la détection Anonymia (Mode Regex) sur {len(gold_docs)} documents...")
         pred_docs, latencies, degraded = run_anonymia_detection(gold_docs, method="regex")
 
@@ -430,6 +445,26 @@ def main():
         }
         print_comparison_table(results_by_model)
         print_per_type_table(scores["partial"], label="Regex Baseline")
+
+    elif eval_method == "ner":
+        logger.info(f"Lancement de la détection Anonymia (Mode Regex + NER) sur {len(gold_docs)} documents...")
+        ds_ner = DetectionService(ner_detector=NerDetector())
+        pred_docs, latencies, degraded = run_anonymia_detection(
+            gold_docs, method="ner", detection_service=ds_ner
+        )
+
+        scores = {}
+        for mode in ["exact", "partial", "fuzzy"]:
+            scores[mode] = scorer.evaluate(gold_docs, pred_docs, mode=mode)
+
+        results_by_model["Regex + NER"] = {
+            "method": "ner",
+            "scores": scores,
+            "latencies": latencies,
+            "degraded_count": degraded,
+        }
+        print_comparison_table(results_by_model)
+        print_per_type_table(scores["partial"], label="Regex + NER")
 
     else:
         # Résolution des modèles à tester
@@ -451,14 +486,15 @@ def main():
 
         # Boucle étanche sur chaque modèle LLM
         for idx_m, model_name in enumerate(models_to_test, start=1):
+            mode_desc = "Regex + LLM + NER" if eval_method == "hybrid" else "Regex + LLM"
             logger.info(
                 f"\n{'=' * 78}\n"
-                f"[{idx_m}/{len(models_to_test)}] Évaluation du modèle LLM : '{model_name}'\n"
+                f"[{idx_m}/{len(models_to_test)}] Évaluation du modèle LLM ({mode_desc}) : '{model_name}'\n"
                 f"{'=' * 78}"
             )
 
-            # Instanciation isolée d'un nouveau DetectionService
-            detection_service = DetectionService()
+            # Instanciation isolée d'un nouveau DetectionService avec NER
+            detection_service = DetectionService(ner_detector=NerDetector())
             llm_cfg = detection_service.configure_llm(
                 base_url=base_url,
                 model=model_name,
@@ -476,7 +512,7 @@ def main():
 
             pred_docs, latencies, degraded = run_anonymia_detection(
                 docs=gold_docs,
-                method="hybrid",
+                method=eval_method,
                 detection_service=detection_service,
             )
 
@@ -485,8 +521,9 @@ def main():
                 for m in ["exact", "partial", "fuzzy"]
             }
 
-            results_by_model[model_name] = {
-                "method": "hybrid",
+            label_prefix = f"{model_name} (LLM)" if eval_method == "llm" else f"{model_name} (Hybrid)"
+            results_by_model[label_prefix] = {
+                "method": eval_method,
                 "model_name": model_name,
                 "base_url": base_url,
                 "timeout": timeout,
@@ -502,7 +539,7 @@ def main():
         # Affichage comparatif en console
         print_comparison_table(results_by_model)
         for name, data in results_by_model.items():
-            if data["method"] == "hybrid":
+            if data["method"] in ("hybrid", "llm"):
                 print_per_type_table(data["scores"]["partial"], label=name)
 
     # 4. Génération du Rapport Markdown dans doc/

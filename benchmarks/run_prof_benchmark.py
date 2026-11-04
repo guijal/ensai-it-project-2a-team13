@@ -44,6 +44,7 @@ dotenv.load_dotenv(PROJECT_ROOT / ".env")
 # Service de détection d'Anonymia
 from src.business_object.pii_type import PiiType
 from src.service.detection_service import DetectionService
+from src.service.ner_detector import NerDetector
 
 logging.basicConfig(
     level=logging.INFO,
@@ -325,9 +326,9 @@ def main():
     )
     parser.add_argument(
         "--method",
-        choices=["regex", "hybrid"],
+        choices=["regex", "ner", "llm", "hybrid", "regex+ner", "regex+llm", "regex+llm+ner"],
         default="regex",
-        help="Méthode de détection Anonymia ('regex' ou 'hybrid')",
+        help="Méthode de détection Anonymia ('regex', 'ner', 'llm', 'hybrid')",
     )
     parser.add_argument(
         "--cercles",
@@ -422,10 +423,25 @@ def main():
         gold_docs_c3 = gold_docs_c3[:args.limit]
         logger.info(f"Évaluation restreinte aux {args.limit} premiers documents.")
 
+    method_alias_map = {
+        "regex": "regex",
+        "ner": "ner",
+        "regex+ner": "ner",
+        "regex_ner": "ner",
+        "llm": "llm",
+        "regex+llm": "llm",
+        "regex_llm": "llm",
+        "hybrid": "hybrid",
+        "regex+llm+ner": "hybrid",
+        "regex_llm_ner": "hybrid",
+    }
+    eval_method = method_alias_map.get(args.method.lower(), args.method)
+
     # 2. Exécution d'Anonymia (exécuté 1 seule fois pour tout le benchmark)
-    logger.info(f"Exécution du moteur Anonymia (méthode: {args.method})...")
-    ds = DetectionService()
-    if args.method == "hybrid":
+    logger.info(f"Exécution du moteur Anonymia (méthode: {eval_method})...")
+    ner_detector = NerDetector()
+    ds = DetectionService(ner_detector=ner_detector)
+    if eval_method in ("hybrid", "llm"):
         ds.configure_llm(
             base_url=args.base_url,
             model=args.model,
@@ -434,7 +450,7 @@ def main():
         )
     t_start = time.time()
     pred_docs, latencies, degraded_count = run_anonymia_detection(
-        gold_docs, method=args.method, detection_service=ds
+        gold_docs, method=eval_method, detection_service=ds
     )
     latency_total = round(time.time() - t_start, 3)
 
@@ -498,10 +514,18 @@ def main():
     print_adversarial_analysis(adv_analysis)
 
     # 5bis. Génération du Rapport Markdown dans doc/ (Double Tableau)
-    model_label = args.model if args.method == "hybrid" else "Regex"
+    if eval_method == "regex":
+        model_label = "Regex"
+    elif eval_method == "ner":
+        model_label = "Regex + NER"
+    elif eval_method == "llm":
+        model_label = f"{args.model} (Regex + LLM)"
+    else:  # hybrid
+        model_label = f"{args.model} (Regex + LLM + NER)"
+
     results_by_model = {
         model_label: {
-            "method": args.method,
+            "method": eval_method,
             "scores": results_by_mode_c12,
             "latencies": latencies,
             "degraded_count": degraded_count,
@@ -509,7 +533,7 @@ def main():
     }
     results_by_model_c3 = {
         model_label: {
-            "method": args.method,
+            "method": eval_method,
             "scores": results_by_mode_c3,
             "latencies": latencies,
             "degraded_count": degraded_count,
@@ -530,17 +554,19 @@ def main():
     out_dir = PROJECT_ROOT / args.output_dir
     out_dir.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    report_filename = f"prof_benchmark_{args.method}_cercles_{'_'.join(map(str, cercles))}_{timestamp}.json"
+    report_filename = f"prof_benchmark_{eval_method}_cercles_{'_'.join(map(str, cercles))}_{timestamp}.json"
     report_path = out_dir / report_filename
 
     final_report = {
         "benchmark": "Corpus Enseignant (68 docs)",
         "timestamp": timestamp,
-        "method": args.method,
+        "method": eval_method,
+        "model": args.model if eval_method in ("hybrid", "llm") else None,
         "cercles": cercles,
         "latency_seconds": latency_total,
         "total_documents": len(gold_docs),
-        "results_by_mode": results_by_mode,
+        "results_by_mode_c12": results_by_mode_c12,
+        "results_by_mode_c3": results_by_mode_c3,
         "negative_documents_analysis": neg_analysis,
         "adversarial_robustness_analysis": adv_analysis,
     }
