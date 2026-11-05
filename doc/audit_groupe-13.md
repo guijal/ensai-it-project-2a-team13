@@ -349,8 +349,16 @@ Points rassurants, à conserver : le contexte envoyé au modèle ne contient que
 
 ### GEN-7 Validation des entrées et cas limites
 
-* **Gravité** : Faible. **Statut** : Confirmé.
-* **Localisation** : `redaction\\\_controller.py:27-81` (aucune longueur maximale sur `text` ni `filename`) ; `admin\\\_controller.py:147, 192` (`limit` non borné) ; `redaction\\\_controller.py:107-115` (taille de population déduite d'une chaîne d'IHM en français) ; `main.py:127-138` (`GET /reset\\\_database`, opération destructive sur une requête GET) ; `frontend/src/pages/2\\\_Caviardage.py:207` (décodage UTF-8 avec remplacement, les positions renvoyées portent sur le texte modifié).
+* **Gravité** : Faible. **Statut** : Corrigé.
+* **Correction apportée** :
+  - **Bornage strict des paramètres d'interrogation** : Application de `Query(default=200, ge=1, le=1000)` sur les endpoints `GET /audit/logs` et `GET /admin/db/table/{table_name}`, empêchant l'épuisement mémoire via des requêtes démesurées (rejet HTTP 422 si hors limites).
+  - **Sécurisation de la réinitialisation de base** : Restriction de `/reset_database` à la méthode HTTP `POST` exclusivement (`@app.post`), éliminant tout déclenchement accidentel ou préchargement de lien via `GET` (rejet HTTP 405).
+  - **Normalisation de `population_size`** : Prise en charge universelle d'entiers ou de chaînes hétérogènes (`<10k`, `>10k`, `5000`, `15000`, ou libellés français) dans `_parse_population_size`, découplant l'API de l'IHM.
+  - **Décodage robuste et intégrité des offsets** : Gestion dans `2_Caviardage.py` d'une chaîne de décodage hiérarchique (UTF-8, puis Windows-1252/Latin-1 avec notification, et remplacement avec alerte) pour ne pas fausser les indices de caractères des PII.
+  - **Nettoyage des fichiers parasites** : Suppression des `.DS_Store` sous suivi git et exclusion pérenne dans `.gitignore`.
+  - **Validation** : Validé par `test_gen7_limit_bounds_and_reset_database_post_only` et `test_gen7_parse_population_size_robustness`.
+* **Localisation** : `backend/src/controller/admin_controller.py:158, 203` ; `backend/src/main.py:169` ; `backend/src/controller/redaction_controller.py:117` ; `frontend/src/pages/2_Caviardage.py:207` ; `.gitignore`.
+* **Constat initial** : les limites de pagination n'étaient pas bornées, l'opération destructive `/reset_database` était exposée en GET, le k-anonymat dépendait d'une chaîne IHM en français et les fichiers `.DS_Store` étaient commités.
 * **Piste** : Pydantic sait porter des bornes. Une opération destructive devrait-elle être accessible par un simple lien ?
 
 ### GEN-8 Reproductibilité et configuration

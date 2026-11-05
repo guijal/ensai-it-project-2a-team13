@@ -2,7 +2,7 @@ import logging
 import re
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from src.controller.dependencies import require_administrator, require_supervisor_or_admin
@@ -155,7 +155,7 @@ def update_user(user_id: int, request: UpdateUserRequest, _admin=Depends(require
     responses={200: {"description": "Liste des entrées du journal d'audit."}},
 )
 @router.get("/api/v1/audit/logs", include_in_schema=False)
-def get_audit_logs(limit: int = 200, _user=Depends(require_supervisor_or_admin)):
+def get_audit_logs(limit: int = Query(default=200, ge=1, le=1000, description="Nombre maximal d'enregistrements (1-1000)"), _user=Depends(require_supervisor_or_admin)):
     """Retourne la liste des opérations de caviardage enregistrées."""
     return [
         {
@@ -200,7 +200,7 @@ def get_database_info(_admin=Depends(require_administrator)):
     },
 )
 @router.get("/api/v1/admin/db/table/{table_name}", include_in_schema=False)
-def get_table_data(table_name: str, limit: int = 200, _admin=Depends(require_administrator)):
+def get_table_data(table_name: str, limit: int = Query(default=200, ge=1, le=1000, description="Nombre maximal d'enregistrements (1-1000)"), _admin=Depends(require_administrator)):
     """Retourne les données brutes d'une table."""
     try:
         return db_metadata_service.get_table_data(table_name, limit=limit)

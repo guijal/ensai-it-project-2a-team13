@@ -64,9 +64,9 @@ class SanitizeRequest(BaseModel):
         description="Active le filtre de sécurité anti-injection de prompt (Couche 2)",
         examples=[True],
     )
-    population_size: str | None = Field(
+    population_size: str | int | None = Field(
         default=None,
-        description="Taille de la population de la commune (pour la règle de diffusion k-anonymat)",
+        description="Taille de la population de la commune pour le k-anonymat (entier ou description, GEN-7)",
         examples=["Moins de 10 000 habitants"],
     )
     user_id: int | None = Field(
@@ -114,13 +114,20 @@ class SanitizeResponse(BaseModel):
     doc_hash: str = Field(..., description="Empreinte cryptographique SHA-256 du document d'origine")
 
 
-def _parse_population_size(raw_size: str | None) -> int | None:
-    """Convertit la sélection IHM de taille de population en entier pour le k-anonymat."""
-    if not raw_size:
+def _parse_population_size(raw_size: str | int | None) -> int | None:
+    """Convertit la sélection IHM ou API de taille de population en entier pour le k-anonymat (GEN-7)."""
+    if raw_size is None:
         return None
-    if "Moins de 10 000" in raw_size:
+    if isinstance(raw_size, int):
+        return raw_size
+    s = str(raw_size).strip().lower()
+    if not s:
+        return None
+    if s.isdigit():
+        return int(s)
+    if "moins" in s or "<" in s or "less" in s or "small" in s:
         return 5000
-    if "Plus de 10 000" in raw_size:
+    if "plus" in s or ">" in s or "more" in s or "large" in s:
         return 15000
     return None
 

@@ -317,3 +317,37 @@ def test_gen_2_supervisor_can_access_audit_logs():
         app.dependency_overrides[require_supervisor_or_admin] = lambda: User(
             id_utilisateur=99, email="admin@test", mdp_hash="", role="administrateur"
         )
+
+
+def test_gen7_limit_bounds_and_reset_database_post_only():
+    """Vérifie le bornage du paramètre limit et la restriction de /reset_database à POST (GEN-7)."""
+    # 1. limit supérieur à 1000 doit être rejeté avec 422
+    res_overflow = client.get("/audit/logs?limit=5000")
+    assert res_overflow.status_code == 422
+
+    # 2. limit inférieur à 1 doit être rejeté avec 422
+    res_underflow = client.get("/audit/logs?limit=0")
+    assert res_underflow.status_code == 422
+
+    # 3. GET /reset_database doit être rejeté (405 Method Not Allowed)
+    res_get_reset = client.get("/reset_database")
+    assert res_get_reset.status_code == 405
+
+    # 4. POST /reset_database avec mock est accepté
+    with patch("src.main.ResetDatabase.run", return_value=True):
+        res_post_reset = client.post("/reset_database")
+        assert res_post_reset.status_code == 200
+        assert "SUCCESS" in res_post_reset.json()["message"]
+
+
+def test_gen7_parse_population_size_robustness():
+    """Vérifie la robustesse de l'extraction de taille de population (GEN-7)."""
+    from src.controller.redaction_controller import _parse_population_size
+
+    assert _parse_population_size(None) is None
+    assert _parse_population_size(5000) == 5000
+    assert _parse_population_size("12000") == 12000
+    assert _parse_population_size("Moins de 10 000 habitants") == 5000
+    assert _parse_population_size("<10k") == 5000
+    assert _parse_population_size("Plus de 10 000") == 15000
+    assert _parse_population_size(">10k") == 15000

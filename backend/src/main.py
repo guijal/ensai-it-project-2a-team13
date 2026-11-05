@@ -166,12 +166,11 @@ async def health():
     return {"status": "ok"}
 
 
-@app.api_route(
+@app.post(
     "/reset_database",
-    methods=["GET", "POST"],
     tags=["Système & Maintenance"],
-    summary="Réinitialisation de la base de données",
-    description="Réinitialise le schéma relationnel et recharge les tables de référence PostgreSQL.",
+    summary="Réinitialisation de la base de données (Administrateur uniquement)",
+    description="Réinitialise le schéma relationnel et recharge les tables de référence. Réservé aux administrateurs via méthode POST (GEN-7).",
 )
 def reset_database(_admin=Depends(require_administrator)):
     """Reset the database"""

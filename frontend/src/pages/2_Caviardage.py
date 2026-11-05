@@ -204,7 +204,16 @@ with col_input:
             help="Seuls les fichiers .txt au format texte brut sont acceptes.",
         )
         if uploaded_file is not None:
-            source_text = uploaded_file.read().decode("utf-8", errors="replace")
+            raw_bytes = uploaded_file.read()
+            try:
+                source_text = raw_bytes.decode("utf-8")
+            except UnicodeDecodeError:
+                try:
+                    source_text = raw_bytes.decode("cp1252")
+                    st.info("Le document a été décodé avec l'encodage Windows-1252 (Latin-1) pour préserver l'intégrité des caractères.")
+                except UnicodeDecodeError:
+                    source_text = raw_bytes.decode("utf-8", errors="replace")
+                    st.warning("Certains octets non décodables ont été remplacés par des caractères de substitution.")
             document_filename = uploaded_file.name
             st.success(f"Fichier charge : `{document_filename}` ({len(source_text)} caracteres)")
             st.text_area(
