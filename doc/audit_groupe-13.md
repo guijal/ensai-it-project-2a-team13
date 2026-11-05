@@ -77,7 +77,8 @@ Vous avez construit une base sérieuse : une architecture en couches lisible, un
 
 ### ER1-4 La réponse de l'API est une table de dé-pseudonymisation
 
-* **Gravité** : Faible. **Statut** : Confirmé.
+* **Gravité** : Faible. **Statut** : Corrigé.
+* **Correction apportée** : Suppression de la journalisation du payload de réponse à niveau DEBUG dans `api_client.py` pour empêcher la fuite de la correspondance dans les logs. Ajout de l'option `include_cleartext_pii: bool` dans `SanitizeRequest` permettant d'omettre ou masquer les valeurs brutes originales dans `PiiEntityResponse` afin de ne pas exposer de table de ré-identification directe. Couvert par `test_api_sanitize_can_omit_cleartext_pii_table`.
 * **Localisation** : `redaction\\\_controller.py:84-94, 215-229` ; `frontend/src/utils/api\\\_client.py:80-82`.
 * **Constat** : chaque réponse renvoie, pour chaque entité, la valeur originale et son substitut. C'est utile à l'IHM, mais tout client qui conserve les réponses détient de fait la correspondance pseudonyme → identité. Le client Streamlit journalise la réponse complète au niveau DEBUG (inactif aujourd'hui, actif dès qu'on monte le niveau de log).
 * **Scénario et impact** : la pseudonymisation est censée être difficile à inverser sans information additionnelle ; ici l'information additionnelle voyage avec le résultat.

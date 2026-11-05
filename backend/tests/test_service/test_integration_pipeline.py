@@ -335,3 +335,23 @@ def test_api_sanitize_422_does_not_leak_body():
     assert "body" not in data
     # Vérifier que le texte du document n'est pas reflété dans la réponse d'erreur
     assert "1800175000000" not in str(data)
+
+
+def test_api_sanitize_can_omit_cleartext_pii_table():
+    """Vérifie que la table de dé-pseudonymisation peut être masquée (ER1-4)."""
+    client = TestClient(app)
+    payload = {
+        "text": "Contact : michel.durand@ensai.fr",
+        "detection_method": "regex",
+        "redaction_strategy": "masking",
+        "include_cleartext_pii": False,
+    }
+    with patch("src.controller.redaction_controller.audit_service.record"):
+        response = client.post("/api/v1/sanitize", json=payload)
+
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data["pii_detectees"]) == 1
+    # La valeur brute originale est masquée
+    assert data["pii_detectees"][0]["valeur"] == "m***"
+    assert "michel.durand@ensai.fr" not in str(data["pii_detectees"])

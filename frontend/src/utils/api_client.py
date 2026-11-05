@@ -79,7 +79,10 @@ class APIClient:
             # Only log if a response was actually received and logger is configured
             if logger and "response" in locals():
                 logger.info(f"  {response.status_code} {response.reason}")
-                logger.debug(f"  {data}")
+                # ER1-4: Ne jamais journaliser le contenu de réponse brut pour éviter la persistance
+                # de la table de dé-pseudonymisation dans les journaux frontend.
+                content_len = len(response.content) if hasattr(response, "content") else 0
+                logger.debug(f"  Response payload: {content_len} bytes (contenu non journalisé par sécurité)")
 
     def get(self, path: str, params=None, **kwargs):
         """Sends a GET request.

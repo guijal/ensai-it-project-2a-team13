@@ -79,6 +79,11 @@ class SanitizeRequest(BaseModel):
         description="Organisation de rattachement de l'agent",
         examples=["ENSAI Admin"],
     )
+    include_cleartext_pii: bool = Field(
+        default=True,
+        description="Si False, masque les valeurs originales des PII pour éviter l'exposition d'une table de dé-pseudonymisation",
+        examples=[True],
+    )
 
 
 class PiiEntityResponse(BaseModel):
@@ -216,10 +221,11 @@ async def sanitize_document(request: SanitizeRequest, current_user=Depends(requi
     for entity in outcome.entities:
         original_val = entity.get_text(text)
         mask = result.mapping.get(original_val, "[MASQUE]")
+        displayed_val = original_val if request.include_cleartext_pii else (original_val[:1] + "***" if len(original_val) > 1 else "***")
         pii_responses.append(
             PiiEntityResponse(
                 type=entity.pii_type.value,
-                valeur=original_val,
+                valeur=displayed_val,
                 masque=mask,
                 debut=entity.start,
                 fin=entity.end,
