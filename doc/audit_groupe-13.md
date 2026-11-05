@@ -363,9 +363,13 @@ Points rassurants, à conserver : le contexte envoyé au modèle ne contient que
 
 ### GEN-8 Reproductibilité et configuration
 
-* **Gravité** : Faible. **Statut** : Confirmé.
-* **Localisation** : `.env.example` (variables `DB\\\_ENCRYPTION\\\_KEY`, `SECRET\\\_KEY`, `DEMO\\\_MODE`, `SQLITE\\\_DB\\\_PATH`, `LLM\\\_LIVE\\\_TESTS` absentes) ; Dockerfiles et `docker-compose.yml` supprimés au `380107e` (aucun manifeste de déploiement) ; `.DS\\\_Store` commités ; `benchmarks/env\\\_helper.py:39-61` (le benchmark réécrit `.env`).
-* **Constat** : le README permet de lancer le projet et l'exemple de configuration ne contient aucun secret (bien). Mais les variables qui conditionnent la sécurité ne sont pas documentées, et le déploiement conteneurisé attendu n'existe plus.
+* **Gravité** : Faible. **Statut** : Corrigé.
+* **Correction apportée** :
+  - **Exhaustivité de `.env.example`** : Documentation claire et structurée de toutes les variables environnementales impactant la sécurité et l'architecture (`DB_ENCRYPTION_KEY`, `SECRET_KEY`, `DEMO_MODE`, `SQLITE_DB_PATH`, `SOVEREIGN_DOMAINS`, `LLM_LIVE_TESTS`, `ALLOW_LEGACY_PASSWORDS`, `DOCUMENT_PROCESSING_TIMEOUT`, `POSTGRES_MIN_CONN`, `POSTGRES_MAX_CONN`).
+  - **Restauration et consolidation du déploiement conteneurisé** : Rétablissement de `docker-compose.yml` (orchestrant frontend Streamlit, backend FastAPI et base PostgreSQL 16) et des `Dockerfile` optimisés avec images légères `python:3.13-slim` et gestionnaire `uv`.
+  - **Neutralisation des effets de bord du benchmark** : Conditionnement de l'écriture sur disque dans `benchmarks/env_helper.py` via `BENCHMARK_PERSIST_ENV` afin d'éviter la modification impromptue du fichier `.env` local lors de l'exécution des scénarios d'évaluation.
+* **Localisation** : `.env.example` ; `docker-compose.yml` ; `backend/Dockerfile` ; `frontend/Dockerfile` ; `benchmarks/env_helper.py`.
+* **Constat initial** : les variables conditionnant la sécurité n'étaient pas documentées dans `.env.example`, le déploiement conteneurisé avait été supprimé et le benchmark réécrivait `.env`.
 * **Piste** : tout ce qui change le comportement de sécurité devrait être visible dans l'exemple de configuration.
 
 ## 8\. Questions pour la suite du projet

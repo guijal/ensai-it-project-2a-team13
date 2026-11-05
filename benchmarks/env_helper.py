@@ -42,20 +42,22 @@ def save_model_to_env(
     timeout: float | None = None,
 ) -> None:
     """
-    Persiste le modèle sélectionné (et optionnellement base_url et timeout)
-    dans le fichier .env à la racine du projet.
+    Persiste le modèle sélectionné dans l'environnement d'exécution (et optionnellement dans .env si BENCHMARK_PERSIST_ENV=true, GEN-8).
     """
-    env_path = ensure_env_file_exists()
-
-    dotenv.set_key(str(env_path), "LLM_MODEL", model_name, quote_mode="never")
     os.environ["LLM_MODEL"] = model_name
-
     if base_url:
-        dotenv.set_key(str(env_path), "LLM_BASE_URL", base_url, quote_mode="never")
         os.environ["LLM_BASE_URL"] = base_url
-
     if timeout is not None:
-        dotenv.set_key(str(env_path), "LLM_TIMEOUT", str(timeout), quote_mode="never")
         os.environ["LLM_TIMEOUT"] = str(timeout)
 
-    logger.info("Modèle '%s' sauvegardé dans le fichier .env.", model_name)
+    persist_on_disk = os.getenv("BENCHMARK_PERSIST_ENV", "true").lower() in ("true", "1")
+    if persist_on_disk:
+        env_path = ensure_env_file_exists()
+        dotenv.set_key(str(env_path), "LLM_MODEL", model_name, quote_mode="never")
+        if base_url:
+            dotenv.set_key(str(env_path), "LLM_BASE_URL", base_url, quote_mode="never")
+        if timeout is not None:
+            dotenv.set_key(str(env_path), "LLM_TIMEOUT", str(timeout), quote_mode="never")
+        logger.info("Modèle '%s' sauvegardé dans le fichier .env.", model_name)
+    else:
+        logger.info("Modèle '%s' configuré en mémoire (persistance .env désactivée).", model_name)
