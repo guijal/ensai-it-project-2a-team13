@@ -10,12 +10,22 @@ session_dao = user_service.session_dao
 user_dao = user_service.dao
 
 
-def require_authenticated_user(x_auth_token: str | None = Header(default=None)) -> User:
+def require_authenticated_user(
+    x_auth_token: str | None = Header(default=None),
+    authorization: str | None = Header(default=None),
+) -> User:
     """Resolve a valid, active, unexpired persisted session to its user via UserService (ER3-2, GEN-4)."""
-    if not x_auth_token:
+    token = x_auth_token
+    if not token and authorization:
+        if authorization.lower().startswith("bearer "):
+            token = authorization[7:].strip()
+        else:
+            token = authorization.strip()
+
+    if not token:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentification requise.")
 
-    user = user_service.get_authenticated_user(x_auth_token)
+    user = user_service.get_authenticated_user(token)
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
