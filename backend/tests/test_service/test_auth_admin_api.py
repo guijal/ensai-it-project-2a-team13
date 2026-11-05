@@ -4,7 +4,7 @@ from unittest.mock import patch
 import pytest
 from fastapi.testclient import TestClient
 from src.business_object.user import User, Utilisateur
-from src.controller.dependencies import require_administrator
+from src.controller.dependencies import require_administrator, require_supervisor_or_admin
 from src.main import app
 
 client = TestClient(app)
@@ -12,11 +12,16 @@ client = TestClient(app)
 
 @pytest.fixture(autouse=True)
 def admin_session_override():
-    app.dependency_overrides[require_administrator] = lambda: User(
+    admin_user = User(
         id_utilisateur=99, email="admin@test", mdp_hash="", role="administrateur"
     )
+    app.dependency_overrides[require_administrator] = lambda: admin_user
+    app.dependency_overrides[require_supervisor_or_admin] = lambda: admin_user
     yield
     app.dependency_overrides.pop(require_administrator, None)
+    app.dependency_overrides.pop(require_supervisor_or_admin, None)
+    from src.controller.dependencies import require_authenticated_user
+    app.dependency_overrides.pop(require_authenticated_user, None)
 
 
 def test_auth_login_api_success():
@@ -267,3 +272,48 @@ def test_er3_4_login_rate_limiting_lockout():
         r6 = client.post("/auth/login", json={"email": test_email, "password": "wrong_password_1"})
         assert r6.status_code == 429
         assert "verrouill" in r6.json()["detail"].lower()
+
+
+def test_gen_2_supervisor_can_access_audit_logs():
+    """Un utilisateur avec le rôle superviseur peut consulter le journal d'audit F4 (GEN-2)."""
+    mock_logs = [{
+        "id_audit": 1,
+        "date_traitement": datetime(2026, 11, 4, 10, 0, 0),
+        "email_utilisateur": "agent@ensai.fr",
+        "organisation": "ENSAI",
+        "doc_hash": "hash1",
+        "nom_fichier": "test.txt",
+        "statut": "Succes",
+        "nb_pii": 1,
+        "types_pii": "EMAIL",
+        "detecteurs": "Regex",
+        "strategie": "masking",
+        "methode_detection": "regex",
+        "mode_degrade": False,
+        "latence_ms": 10,
+    }]
+
+    # 1. Le superviseur doit obtenir HTTP 200
+    app.dependency_overrides[require_supervisor_or_admin] = lambda: User(
+        id_utilisateur=50, email="superviseur@ensai.fr", mdp_hash="", role="superviseur"
+    )
+    try:
+        with patch("src.controller.admin_controller.audit_service.get_logs", return_value=mock_logs):
+            res = client.get("/audit/logs")
+            assert res.status_code == 200
+            assert len(res.json()) == 1
+
+        # 2. Un simple utilisateur doit être rejeté avec HTTP 403
+        from src.controller.dependencies import require_authenticated_user
+        app.dependency_overrides.pop(require_supervisor_or_admin, None)
+        app.dependency_overrides[require_authenticated_user] = lambda: User(
+            id_utilisateur=51, email="simple@ensai.fr", mdp_hash="", role="utilisateur"
+        )
+        res_forbidden = client.get("/audit/logs")
+        assert res_forbidden.status_code == 403
+    finally:
+        app.dependency_overrides.pop(require_authenticated_user, None)
+        # Restaurer l'override admin par défaut
+        app.dependency_overrides[require_supervisor_or_admin] = lambda: User(
+            id_utilisateur=99, email="admin@test", mdp_hash="", role="administrateur"
+        )

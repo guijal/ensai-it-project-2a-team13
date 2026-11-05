@@ -280,9 +280,13 @@ Points rassurants, à conserver : le contexte envoyé au modèle ne contient que
 
 ### GEN-2 La consultation F4 est refusée au superviseur
 
-* **Gravité** : Moyenne. **Statut** : Confirmé.
-* **Localisation** : `admin\\\_controller.py:140-167` (`require\\\_administrator`) ; `frontend/src/pages/3\\\_Historique\\\_Audit.py:20` (page ouverte au superviseur) ; README, section frontend.
-* **Constat** : le superviseur voit la page, l'appel backend répond 403. Le rôle superviseur n'a aujourd'hui aucun droit supplémentaire par rapport à l'utilisateur.
+* **Gravité** : Moyenne. **Statut** : Corrigé.
+* **Correction apportée** :
+  - Création de la dépendance FastAPI d'autorisation `require_supervisor_or_admin` dans `backend/src/controller/dependencies.py`, autorisant explicitement les utilisateurs ayant le rôle `superviseur` ou `administrateur`.
+  - Application de cette dépendance sur le endpoint `GET /audit/logs` (et son alias `/api/v1/audit/logs`), garantissant l'accès F4 aux superviseurs/DPO tout en maintenant le rejet HTTP 403 pour les utilisateurs standards.
+  - Ajout du test d'intégration `test_gen_2_supervisor_can_access_audit_logs` dans `test_auth_admin_api.py` validant la matrice rôles × route (200 pour superviseur, 403 pour utilisateur standard).
+* **Localisation** : `backend/src/controller/admin_controller.py:161` (`require_supervisor_or_admin`) ; `backend/src/controller/dependencies.py` ; `frontend/src/pages/3_Historique_Audit.py:20` ; `backend/tests/test_service/test_auth_admin_api.py`.
+* **Constat initial** : le superviseur voit la page, l'appel backend répond 403. Le rôle superviseur n'a aujourd'hui aucun droit supplémentaire par rapport à l'utilisateur.
 * **Piste** : écrivez la matrice rôles × routes et faites-la vérifier par un test.
 
 ### GEN-3 Appels bloquants dans le code asynchrone, connexion partagée entre threads

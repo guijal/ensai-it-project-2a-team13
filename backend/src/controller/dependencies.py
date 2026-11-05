@@ -55,3 +55,14 @@ def require_administrator(user=Depends(require_authenticated_user)):
     if user.role != "administrateur":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Droits administrateur requis.")
     return user
+
+
+def require_supervisor_or_admin(user=Depends(require_authenticated_user)):
+    """Autorise l'accès aux superviseurs et aux administrateurs (GEN-2)."""
+    if user.role not in {"superviseur", "administrateur"}:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Droits superviseur ou administrateur requis.",
+        )
+    return user
+

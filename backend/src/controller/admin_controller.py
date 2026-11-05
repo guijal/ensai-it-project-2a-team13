@@ -6,7 +6,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
-from src.controller.dependencies import require_administrator
+from src.controller.dependencies import require_administrator, require_supervisor_or_admin
 from src.service.audit_service import AuditService
 from src.service.db_metadata_service import DbMetadataService
 from src.service.user_service import UserService
@@ -156,7 +156,7 @@ def update_user(user_id: int, request: UpdateUserRequest, _admin=Depends(require
     responses={200: {"description": "Liste des entrées du journal d'audit."}},
 )
 @router.get("/api/v1/audit/logs", include_in_schema=False)
-def get_audit_logs(limit: int = 200, _admin=Depends(require_administrator)):
+def get_audit_logs(limit: int = 200, _user=Depends(require_supervisor_or_admin)):
     """Retourne la liste des opérations de caviardage enregistrées."""
     return [
         {
