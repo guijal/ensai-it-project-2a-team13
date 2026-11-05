@@ -235,19 +235,6 @@ with col_options:
             ),
         )
 
-        redaction_strategy = st.radio(
-            "Strategie de caviardage :",
-            [
-                "Balises indexées (ex: [NOM_1], [NIR_1])",
-                "Pseudonymisation cohérente",
-            ],
-            help=(
-                "Balises : masquage explicite par etiquettes numerotées.\n"
-                "Pseudonymisation : remplacement par des données synthétiques crédibles "
-                "avec maintien de la cohérence dans tout le texte."
-            ),
-        )
-
         with st.expander("Paramètres de sécurité"):
             strict_injection_filter = st.checkbox(
                 "Activer le filtre préventif anti-injection (Couche 2)",
@@ -266,7 +253,7 @@ if submit_btn:
     else:
         logger.info(
             f"Execution started for doc: {document_filename} ({len(source_text)} chars), "
-            f"Method: {detection_method}, Strategy: {redaction_strategy}"
+            f"Method: {detection_method}"
         )
 
         doc_hash = hashlib.sha256(source_text.encode("utf-8")).hexdigest()
@@ -275,7 +262,7 @@ if submit_btn:
             "text": source_text,
             "filename": document_filename,
             "detection_method": DETECTION_METHODS[detection_method],
-            "redaction_strategy": "masking" if "Balises" in redaction_strategy else "pseudonymization",
+            "redaction_strategy": "masking",
             "injection_filter": strict_injection_filter,
             "user_id": get_current_user().get("user_id"),
             "user_email": get_current_user().get("email"),
@@ -373,6 +360,33 @@ if "last_caviardage_result" in st.session_state:
         ]
     )
 
+    # Sélecteur de représentation bimodal instantané (généré en mémoire sans ré-appel LLM)
+    with st.container(border=True):
+        col_strat, col_info_strat = st.columns([3, 2])
+        with col_strat:
+            active_view_mode = st.radio(
+                "**Format d'anonymisation affiché (instantané) :**",
+                [
+                    "🏷️ Balises indexées (ex: [NOM_1], [NIR_1], [EMAIL_1])",
+                    "👤 Pseudonymisation cohérente (ex: Martin, 01 99 00 11 22...)",
+                ],
+                horizontal=True,
+                key="active_redaction_view",
+                help="Basculez instantanément entre masquage et pseudonymisation sans réexécuter l'analyse LLM.",
+            )
+        with col_info_strat:
+            if "Pseudonymisation" in active_view_mode:
+                st.caption("✨ **Mode Pseudonymisation actif :** Données synthétiques réalistes garantissant la fluidité du texte et la cohérence des identités.")
+            else:
+                st.caption("🏷️ **Mode Balises actif :** Remplacement formel par étiquettes catégorielles indexées pour un audit visuel immédiat.")
+
+    use_pseudonyms = "Pseudonymisation" in active_view_mode
+    txt_displayed = (
+        res_data.get("txt_pseudonymise")
+        if use_pseudonyms and res_data.get("txt_pseudonymise")
+        else (res_data.get("txt_masque") or res_data.get("txt_caviarde", ""))
+    )
+
     with tab_compare:
         piis = res_data.get("pii_detectees") or res_data.get("pii_detectées") or []
 
@@ -425,9 +439,10 @@ if "last_caviardage_result" in st.session_state:
                     "Texte d'origine", value=res_source_text, height=350, disabled=True, key="orig_res"
                 )
         with col_redacted:
-            st.markdown("**Texte caviardé :**")
+            strategy_label = "Pseudonymes" if use_pseudonyms else "Balises"
+            st.markdown(f"**Texte caviardé ({strategy_label}) :**")
             st.text_area(
-                "Texte caviardé", value=res_data["txt_caviarde"], height=350, key="red_res"
+                "Texte caviardé", value=txt_displayed, height=350, key="red_res"
             )
 
     with tab_pii:
@@ -450,12 +465,13 @@ if "last_caviardage_result" in st.session_state:
             )
 
         if piis:
-            # Mise en forme dans un tableau
+            # Mise en forme dans un tableau bimodal
             table_data = [
                 {
                     "Type de PII": p["type"],
                     "Valeur originale": p.get("valeur", "***"),
-                    "Substitution": p.get("masque", "[MASQUE]"),
+                    "Balise indexée": p.get("masque", "[MASQUE]"),
+                    "Pseudonyme crédible": p.get("pseudonyme", p.get("masque", "[MASQUE]")),
                     "Position": f"[{p.get('debut')}:{p.get('fin')}]",
                     "Détecteur": p.get("detecteur", "Inconnu"),
                     "Confiance": f"{float(p.get('confiance', 1.0)) * 100:.0f}%",
@@ -482,7 +498,7 @@ if "last_caviardage_result" in st.session_state:
             if confirm_download:
                 st.download_button(
                     label=f"Télécharger {output_filename} (Version partielle)",
-                    data=res_data["txt_caviarde"],
+                    data=txt_displayed,
                     file_name=output_filename,
                     mime="text/plain",
                     type="primary",
@@ -492,7 +508,7 @@ if "last_caviardage_result" in st.session_state:
         else:
             st.download_button(
                 label=f"Télécharger {output_filename}",
-                data=res_data["txt_caviarde"],
+                data=txt_displayed,
                 file_name=output_filename,
                 mime="text/plain",
                 type="primary",

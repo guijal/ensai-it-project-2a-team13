@@ -96,7 +96,8 @@ class PiiEntityResponse(BaseModel):
 
     type: str = Field(..., description="Type de donnée personnelle détectée", examples=["EMAIL", "TELEPHONE", "NOM"])
     valeur: str = Field(..., description="Valeur textuelle brute trouvée dans le texte source", examples=["jean.dupont@ensai.fr"])
-    masque: str = Field(..., description="Valeur de remplacement appliquée après caviardage", examples=["[EMAIL_1]"])
+    masque: str = Field(..., description="Valeur de remplacement appliquée après caviardage (balise)", examples=["[EMAIL_1]"])
+    pseudonyme: str = Field(default="", description="Pseudonyme crédible de remplacement", examples=["contact.anonymise@domaine-exemple.fr"])
     debut: int = Field(..., description="Indice de début (inclus) dans le texte brut", examples=[35])
     fin: int = Field(..., description="Indice de fin (exclus) dans le texte brut", examples=[56])
     detecteur: str = Field(..., description="Nom du moteur ayant identifié l'entité", examples=["RegexDetector", "LlmDetector", "NerDetector"])
@@ -107,6 +108,8 @@ class SanitizeResponse(BaseModel):
     """Résultat complet du processus d'analyse et de caviardage."""
 
     txt_caviarde: str = Field(..., description="Texte entièrement caviardé et anonymisé")
+    txt_masque: str = Field(default="", description="Texte caviardé avec balises indexées ([NOM_1], [EMAIL_1])")
+    txt_pseudonymise: str = Field(default="", description="Texte caviardé avec données synthétiques crédibles")
     pii_detectees: list[PiiEntityResponse] = Field(default_factory=list, description="Liste exhaustive des entités PII isolées")
     detecteurs_utilises: list[str] = Field(default_factory=list, description="Moteurs d'analyse mobilisés", examples=[["RegexDetector", "LlmDetector"]])
     mode_degrade: bool = Field(default=False, description="Indique si le système a basculé en mode dégradé (détecteur requis indisponible : LLM en mode hybride, NER en mode ner)")
@@ -171,6 +174,8 @@ async def sanitize_document(request: SanitizeRequest, current_user=Depends(requi
     if not text.strip():
         return SanitizeResponse(
             txt_caviarde="",
+            txt_masque="",
+            txt_pseudonymise="",
             pii_detectees=[],
             detecteurs_utilises=[],
             mode_degrade=False,
@@ -258,24 +263,32 @@ async def sanitize_document(request: SanitizeRequest, current_user=Depends(requi
     context = RedactionContext(population_size=pop_size)
     doc = Document(content=text, context=context, filename=request.filename)
 
-    # 4. Caviardage
-    result = redaction_service.redact(
+    # 4. Caviardage simultané des deux représentations (Balises et Pseudonymes) en mémoire locale (< 0.1 ms)
+    result_masking = redaction_service.redact(
         doc=doc,
         entities=outcome.entities,
-        strategy_name=request.redaction_strategy,
+        strategy_name="masking",
     )
+    result_pseudo = redaction_service.redact(
+        doc=doc,
+        entities=outcome.entities,
+        strategy_name="pseudonymization",
+    )
+    active_result = result_pseudo if request.redaction_strategy in {"pseudonym", "pseudonymization"} else result_masking
 
     # 5. Formatage de la réponse conforme à l'interface Streamlit
     pii_responses: list[PiiEntityResponse] = []
     for entity in outcome.entities:
         original_val = entity.get_text(text)
-        mask = result.mapping.get(original_val, "[MASQUE]")
+        mask_val = result_masking.mapping.get(original_val, "[MASQUE]")
+        pseudo_val = result_pseudo.mapping.get(original_val, mask_val)
         displayed_val = original_val if request.include_cleartext_pii else (original_val[:1] + "***" if len(original_val) > 1 else "***")
         pii_responses.append(
             PiiEntityResponse(
                 type=entity.pii_type.value,
                 valeur=displayed_val,
-                masque=mask,
+                masque=mask_val,
+                pseudonyme=pseudo_val,
                 debut=entity.start,
                 fin=entity.end,
                 detecteur=entity.detector,
@@ -311,7 +324,9 @@ async def sanitize_document(request: SanitizeRequest, current_user=Depends(requi
         ) from exc
 
     return SanitizeResponse(
-        txt_caviarde=result.text,
+        txt_caviarde=active_result.text,
+        txt_masque=result_masking.text,
+        txt_pseudonymise=result_pseudo.text,
         pii_detectees=pii_responses,
         detecteurs_utilises=outcome.detectors_used,
         mode_degrade=outcome.degraded(),

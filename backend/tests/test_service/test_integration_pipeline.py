@@ -163,9 +163,14 @@ def test_api_sanitize_succes():
     assert response.status_code == 200
     data = response.json()
     assert "txt_caviarde" in data
-    assert "[EMAIL_1]" in data["txt_caviarde"]
-    assert "[TELEPHONE_1]" in data["txt_caviarde"]
+    assert "txt_masque" in data
+    assert "txt_pseudonymise" in data
+    assert "[EMAIL_1]" in data["txt_masque"]
+    assert "[TELEPHONE_1]" in data["txt_masque"]
+    assert "contact.anonymise@domaine-exemple.fr" in data["txt_pseudonymise"]
     assert len(data["pii_detectees"]) == 2
+    assert data["pii_detectees"][0]["masque"] == "[EMAIL_1]"
+    assert data["pii_detectees"][0]["pseudonyme"] == "contact.anonymise@domaine-exemple.fr"
     assert data["doc_hash"] is not None
     mock_record.assert_called_once()
 
