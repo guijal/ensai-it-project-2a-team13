@@ -319,3 +319,19 @@ def test_api_sanitize_detection_method_llm():
     assert response.status_code == 200
     data = response.json()
     assert "[EMAIL_1]" in data["txt_caviarde"]
+
+
+def test_api_sanitize_422_does_not_leak_body():
+    """Vérifie que les erreurs 422 ne renvoient pas le corps brut (ER1-1)."""
+    client = TestClient(app)
+    # Payload invalide : injection d'un type erroné pour déclencher une 422
+    payload = {
+        "text": "Document ultra confidentiel avec NIR 1800175000000 00",
+        "detection_method": ["type_invalide_non_str"],
+    }
+    response = client.post("/api/v1/sanitize", json=payload)
+    assert response.status_code == 422
+    data = response.json()
+    assert "body" not in data
+    # Vérifier que le texte du document n'est pas reflété dans la réponse d'erreur
+    assert "1800175000000" not in str(data)

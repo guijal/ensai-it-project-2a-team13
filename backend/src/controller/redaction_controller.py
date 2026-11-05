@@ -46,7 +46,7 @@ class SanitizeRequest(BaseModel):
         ),
         examples=["hybrid"],
     )
-    redaction_strategy: Literal["masking", "pseudonymization"] = Field(
+    redaction_strategy: Literal["masking", "pseudonymization", "pseudonym"] = Field(
         default="masking",
         description=(
             "Stratégie de caviardage : 'masking' remplace par des balises indexées type [NOM_1], "

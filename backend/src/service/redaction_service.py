@@ -169,9 +169,11 @@ class RedactionService:
     """
 
     def __init__(self) -> None:
+        pseudonym_strat = PseudonymizationStrategy()
         self.strategies: dict[str, RedactionStrategy] = {
             "masking": MaskingStrategy(),
-            "pseudonym": PseudonymizationStrategy(),
+            "pseudonym": pseudonym_strat,
+            "pseudonymization": pseudonym_strat,
         }
 
     def redact(

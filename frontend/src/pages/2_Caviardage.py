@@ -266,7 +266,7 @@ if submit_btn:
             "text": source_text,
             "filename": document_filename,
             "detection_method": DETECTION_METHODS[detection_method],
-            "redaction_strategy": "masking" if "Balises" in redaction_strategy else "pseudonym",
+            "redaction_strategy": "masking" if "Balises" in redaction_strategy else "pseudonymization",
             "injection_filter": strict_injection_filter,
             "user_id": get_current_user().get("user_id"),
             "user_email": get_current_user().get("email"),

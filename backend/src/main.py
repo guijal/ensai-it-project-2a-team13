@@ -82,16 +82,15 @@ app.add_middleware(LogMiddleware)
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
     """
-    Intercepts Pydantic 422 errors to log them.
+    Intercepts Pydantic 422 errors to log them safely without sensitive payload leakage.
+    Conforms to CNIL logging recommendations and OWASP API8: never log or echo raw request body.
     """
-    body = await request.body()
-    body_str = body.decode() if body else "empty body"
-
-    logger.error(f"Validation Error\nErrors: {exc.errors()}\nBody: {body_str}")
+    sanitized_errors = [{k: v for k, v in err.items() if k != "input"} for err in exc.errors()]
+    logger.warning("Erreur de validation sur %s : %s", request.url.path, sanitized_errors)
 
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-        content={"detail": exc.errors(), "body": body_str},
+        content={"detail": sanitized_errors},
     )
 
 

@@ -47,7 +47,8 @@ Vous avez construit une base sérieuse : une architecture en couches lisible, un
 
 ### ER1-1 Le gestionnaire d'erreurs 422 journalise et renvoie le document complet
 
-* **Gravité** : Élevée. **Statut** : Confirmé (reproduit localement).
+* **Gravité** : Élevée. **Statut** : Corrigé.
+* **Correction apportée** : Suppression de l'écriture du corps brut (`body_str`) dans les journaux applicatifs et dans la réponse JSON HTTP 422 (`backend/src/main.py`). Les erreurs Pydantic sont assainies sans refléter les champs d'entrée bruts (`input`). Les alias de stratégie de pseudonymisation (`pseudonymization` et `pseudonym`) sont acceptés côté contrôleur, service et frontend, supprimant la cause de 422 sur l'IHM. Test de non-régression `test_api_sanitize_422_does_not_leak_body` ajouté.
 * **Localisation** : `backend/src/main.py:82-95` ; déclenché en pratique par `frontend/src/pages/2\\\_Caviardage.py:269` et `backend/src/controller/redaction\\\_controller.py:49`.
 * **Constat** : toute erreur de validation Pydantic provoque l'écriture du corps brut de la requête dans `backend/logs/backend.log` au niveau ERROR, et son renvoi au client. Le corps d'un appel `/api/v1/sanitize` contient le document intégral. Or l'IHM envoie la valeur `pseudonym` alors que l'API n'accepte que `pseudonymization` : chaque caviardage lancé en mode « Pseudonymisation cohérente » depuis Streamlit déclenche ce chemin. Le même gestionnaire s'applique aux corps de `/auth/login` (mot de passe en clair, voir ER3-5).
 * **Scénario et impact** : un agent utilise l'application normalement ; le document, avec ses NIR, IBAN et noms, est copié en clair dans un fichier de log conservé par rotation quotidienne, sans durée de conservation ni chiffrement. Toute personne ayant accès au serveur ou à ses sauvegardes lit les documents traités.
