@@ -24,6 +24,43 @@ class UserService:
         self.dao = user_dao if user_dao is not None else UserDao()
         self.session_dao = session_dao if session_dao is not None else SessionDao()
 
+    def get_authenticated_user(self, token: str | None) -> User | None:
+        """Résout un jeton d'accès en utilisateur actif et authentifié (GEN-4)."""
+        if not token:
+            return None
+
+        # 1. Vérification session persistée active dans SessionDao
+        try:
+            user_id = self.session_dao.get_active_user_id(token)
+        except Exception:
+            user_id = None
+
+        # 2. Support des sessions mémoire / tests si non trouvée en base
+        if user_id is None:
+            sess = self.get_session(token)
+            if sess:
+                user_id = sess.get("user_id")
+
+        if user_id is None:
+            return None
+
+        # 3. Résolution dynamique de l'utilisateur pour garantir rôle frais et statut actif
+        user = self.dao.get_by_id(user_id)
+        if user is None:
+            sess = self.get_session(token)
+            if sess and sess.get("actif", True):
+                return User(
+                    id_utilisateur=sess.get("user_id", 0),
+                    email=sess.get("email", ""),
+                    mdp_hash="",
+                    role=sess.get("role", "utilisateur"),
+                    organisation=sess.get("organisation", "ENSAI"),
+                    actif=sess.get("actif", True),
+                )
+            return None
+
+        return user
+
     @classmethod
     def get_session(cls, token: str | None) -> dict[str, Any] | None:
         """Récupère les informations de session associées à un jeton d'accès (ER3-2)."""

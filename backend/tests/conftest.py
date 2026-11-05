@@ -14,8 +14,12 @@ load_environment_variables()
 
 
 @pytest.fixture(autouse=True, scope="function")
-def isolate_test_database(tmp_path, monkeypatch):
-    """Garantit qu'aucun test n'écrit dans la vraie base de données de dev data/anonymia.db."""
+def isolate_test_database(tmp_path, monkeypatch, request):
+    """Garantit qu'aucun test n'écrit dans la vraie base de données de dev data/anonymia.db (GEN-4)."""
+    if "postgres" in request.keywords:
+        yield
+        return
+
     from src.dao.db_connection import DBConnection
 
     test_db = tmp_path / "test_anonymia.db"
@@ -32,6 +36,10 @@ def pytest_configure(config):
     config.addinivalue_line(
         "markers",
         "llm: test dépendant du LLM (API OpenAI ou Ollama), résultat non déterministe",
+    )
+    config.addinivalue_line(
+        "markers",
+        "postgres: test d'intégration sur PostgreSQL réel",
     )
 
 

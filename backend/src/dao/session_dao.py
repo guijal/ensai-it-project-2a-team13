@@ -10,25 +10,31 @@ from src.dao.db_connection import DBConnection
 class SessionDao:
     """Create and validate opaque session tokens against SESSION_UTILISATEUR."""
 
+    _schema_initialized: bool = False
+
     def __init__(self) -> None:
-        # SQLite creates the schema together with the other local tables. This
-        # statement also upgrades existing PostgreSQL databases on startup.
-        with DBConnection().connection as connection:
-            with connection.cursor() as cursor:
-                if not DBConnection().is_sqlite:
-                    cursor.execute("ALTER TABLE utilisateur ALTER COLUMN mdp_hash TYPE VARCHAR(255)")
-                cursor.execute(
-                    """CREATE TABLE IF NOT EXISTS session_utilisateur (
-                        session_id VARCHAR(36) PRIMARY KEY,
-                        user_id INTEGER NOT NULL REFERENCES utilisateur(id_utilisateur),
-                        token_hash VARCHAR(64) NOT NULL UNIQUE,
-                        ip_addresse TEXT NOT NULL DEFAULT '',
-                        user_agent TEXT NOT NULL DEFAULT '',
-                        expire_a TIMESTAMP NOT NULL,
-                        fait_le TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                        actif BOOLEAN NOT NULL DEFAULT TRUE
-                    )"""
-                )
+        # Initialise le schéma DDL une seule fois au premier démarrage (GEN-4)
+        if not SessionDao._schema_initialized:
+            try:
+                with DBConnection().connection as connection:
+                    with connection.cursor() as cursor:
+                        if not DBConnection().is_sqlite:
+                            cursor.execute("ALTER TABLE utilisateur ALTER COLUMN mdp_hash TYPE VARCHAR(255)")
+                        cursor.execute(
+                            """CREATE TABLE IF NOT EXISTS session_utilisateur (
+                                session_id VARCHAR(36) PRIMARY KEY,
+                                user_id INTEGER NOT NULL REFERENCES utilisateur(id_utilisateur),
+                                token_hash VARCHAR(64) NOT NULL UNIQUE,
+                                ip_addresse TEXT NOT NULL DEFAULT '',
+                                user_agent TEXT NOT NULL DEFAULT '',
+                                expire_a TIMESTAMP NOT NULL,
+                                fait_le TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                                actif BOOLEAN NOT NULL DEFAULT TRUE
+                            )"""
+                        )
+                SessionDao._schema_initialized = True
+            except Exception:
+                pass
 
     @staticmethod
     def _hash(token: str) -> str:

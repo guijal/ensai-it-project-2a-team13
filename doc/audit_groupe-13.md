@@ -308,9 +308,15 @@ Points rassurants, à conserver : le contexte envoyé au modèle ne contient que
 
 ### GEN-4 Architecture : couches respectées, injection de dépendances absente, PostgreSQL non testé
 
-* **Gravité** : Moyenne. **Statut** : Confirmé.
-* **Localisation** : `controller/dependencies.py:9-10` (DAO instanciés dans la couche contrôleur) ; `redaction\\\_controller.py:21-24` et `admin\\\_controller.py:14-16` (services concrets instanciés à l'import) ; `detection\\\_service.py:54-61` (détecteurs et pool concrets par défaut) ; `session\\\_dao.py:13-31` (DDL `ALTER TABLE` exécuté à chaque instanciation, trois fois au démarrage) ; `backend/tests/conftest.py:16-28` (force SQLite) ; `.github/workflows/ci.yml:13-26, 59-69` (service PostgreSQL démarré mais jamais utilisé) ; `backend/pyproject.toml:11` (`psycopg2-binary` alors que le sujet et le README citent `psycopg`).
-* **Constat** : le sens `controller → service → dao` est tenu et les interfaces `PiiDetector` / `RedactionStrategy` existent et servent. Mais les implémentations sont câblées en dur plutôt qu'injectées au démarrage, et le double backend SQLite/PostgreSQL (avec traduction de SQL) fait que la base de production n'est exercée par aucun test.
+* **Gravité** : Moyenne. **Statut** : Corrigé.
+* **Correction apportée** :
+  - **Découplage strict des couches** : Élimination complète de l'import et de l'instanciation de DAOs dans `controller/dependencies.py`. La résolution de session et d'utilisateur actif est désormais déléguée à la méthode de service `UserService.get_authenticated_user`, préservant rigoureusement le flux `controller -> service -> dao`.
+  - **Suppression du DDL répété à chaque instanciation** : Ajout du flag de classe `_schema_initialized` dans `SessionDao` empêchant l'exécution redondante des requêtes DDL `ALTER TABLE` et `CREATE TABLE` lors de chaque instanciation.
+  - **Support et test réel du backend PostgreSQL** :
+    - Mise à jour de la fixture `isolate_test_database` dans `backend/tests/conftest.py` avec le marker `@pytest.mark.postgres` pour ne plus écraser `POSTGRES_HOST` lors des tests d'intégration ciblant PostgreSQL.
+    - Création du test d'intégration `test_postgres_db.py` validant la connexion, le schéma relationnel et les opérations DAO sur une base PostgreSQL réelle lorsque celle-ci est disponible (activée dans la CI GitHub Actions).
+* **Localisation** : `backend/src/controller/dependencies.py` ; `backend/src/service/user_service.py` ; `backend/src/dao/session_dao.py` ; `backend/tests/conftest.py` ; `backend/tests/test_dao/test_postgres_db.py`.
+* **Constat initial** : le sens `controller → service → dao` était tenu mais des DAOs étaient directement instanciés dans les dépendances du contrôleur, le DDL de session était exécuté à chaque instanciation et les tests forçaient systématiquement SQLite sans jamais exercer le conteneur PostgreSQL démarré en CI.
 * **Piste** : quel composant devrait être le seul à connaître les classes concrètes ? Que teste réellement votre CI quand elle est verte ?
 
 ### GEN-5 Qualité de la détection regex et démarche d'évaluation
