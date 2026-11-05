@@ -167,3 +167,53 @@ def test_admin_routes_reject_requests_without_a_session():
         assert response.status_code == 401
     finally:
         app.dependency_overrides[require_administrator] = override
+
+
+def test_er3_2_logout_endpoint():
+    """L'endpoint /auth/logout révoque la session spécifiée par le jeton X-Auth-Token."""
+    with patch("src.controller.auth_controller.user_service.logout") as mock_logout:
+        res = client.post("/auth/logout", headers={"X-Auth-Token": "token_to_revoke_123"})
+        assert res.status_code == 200
+        assert res.json()["message"] == "Session révoquée avec succès."
+        mock_logout.assert_called_once_with("token_to_revoke_123")
+
+
+def test_er3_2_require_authenticated_user_enforces_active_and_dynamic_role():
+    """require_authenticated_user refuse les comptes inactifs et reflète les changements de rôle."""
+    from src.controller.dependencies import require_authenticated_user
+    from src.service.user_service import UserService
+    from fastapi import HTTPException
+
+    token = "token_er3_2_dyn"
+    UserService.register_session(token, {
+        "access_token": token,
+        "user_id": 42,
+        "email": "agent@ensai.fr",
+        "role": "utilisateur",
+    })
+
+    # 1. Utilisateur désactivé en base -> doit lever HTTPException 401
+    mock_inactive_user = User(
+        id_utilisateur=42, email="agent@ensai.fr", mdp_hash="",
+        role="utilisateur", actif=False
+    )
+    with patch("src.controller.dependencies.session_dao.get_active_user_id", return_value=42),          patch("src.controller.dependencies.user_dao.get_by_id", return_value=mock_inactive_user):
+        with pytest.raises(HTTPException) as exc_info:
+            require_authenticated_user(x_auth_token=token)
+        assert exc_info.value.status_code == 401
+        assert "inactif" in exc_info.value.detail.lower()
+
+    # 2. Utilisateur promu superviseur en base -> le rôle renvoyé doit être 'superviseur' et non figé
+    mock_promoted_user = User(
+        id_utilisateur=42, email="agent@ensai.fr", mdp_hash="",
+        role="superviseur", actif=True
+    )
+    with patch("src.controller.dependencies.session_dao.get_active_user_id", return_value=42),          patch("src.controller.dependencies.user_dao.get_by_id", return_value=mock_promoted_user):
+        user = require_authenticated_user(x_auth_token=token)
+        assert user.role == "superviseur"
+
+    # 3. Jeton révoqué ou expiré en base -> doit lever HTTPException 401
+    with patch("src.controller.dependencies.session_dao.get_active_user_id", return_value=None),          patch("src.service.user_service.SessionDao.is_token_revoked_or_expired", return_value=True):
+        with pytest.raises(HTTPException) as exc_info:
+            require_authenticated_user(x_auth_token=token)
+        assert exc_info.value.status_code == 401

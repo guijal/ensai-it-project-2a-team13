@@ -22,11 +22,31 @@ class UserService:
 
     @classmethod
     def get_session(cls, token: str | None) -> dict[str, Any] | None:
-        """Récupère les informations de session associées à un jeton d'accès."""
+        """Récupère les informations de session associées à un jeton d'accès (ER3-2)."""
         if not token:
             return None
+        try:
+            if SessionDao().is_token_revoked_or_expired(token):
+                cls._sessions.pop(token, None)
+                return None
+        except Exception as exc:
+            logger.debug("Vérification statut session en base impossible : %s", exc)
+
         if token in cls._sessions:
-            return cls._sessions[token]
+            sess = cls._sessions[token]
+            user_id = sess.get("user_id")
+            if user_id is not None:
+                try:
+                    user = UserDao().get_by_id(user_id)
+                    if user:
+                        if not user.actif:
+                            cls._sessions.pop(token, None)
+                            return None
+                        sess["role"] = user.role
+                except Exception:
+                    pass
+            return sess
+
         try:
             user_id = SessionDao().get_active_user_id(token)
             if user_id is not None:
@@ -51,6 +71,26 @@ class UserService:
     def register_session(cls, token: str, session: dict[str, Any]) -> None:
         """Enregistre une session active en mémoire (utilisé lors du login ou des tests)."""
         cls._sessions[token] = session
+
+    @classmethod
+    def revoke_session(cls, token: str) -> None:
+        """Supprime une session active du cache mémoire."""
+        cls._sessions.pop(token, None)
+
+    @classmethod
+    def revoke_user_sessions(cls, user_id: int) -> None:
+        """Révoque toutes les sessions en mémoire pour un utilisateur donné."""
+        to_del = [tok for tok, s in cls._sessions.items() if s.get("user_id") == user_id]
+        for tok in to_del:
+            cls._sessions.pop(tok, None)
+
+    def logout(self, token: str) -> None:
+        """Révoque une session à la fois en mémoire et en base de données (ER3-2)."""
+        self.revoke_session(token)
+        try:
+            self.session_dao.revoke_session(token)
+        except Exception as exc:
+            logger.warning("Échec de la révocation de la session en base : %s", exc)
 
     def authenticate(
         self, email: str, password: str, ip_address: str = "", user_agent: str = ""
@@ -164,17 +204,23 @@ class UserService:
 
     @log
     def update_user_role(self, user_id: int, new_role: str) -> bool:
-        """Met à jour le rôle d'un utilisateur."""
+        """Met à jour le rôle d'un utilisateur et synchronise les sessions actives (ER3-2)."""
         if new_role not in {"utilisateur", "superviseur", "administrateur"}:
             raise ValueError(f"Rôle invalide : {new_role}")
-        return self.dao.update_role(user_id, new_role)
+        updated = self.dao.update_role(user_id, new_role)
+        if updated:
+            for s in self._sessions.values():
+                if s.get("user_id") == user_id:
+                    s["role"] = new_role
+        return updated
 
     @log
     def update_user_status(self, user_id: int, actif: bool) -> bool:
-        """Active ou désactive un utilisateur."""
+        """Active ou désactive un utilisateur et révoque immédiatement ses sessions (ER3-2)."""
         updated = self.dao.update_actif(user_id, actif)
         if updated and not actif:
             self.session_dao.revoke_user_sessions(user_id)
+            self.revoke_user_sessions(user_id)
         return updated
 
 

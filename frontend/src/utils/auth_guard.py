@@ -23,7 +23,14 @@ def get_current_user() -> dict:
 
 
 def logout():
-    """Clears user session and logs out."""
+    """Clears user session, revokes token on backend and logs out (ER3-2)."""
+    token = st.session_state.get("access_token")
+    if token:
+        try:
+            from utils.api_client import api_client
+            api_client.post("/auth/logout")
+        except Exception as exc:
+            logging.warning("Échec notification déconnexion distante : %s", exc)
     for key in ["access_token", "current_user", "user_role"]:
         st.session_state.pop(key, None)
     logging.info("User logged out")

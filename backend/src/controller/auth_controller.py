@@ -1,6 +1,6 @@
 import logging
 
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, Header, HTTPException, Request, status
 from pydantic import BaseModel, EmailStr, Field
 
 from src.service.user_service import UserService
@@ -99,3 +99,17 @@ def register(request: RegisterRequest):
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(exc),
         ) from exc
+
+
+@router.post(
+    "/auth/logout",
+    status_code=status.HTTP_200_OK,
+    summary="Déconnexion utilisateur",
+    description="Révoque la session active en base et en mémoire (ER3-2).",
+)
+@router.post("/api/v1/auth/logout", status_code=status.HTTP_200_OK, include_in_schema=False)
+def logout(x_auth_token: str | None = Header(default=None)):
+    """Révoque le jeton d'authentification passé dans X-Auth-Token."""
+    if x_auth_token:
+        user_service.logout(x_auth_token)
+    return {"message": "Session révoquée avec succès."}

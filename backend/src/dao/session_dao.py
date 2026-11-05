@@ -67,6 +67,30 @@ class SessionDao:
                 row = cursor.fetchone()
         return int(row["user_id"]) if row else None
 
+    def revoke_session(self, token: str) -> None:
+        """Revoke a single session token."""
+        with DBConnection().connection as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "UPDATE session_utilisateur SET actif = FALSE WHERE token_hash = %(token_hash)s",
+                    {"token_hash": self._hash(token)},
+                )
+
+    def is_token_revoked_or_expired(self, token: str) -> bool:
+        """Returns True if the token exists in database but is either revoked or expired."""
+        with DBConnection().connection as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """SELECT actif, expire_a <= CURRENT_TIMESTAMP AS expired
+                       FROM session_utilisateur
+                       WHERE token_hash = %(token_hash)s""",
+                    {"token_hash": self._hash(token)},
+                )
+                row = cursor.fetchone()
+                if row:
+                    return (not bool(row["actif"])) or bool(row["expired"])
+        return False
+
     def revoke_user_sessions(self, user_id: int) -> None:
         with DBConnection().connection as connection:
             with connection.cursor() as cursor:
