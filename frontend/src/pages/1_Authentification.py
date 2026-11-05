@@ -89,7 +89,7 @@ with tab_login:
             if not email or not password:
                 st.error("Veuillez renseigner votre email et votre mot de passe.")
             else:
-                logger.info(f"Login attempt for: {email}")
+                logger.info("Tentative de connexion initiée")
                 response = api_client.post(
                     "/auth/login",
                     json={"email": email, "password": password},
@@ -143,7 +143,7 @@ with tab_register:
             elif reg_pass != reg_pass_confirm:
                 st.error("Les deux mots de passe ne correspondent pas.")
             else:
-                logger.info(f"Registration attempt for: {reg_email}")
+                logger.info("Tentative de création de compte initiée")
                 payload = {
                     "prénom": reg_prenom,
                     "nom": reg_nom,
@@ -181,7 +181,7 @@ if DEMO_MODE:
                     key=f"demo_login_btn_{role_key}",
                     use_container_width=True,
                 ):
-                    logger.info(f"Demo login for: {acc['email']}")
+                    logger.info(f"Tentative de connexion démo initiée ({acc['label']})")
                     demo_resp = api_client.post(
                         "/auth/login",
                         json={"email": acc["email"], "password": acc["mdp"]},

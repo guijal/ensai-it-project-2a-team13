@@ -194,7 +194,8 @@ Le proxy LLM ouvert (exécution de tâches arbitraires) n'est pas présent : auc
 
 ### ER3-5 Mots de passe et e-mails dans les journaux
 
-* **Gravité** : Moyenne. **Statut** : Confirmé pour le chemin de code, Probable pour l'occurrence en usage réel.
+* **Gravité** : Moyenne. **Statut** : Corrigé.
+* **Correction apportée** : Assainissement complet des journaux applicatifs conformément aux recommandations de la CNIL et à l'OWASP API8 : neutralisation de la journalisation des corps bruts (`input`) dans le gestionnaire 422 (`main.py`), suppression de la journalisation de l'adresse e-mail en cas d'échec d'authentification (`user_service.py`), et suppression de l'affichage des adresses e-mails dans les logs de l'interface Streamlit (`frontend/src/pages/1_Authentification.py`).
 * **Localisation** : `main.py:82-95` (corps de `/auth/login` et `/auth/register` journalisé en cas d'erreur de validation, mot de passe inclus) ; `user\\\_service.py:71, 75` (e-mail en clair sur chaque échec) ; `frontend/src/pages/1\\\_Authentification.py:95, 138` (tentatives journalisées avec l'e-mail).
 * **Constat** : un client qui envoie un champ mal typé (chaîne pour un entier, clé manquante) fait écrire son mot de passe dans le fichier de log.
 * **Piste** : voir ER1-1 : la question du contenu des journaux se pose une fois pour toute l'application.
