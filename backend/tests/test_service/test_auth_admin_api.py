@@ -63,7 +63,7 @@ def test_auth_register_api_success():
             "/auth/register",
             json={
                 "email": "nouveau@ensai.fr",
-                "mdp_hash": "mon_mot_de_passe",
+                "mdp_hash": "MonMotDePasse123",
                 "prenom": "Nouveau",
                 "nom": "Membre",
                 "organisation": "ENSAI",
@@ -231,3 +231,39 @@ def test_er3_3_registration_duplicate_does_not_enumerate_account():
         )
         assert res.status_code == 400
         assert res.json()["detail"] == "Impossible de finaliser l'inscription avec ces informations."
+
+
+def test_er3_4_password_policy_and_email_validation():
+    """Vérifie le rejet des mots de passe faibles (<8 caractères ou sans chiffres) et e-mails invalides."""
+    # 1. Mot de passe trop court
+    res1 = client.post("/auth/register", json={"email": "valide@ensai.fr", "mdp_hash": "Abc1"})
+    assert res1.status_code == 422
+
+    # 2. Mot de passe sans chiffre
+    res2 = client.post("/auth/register", json={"email": "valide@ensai.fr", "mdp_hash": "MotDePasseSansChiffre"})
+    assert res2.status_code == 422
+
+    # 3. Email mal formaté
+    res3 = client.post("/auth/register", json={"email": "pas-un-email", "mdp_hash": "Securise2026!"})
+    assert res3.status_code == 422
+
+
+def test_er3_4_login_rate_limiting_lockout():
+    """Vérifie le blocage (HTTP 429) après plusieurs échecs consécutifs d'authentification."""
+    from src.controller.auth_controller import login_tracker
+
+    test_email = "bruteforce_target@ensai.fr"
+    # S'assurer d'un état propre
+    for key in list(login_tracker._failures.keys()):
+        if test_email in key:
+            login_tracker.reset(key)
+
+    with patch("src.controller.auth_controller.user_service.authenticate", return_value=None):
+        for _ in range(5):
+            r = client.post("/auth/login", json={"email": test_email, "password": "wrong_password_1"})
+            assert r.status_code == 401
+
+        # La 6ème tentative doit déclencher le limiteur de débit HTTP 429
+        r6 = client.post("/auth/login", json={"email": test_email, "password": "wrong_password_1"})
+        assert r6.status_code == 429
+        assert "verrouill" in r6.json()["detail"].lower()

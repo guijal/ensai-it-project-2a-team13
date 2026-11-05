@@ -118,7 +118,18 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     Intercepts Pydantic 422 errors to log them safely without sensitive payload leakage.
     Conforms to CNIL logging recommendations and OWASP API8: never log or echo raw request body.
     """
-    sanitized_errors = [{k: v for k, v in err.items() if k != "input"} for err in exc.errors()]
+    sanitized_errors = []
+    for err in exc.errors():
+        clean_err = {}
+        for k, v in err.items():
+            if k == "input":
+                continue
+            if k == "ctx" and isinstance(v, dict):
+                clean_err[k] = {ck: str(cv) for ck, cv in v.items()}
+            else:
+                clean_err[k] = v
+        sanitized_errors.append(clean_err)
+
     logger.warning("Erreur de validation sur %s : %s", request.url.path, sanitized_errors)
 
     return JSONResponse(

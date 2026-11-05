@@ -1,7 +1,10 @@
 import logging
 
+import re
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from src.controller.dependencies import require_administrator
 from src.service.audit_service import AuditService
@@ -24,14 +27,23 @@ class UpdateUserRequest(BaseModel):
 
 
 class CreateUserRequest(BaseModel):
-    """Création d'un compte et attribution de rôle réservées à l'administration."""
+    """Création d'un compte et attribution de rôle réservées à l'administration (ER3-4)."""
 
-    email: str
-    mdp_hash: str = Field(..., description="Mot de passe saisi ; haché côté serveur")
-    prenom: str = ""
-    nom: str = ""
-    organisation: str = "ENSAI"
-    role: str = "utilisateur"
+    email: EmailStr = Field(..., max_length=255, description="Adresse e-mail valide")
+    mdp_hash: str = Field(..., min_length=8, max_length=128, description="Mot de passe robuste (lettre + chiffre)")
+    prenom: str = Field(default="", max_length=100)
+    nom: str = Field(default="", max_length=100)
+    organisation: str = Field(default="ENSAI", max_length=100)
+    role: Literal["utilisateur", "superviseur", "administrateur"] = "utilisateur"
+
+    @field_validator("mdp_hash")
+    @classmethod
+    def validate_password_complexity(cls, v: str) -> str:
+        if len(v) < 8:
+            raise ValueError("Le mot de passe doit comporter au moins 8 caractères.")
+        if not re.search(r"[A-Za-z]", v) or not re.search(r"[0-9]", v):
+            raise ValueError("Le mot de passe doit contenir au moins une lettre et un chiffre.")
+        return v
 
 
 @router.post("/admin/users", status_code=status.HTTP_201_CREATED)

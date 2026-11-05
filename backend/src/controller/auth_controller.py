@@ -1,11 +1,42 @@
 import logging
+import re
+import time
+from collections import defaultdict
 
 from fastapi import APIRouter, Header, HTTPException, Request, status
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from src.service.user_service import UserService
 
 logger = logging.getLogger(__name__)
+
+
+class LoginAttemptTracker:
+    """Compteur en mémoire des tentatives de connexion pour limiter le bruteforce (ER3-4)."""
+
+    def __init__(self, max_attempts: int = 5, lock_duration_sec: int = 900) -> None:
+        self.max_attempts = max_attempts
+        self.lock_duration_sec = lock_duration_sec
+        self._failures: dict[str, list[float]] = defaultdict(list)
+
+    def is_locked(self, key: str) -> bool:
+        now = time.time()
+        attempts = [t for t in self._failures[key] if now - t < self.lock_duration_sec]
+        self._failures[key] = attempts
+        return len(attempts) >= self.max_attempts
+
+    def record_failure(self, key: str) -> None:
+        now = time.time()
+        attempts = [t for t in self._failures[key] if now - t < self.lock_duration_sec]
+        attempts.append(now)
+        self._failures[key] = attempts
+
+    def reset(self, key: str) -> None:
+        self._failures.pop(key, None)
+
+
+login_tracker = LoginAttemptTracker()
+
 
 router = APIRouter(tags=["Authentification"])
 user_service = UserService()
@@ -34,10 +65,19 @@ class RegisterRequest(BaseModel):
     """Corps de requête pour la création d'un compte utilisateur avec validation (ER2-4, ER3-4)."""
 
     email: EmailStr = Field(..., max_length=255, description="Adresse e-mail professionnelle valide", examples=["agent.redaction@ensai.fr"])
-    mdp_hash: str = Field(..., min_length=8, max_length=128, description="Mot de passe (8 caractères min) ; le serveur le hache avant stockage")
+    mdp_hash: str = Field(..., min_length=8, max_length=128, description="Mot de passe (8 caractères min, lettre + chiffre) ; le serveur le hache avant stockage")
     prenom: str = Field(default="", max_length=100, description="Prénom")
     nom: str = Field(default="", max_length=100, description="Nom de famille")
     organisation: str = Field(default="ENSAI", max_length=100, description="Organisation de rattachement")
+
+    @field_validator("mdp_hash")
+    @classmethod
+    def validate_password_complexity(cls, v: str) -> str:
+        if len(v) < 8:
+            raise ValueError("Le mot de passe doit comporter au moins 8 caractères.")
+        if not re.search(r"[A-Za-z]", v) or not re.search(r"[0-9]", v):
+            raise ValueError("Le mot de passe doit contenir au moins une lettre et un chiffre.")
+        return v
 
 
 @router.post(
@@ -53,17 +93,27 @@ class RegisterRequest(BaseModel):
 @router.post("/api/v1/auth/login", response_model=LoginResponse, include_in_schema=False)
 def login(request: LoginRequest, http_request: Request):
     """Vérifie les identifiants et renvoie la session."""
+    client_ip = http_request.client.host if http_request.client else "127.0.0.1"
+    tracker_key = f"{client_ip}:{request.email.lower()}"
+    if login_tracker.is_locked(tracker_key):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Trop de tentatives de connexion échouées. Compte temporairement verrouillé pendant 15 minutes.",
+        )
+
     session = user_service.authenticate(
         email=request.email,
         password=request.password,
-        ip_address=http_request.client.host if http_request.client else "",
+        ip_address=client_ip,
         user_agent=http_request.headers.get("user-agent", ""),
     )
     if not session:
+        login_tracker.record_failure(tracker_key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Identifiants incorrects ou compte inactif.",
         )
+    login_tracker.reset(tracker_key)
     return LoginResponse(**session)
 
 

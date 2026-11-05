@@ -184,7 +184,8 @@ Le proxy LLM ouvert (exécution de tâches arbitraires) n'est pas présent : auc
 
 ### ER3-4 Aucune politique de mot de passe ni limitation des tentatives
 
-* **Gravité** : Moyenne. **Statut** : Confirmé (inscription avec mot de passe vide acceptée, HTTP 201).
+* **Gravité** : Moyenne. **Statut** : Corrigé.
+* **Correction apportée** : Application d'une politique de mot de passe stricte via Pydantic (`RegisterRequest` et `CreateUserRequest`) avec longueur minimale de 8 caractères et présence obligatoire de lettres et chiffres (recommandations ANSSI). Validation stricte des adresses e-mail (`EmailStr`). Mise en place d'un limiteur de débit sur `/auth/login` (`LoginAttemptTracker`) verrouillant l'accès (HTTP 429) après 5 tentatives infructueuses consécutives. Couvert par `test_er3_4_password_policy_and_email_validation` et `test_er3_4_login_rate_limiting_lockout`.
 * **Localisation** : `auth\\\_controller.py:33-41` (`mdp\\\_hash: str` sans contrainte, `email: str` sans validation alors que `pydantic\\\[email]` est installé) ; `admin\\\_controller.py:26-34` ; absence de compteur d'échecs ou de verrouillage.
 * **Constat** : mot de passe vide ou d'un caractère accepté ; e-mail non vérifié ; aucune limite de débit sur `/auth/login`. Le champ s'appelle `mdp\\\_hash` alors qu'il transporte un mot de passe en clair, ce qui prête à confusion pour les intégrateurs.
 * **Scénario et impact** : bruteforce en ligne sans frein, mots de passe faibles sur des comptes manipulant des PII.
