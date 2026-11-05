@@ -295,3 +295,35 @@ def test_caviardage_unexpected_api_status_is_reported():
     assert not at.exception
     assert any("Erreur inattendue de l'API (HTTP 503)" in str(error.value) for error in at.error)
     assert not any("Document caviarde avec succes" in str(success.value) for success in at.success)
+
+
+def test_caviardage_degraded_mode_displays_error_alert_and_requires_confirmation():
+    """Vérifie qu'en mode dégradé, une alerte bloquante est affichée et le téléchargement requiert confirmation (ER1-2)."""
+    at = _authenticated_caviardage_page()
+    at.text_area[0].set_value("Jean Dupont, né le 01/01/1980")
+
+    mock_degraded_response = {
+        "status_code": 200,
+        "data": {
+            "txt_caviarde": "Jean Dupont, né le 01/01/1980",
+            "pii_detectees": [],
+            "doc_hash": "abcd1234efgh5678",
+            "latence_ms": 120,
+            "mode_degrade": True,
+            "degraded_reason": "LLM indisponible",
+            "detecteurs_utilises": ["RegexDetector"],
+        },
+    }
+    with patch("utils.api_client.api_client.post", return_value=mock_degraded_response):
+        next(b for b in at.button if "Lancer le caviardage" in b.label).click().run()
+
+    assert not at.exception
+    # Pas de message de plein succès
+    assert not any("Document caviarde avec succes" in str(s.value) for s in at.success)
+    # Alerte de sécurité explicite
+    assert any("Mode dégradé actif" in str(e.value) for e in at.error)
+    # Présence de la case à cocher de confirmation
+    checkboxes = [c for c in at.checkbox if "Je confirme avoir conscience" in c.label]
+    assert len(checkboxes) == 1
+    # Bouton de téléchargement masqué tant que non coché
+    assert not any("Télécharger" in b.label for b in at.button if "Lancer" not in b.label)

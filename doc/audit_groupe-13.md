@@ -57,7 +57,8 @@ Vous avez construit une base sérieuse : une architecture en couches lisible, un
 
 ### ER1-2 Mode dégradé livré comme un succès
 
-* **Gravité** : Moyenne. **Statut** : Confirmé.
+* **Gravité** : Moyenne. **Statut** : Corrigé.
+* **Correction apportée** : En mode dégradé (`mode_degrade=True`), l'IHM n'affiche plus de message de succès trompeur mais une alerte de sécurité explicite (`st.error`) signalant la persistance possible de PII contextuelles. De plus, le téléchargement est conditionné à une confirmation explicite par case à cocher pour empêcher la diffusion accidentelle (principe secure-by-default). Couvert par le test `test_caviardage_degraded_mode_displays_error_alert_and_requires_confirmation`.
 * **Localisation** : `redaction\\\_controller.py:257-264` ; `detection\\\_service.py:338-352` ; `frontend/src/pages/2\\\_Caviardage.py:337-348, 453-466`.
 * **Constat** : lorsque le LLM est indisponible, lent ou répond hors format, l'API renvoie HTTP 200 avec `mode\\\_degrade=true` et un texte où seuls les identifiants à format fixe sont caviardés. Noms, adresses, dates de naissance, employeurs restent en clair. L'IHM affiche un avertissement, puis « Document caviardé avec succès » et le bouton de téléchargement. Le signalement existe donc, mais le résultat est livré comme un livrable final sans choix de l'utilisateur.
 * **Scénario et impact** : un agent pressé télécharge un document « anonymisé » dont il ne reste que les numéros masqués, et le diffuse. C'est un cas typique de « fail-open » (le système, en échec, laisse passer plus qu'il ne devrait).

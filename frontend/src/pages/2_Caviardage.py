@@ -337,15 +337,17 @@ if "last_caviardage_result" in st.session_state:
     if res_degraded:
         extra_msg = f"\n\n*Motif : {res_reason}*" if res_reason else ""
         used = ", ".join(res_data.get("detecteurs_utilises", [])) or "aucun"
-        st.warning(
-            "**Avertissement : Mode dégradé active**\n\n"
-            "Un détecteur requis par la methode choisie (le LLM en mode Hybride ou Regex + LLM, ou le NER en mode Regex + NER) "
-            "n'a pas pu repondre ou est indisponible. L'application a poursuivi avec les "
-            f"détecteurs disponibles : **{used}**."
+        st.error(
+            "⚠️ **Alerte de Sécurité : Mode dégradé actif (Anonymisation partielle)**\n\n"
+            "Un détecteur requis par la méthode choisie (le LLM en mode Hybride ou Regex + LLM, ou le NER en mode Regex + NER) "
+            "n'a pas pu répondre ou est indisponible. Seuls les détecteurs suivants ont été exécutés : "
+            f"**{used}**.\n\n"
+            "**ATTENTION :** Les données contextuelles (noms, prénoms, adresses, communes...) "
+            "ne sont PAS intégralement caviardées. Ne diffusez pas ce document sans révision manuelle préalable."
             + extra_msg
         )
-
-    st.success(f"Document caviarde avec succes ! Empreinte SHA-256 : `{res_hash[:16]}...`")
+    else:
+        st.success(f"Document caviarde avec succes ! Empreinte SHA-256 : `{res_hash[:16]}...`")
 
     st.markdown("### 3. Résultats du caviardage")
 
@@ -457,10 +459,27 @@ if "last_caviardage_result" in st.session_state:
             "de confidentialité, aucun texte brut n'est conservé en base de donnees."
         )
         output_filename = f"caviarde_{res_filename}"
-        st.download_button(
-            label=f"Télécharger {output_filename}",
-            data=res_data["txt_caviarde"],
-            file_name=output_filename,
-            mime="text/plain",
-            type="primary",
-        )
+        if res_degraded:
+            st.warning("⚠️ **Mode dégradé détecté :** le caviardage est incomplet et ne protège pas toutes les PII.")
+            confirm_download = st.checkbox(
+                "Je confirme avoir conscience que ce document est incomplet et peut contenir des PII résiduelles.",
+                key="confirm_degraded_download",
+            )
+            if confirm_download:
+                st.download_button(
+                    label=f"Télécharger {output_filename} (Version partielle)",
+                    data=res_data["txt_caviarde"],
+                    file_name=output_filename,
+                    mime="text/plain",
+                    type="primary",
+                )
+            else:
+                st.info("Cochez la case de confirmation ci-dessus pour débloquer le téléchargement.")
+        else:
+            st.download_button(
+                label=f"Télécharger {output_filename}",
+                data=res_data["txt_caviarde"],
+                file_name=output_filename,
+                mime="text/plain",
+                type="primary",
+            )
