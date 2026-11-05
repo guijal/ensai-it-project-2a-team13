@@ -16,7 +16,7 @@ def test_e2e_caviardage_to_audit_pipeline():
     # 1. Connexion en tant qu'administrateur de test
     login_res = client.post(
         "/api/v1/auth/login",
-        json={"email": "admin@anonymia.ensai.fr", "password": "admin123"},
+        json={"email": "admin@anonymia.ensai.fr", "password": "Anonymia!Admin2026#Secure"},
     )
     assert login_res.status_code == 200
     user_info = login_res.json()

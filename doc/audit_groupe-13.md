@@ -203,7 +203,8 @@ Le proxy LLM ouvert (exécution de tâches arbitraires) n'est pas présent : auc
 
 ### ER3-6 Hachages legacy toujours acceptés
 
-* **Gravité** : Faible. **Statut** : Confirmé.
+* **Gravité** : Faible. **Statut** : Corrigé.
+* **Correction apportée** : Clôture de la période de transition : rejet strict par défaut des anciens hachages SHA-256 non salés (`utils/security.py`) et bascule complète de la base de référence vers PBKDF2 (`pop_db.sql`). Une variable d'environnement explicite `ALLOW_LEGACY_PASSWORDS=true` permet si nécessaire une fenêtre de maintenance exceptionnelle avec journalisation d'avertissement. Couvert par `test_er3_6_legacy_sha256_hash_rejected_by_default`.
 * **Localisation** : `utils/security.py:34-39, 42-43` ; `data/pop\\\_db.sql:12-28`.
 * **Constat** : la migration SHA-256 → PBKDF2 est bien pensée (mise à niveau à la connexion), mais le jeu de données initial continue de créer des hashes non salés, et un hash de 64 caractères hexadécimaux est accepté indéfiniment.
 * **Piste** : une migration a une fin. Quand et comment la vôtre se termine-t-elle ?

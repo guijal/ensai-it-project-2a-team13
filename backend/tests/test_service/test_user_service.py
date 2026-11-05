@@ -158,3 +158,19 @@ def test_update_user_role():
 
     with pytest.raises(ValueError, match="Rôle invalide"):
         service.update_user_role(1, "role_inconnu")
+
+
+def test_er3_6_legacy_sha256_hash_rejected_by_default():
+    """Un hachage SHA-256 non salé legacy est rejeté par défaut (fin de migration ER3-6)."""
+    import hashlib
+    from unittest.mock import patch
+    import src.utils.security as sec
+
+    legacy_hash = hashlib.sha256("oldpassword123".encode()).hexdigest()
+
+    # 1. Par défaut, le hachage obsolète est strictement rejeté
+    assert not sec.verify_password("oldpassword123", legacy_hash)
+
+    # 2. Si temporairement réactivé par variable d'environnement, accepté
+    with patch.object(sec, "ALLOW_LEGACY_PASSWORDS", True):
+        assert sec.verify_password("oldpassword123", legacy_hash)

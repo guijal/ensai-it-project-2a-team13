@@ -1,8 +1,16 @@
 import hashlib
 import hmac
+import logging
+import os
 import secrets
 
+logger = logging.getLogger(__name__)
+
 _PBKDF2_ITERATIONS = 600_000
+
+# Migration sunset: Legacy unsalted SHA-256 hashes are deprecated and disabled by default.
+# Can be enabled explicitly for temporary maintenance via ALLOW_LEGACY_PASSWORDS=true (ER3-6).
+ALLOW_LEGACY_PASSWORDS = os.getenv("ALLOW_LEGACY_PASSWORDS", "false").lower() in {"true", "1", "yes"}
 
 
 def hash_password(password: str, salt: str | None = None) -> str:
@@ -15,7 +23,7 @@ def hash_password(password: str, salt: str | None = None) -> str:
 
 
 def verify_password(password: str, stored_hash: str) -> bool:
-    """Verify PBKDF2 hashes and support legacy SHA-256 hashes for migration."""
+    """Verify PBKDF2 hashes and reject legacy SHA-256 hashes by default (ER3-6)."""
     if stored_hash.startswith("pbkdf2_sha256$"):
         try:
             algorithm, iterations_raw, salt, expected = stored_hash.split("$", 3)
@@ -31,9 +39,14 @@ def verify_password(password: str, stored_hash: str) -> bool:
         except (ValueError, TypeError):
             return False
 
-    # Legacy hashes were unsalted SHA-256. They are verified only against the
-    # submitted plaintext, then upgraded immediately after successful login.
+    # Legacy hashes were unsalted SHA-256.
+    # ER3-6: End of migration. Unsalted SHA-256 hashes are strictly rejected by default.
     if len(stored_hash) == 64 and all(c in "0123456789abcdefABCDEF" for c in stored_hash):
+        if not ALLOW_LEGACY_PASSWORDS:
+            logger.warning(
+                "Tentative de connexion avec un hachage SHA-256 legacy non salé rejetée (période de migration terminée)."
+            )
+            return False
         legacy = hashlib.sha256(password.encode("utf-8")).hexdigest()
         return hmac.compare_digest(legacy, stored_hash.lower())
     return False
