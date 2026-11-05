@@ -4,6 +4,7 @@ Main entry point for the FastAPI web service.
 Initializes logging, loads environment variables, and registers the API routers.
 """
 
+import os
 import sys
 from pathlib import Path
 
@@ -15,7 +16,9 @@ if _backend_dir not in sys.path:
 # ruff: noqa: E402
 from fastapi import Depends, FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse
+from starlette.middleware.base import BaseHTTPMiddleware
 
 from src.controller import admin_controller, auth_controller, redaction_controller
 from src.controller.dependencies import require_administrator
@@ -55,6 +58,9 @@ tags_metadata = [
     },
 ]
 
+# Activation conditionnelle de la documentation interactive (ER1-5)
+_enable_docs = os.getenv("ENABLE_DOCS", "true").lower() in ("true", "1", "yes")
+
 app = FastAPI(
     title="Anonymia API",
     description="""
@@ -67,13 +73,40 @@ API REST souveraine pour la détection et le caviardage automatique de données 
 * **Résilience & mode dégradé** : bascule automatique transparente sur les règles regex en cas d'indisponibilité du service LLM.
 * **Configuration dynamique du LLM** : réglage en temps réel du fournisseur (Ollama local ou SSP Cloud), du modèle et des timeouts.
 * **Administration & Audit (DAO)** : gestion des comptes et rôles utilisateurs, journalisation sécurisée des caviardages.
-
-### Documentation interactive :
-* **Swagger UI** : `/docs`
-* **ReDoc** : `/redoc`
 """,
     version="1.0.0",
     openapi_tags=tags_metadata,
+    docs_url="/docs" if _enable_docs else None,
+    redoc_url="/redoc" if _enable_docs else None,
+)
+
+
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    """Injecte les en-têtes HTTP de sécurité recommandés par l'ANSSI et OWASP (ER1-5)."""
+
+    async def dispatch(self, request: Request, call_next):
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["X-XSS-Protection"] = "1; mode=block"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        if request.url.scheme == "https":
+            response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+        return response
+
+
+# En-têtes de sécurité et CORS
+app.add_middleware(SecurityHeadersMiddleware)
+
+_raw_origins = os.getenv("CORS_ORIGINS", "http://localhost:8501,http://127.0.0.1:8501,http://localhost:8000")
+_allowed_origins = [o.strip() for o in _raw_origins.split(",") if o.strip()]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_allowed_origins,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["*"],
 )
 
 app.add_middleware(LogMiddleware)
@@ -96,9 +129,6 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 
 # ---------------------------------------------------------------------------
 # Routers
-#
-# Register every router here, once, so that this file never has to be modified
-# again while the application grows:
 # ---------------------------------------------------------------------------
 
 app.include_router(redaction_controller.router)
@@ -108,8 +138,10 @@ app.include_router(admin_controller.router)
 
 @app.get("/", include_in_schema=False)
 async def redirect_to_docs():
-    """Redirect to the API documentation"""
-    return RedirectResponse(url="/docs")
+    """Redirection racine vers la documentation si activée, ou statut d'accueil."""
+    if _enable_docs:
+        return RedirectResponse(url="/docs")
+    return {"message": "Anonymia Sovereign API", "status": "running"}
 
 
 @app.get(
@@ -123,8 +155,9 @@ async def health():
     return {"status": "ok"}
 
 
-@app.get(
+@app.api_route(
     "/reset_database",
+    methods=["GET", "POST"],
     tags=["Système & Maintenance"],
     summary="Réinitialisation de la base de données",
     description="Réinitialise le schéma relationnel et recharge les tables de référence PostgreSQL.",
@@ -139,13 +172,14 @@ def reset_database(_admin=Depends(require_administrator)):
 
 # Run the FastAPI application
 if __name__ == "__main__":
-    import os
-
     import uvicorn
+
+    # ER1-5 : reload désactivé par défaut en environnement standard, activable via UVICORN_RELOAD=true
+    reload_mode = os.getenv("UVICORN_RELOAD", "false").lower() in ("true", "1", "yes")
 
     uvicorn.run(
         "src.main:app",
-        reload=True,
+        reload=reload_mode,
         host=os.getenv("UVICORN_HOST", "127.0.0.1"),
         port=int(os.getenv("UVICORN_PORT", "5000")),
     )

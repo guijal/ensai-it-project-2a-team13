@@ -87,7 +87,8 @@ Vous avez construit une base sérieuse : une architecture en couches lisible, un
 
 ### ER1-5 Surface web : documentation ouverte, rechargement automatique, en-têtes absents
 
-* **Gravité** : Faible. **Statut** : Confirmé (déploiement non vérifiable).
+* **Gravité** : Faible. **Statut** : Corrigé.
+* **Correction apportée** : Injection systématique des en-têtes de sécurité HTTP (ANSSI / OWASP API8 : `X-Content-Type-Options`, `X-Frame-Options`, `X-XSS-Protection`, `Referrer-Policy`), configuration explicite du `CORSMiddleware`, désactivation du rechargement à chaud par défaut (`UVICORN_RELOAD=false`), conditionnement de `/docs` et `/redoc` à la variable `ENABLE_DOCS`, et rétablissement de `docker-compose.yml` et des `Dockerfile` de production. Couvert par `test_er1_5_security_headers_present`.
 * **Localisation** : `main.py:58-77, 110-113, 147-152` ; absence de `CORSMiddleware`, d'en-têtes de sécurité et de redirection HTTPS ; Dockerfiles supprimés au commit `380107e`.
 * **Constat** : `/docs` et `/redoc` sont exposés sans authentification et la racine y redirige ; `uvicorn.run(reload=True)` est le point d'entrée documenté ; aucun manifeste de déploiement ne permet de vérifier HTTPS. CORS n'est pas configuré, ce qui est sûr par défaut.
 * **Piste** : dressez la liste de ce qui doit différer entre « lancer en local » et « servir des agents ». Un seul point d'entrée pour les deux est-il réaliste ?

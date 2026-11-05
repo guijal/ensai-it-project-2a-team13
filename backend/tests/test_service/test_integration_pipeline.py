@@ -355,3 +355,14 @@ def test_api_sanitize_can_omit_cleartext_pii_table():
     # La valeur brute originale est masquée
     assert data["pii_detectees"][0]["valeur"] == "m***"
     assert "michel.durand@ensai.fr" not in str(data["pii_detectees"])
+
+
+def test_er1_5_security_headers_present():
+    """Vérifie que les en-têtes de sécurité ANSSI/OWASP sont bien présents sur les réponses (ER1-5)."""
+    client = TestClient(app)
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.headers.get("X-Content-Type-Options") == "nosniff"
+    assert response.headers.get("X-Frame-Options") == "DENY"
+    assert response.headers.get("X-XSS-Protection") == "1; mode=block"
+    assert response.headers.get("Referrer-Policy") == "strict-origin-when-cross-origin"
