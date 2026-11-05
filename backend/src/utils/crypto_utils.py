@@ -9,10 +9,24 @@ logger = logging.getLogger(__name__)
 
 
 def _get_fernet_key() -> bytes:
-    """Récupère ou dérive une clé Fernet de 32 octets encodée en base64 url-safe."""
+    """Récupère ou dérive une clé Fernet de 32 octets encodée en base64 url-safe.
+
+    Raises:
+        RuntimeError: En environnement de production si DB_ENCRYPTION_KEY n'est pas définie (ER2-2).
+    """
     raw_key = os.environ.get("DB_ENCRYPTION_KEY") or os.environ.get("SECRET_KEY")
     if not raw_key:
-        raw_key = "anonymia_sovereign_dev_key_change_in_prod"
+        env_mode = os.environ.get("ENV", os.environ.get("ENVIRONMENT", "development")).lower()
+        if env_mode in ("production", "prod"):
+            raise RuntimeError(
+                "Variable DB_ENCRYPTION_KEY obligatoire en environnement de production "
+                "pour assurer le chiffrement des secrets au repos (ER2-2)."
+            )
+        logger.warning(
+            "DB_ENCRYPTION_KEY absente : utilisation d'une clé de dérivation locale de développement. "
+            "Ne jamais déployer en production sans DB_ENCRYPTION_KEY."
+        )
+        raw_key = "anonymia_dev_ephemeral_key"
     key_32bytes = hashlib.sha256(raw_key.encode("utf-8")).digest()
     return base64.urlsafe_b64encode(key_32bytes)
 

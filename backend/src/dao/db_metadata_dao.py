@@ -19,7 +19,9 @@ TABLE_SELECT_QUERIES = {
                              actif, date_creation, derniere_connexion
                         FROM utilisateur LIMIT %(limit)s""",
     "audit_log": "SELECT * FROM audit_log LIMIT %(limit)s",
-    "configuration_llm_utilisateur": "SELECT * FROM configuration_llm_utilisateur LIMIT %(limit)s",
+    "configuration_llm_utilisateur": """SELECT id_config, id_utilisateur, provider, base_url, model, timeout, date_modification,
+                                                (CASE WHEN api_key_encrypted IS NOT NULL THEN '********' ELSE NULL END) AS api_key
+                                           FROM configuration_llm_utilisateur LIMIT %(limit)s""",
 }
 
 ALLOWED_TABLES = set(TABLE_COUNT_QUERIES.keys())

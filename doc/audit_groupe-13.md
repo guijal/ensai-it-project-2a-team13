@@ -110,7 +110,8 @@ Le contrôle d'accès aux traitements (niveau objet et fonction) est traité en 
 
 ### ER2-2 Clé de chiffrement des secrets codée en dur par défaut
 
-* **Gravité** : Élevée. **Statut** : Confirmé.
+* **Gravité** : Élevée. **Statut** : Corrigé.
+* **Correction apportée** : En environnement de production, l'absence de `DB_ENCRYPTION_KEY` bloque immédiatement l'application (`RuntimeError`) interdisant tout repli vers une clé par défaut connue. Variables ajoutées et documentées dans `.env.example`. L'inspection des tables par l'administrateur (`db_metadata_dao.py`) masque désormais le ciphertext `api_key_encrypted` pour interdire toute extraction hors-ligne. Couvert par `test_er2_2_production_requires_db_encryption_key`.
 * **Localisation** : `backend/src/utils/crypto\\\_utils.py:11-17` ; `.env.example` (variable absente) ; `admin\\\_controller.py:182-206` et `db\\\_metadata\\\_dao.py:22` (table `configuration\\\_llm\\\_utilisateur` consultable par l'administrateur, chiffrés inclus).
 * **Constat** : sans `DB\\\_ENCRYPTION\\\_KEY` ni `SECRET\\\_KEY`, la clé Fernet est dérivée d'une constante présente dans le code source public. Ni le README ni `.env.example` ne mentionnent cette variable : un déploiement « selon la documentation » chiffre donc avec une clé connue de tous. Un administrateur peut extraire les chiffrés via l'API d'inspection de table et les déchiffrer avec le code du dépôt.
 * **Scénario et impact** : fuite d'un dump de base ou d'une sauvegarde, ou administrateur curieux : toutes les clés d'API personnelles sont récupérables. Le chiffrement au repos ne protège de rien.

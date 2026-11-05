@@ -139,3 +139,14 @@ def test_er2_1_user_llm_config_repr_does_not_leak_key():
     assert "sk-live-super-secret-key-12345" not in repr_str
     assert "sk-live-super-secret-key-12345" not in str_str
     assert "api_key='***'" in repr_str
+
+
+def test_er2_2_production_requires_db_encryption_key(monkeypatch):
+    """Vérifie qu'en production, le démarrage échoue sans DB_ENCRYPTION_KEY (ER2-2)."""
+    monkeypatch.setenv("ENV", "production")
+    monkeypatch.delenv("DB_ENCRYPTION_KEY", raising=False)
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+
+    from src.utils.crypto_utils import _get_fernet_key
+    with pytest.raises(RuntimeError, match="DB_ENCRYPTION_KEY obligatoire"):
+        _get_fernet_key()
