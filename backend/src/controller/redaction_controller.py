@@ -380,7 +380,11 @@ async def get_llm_configuration(
             logger.debug("Impossible de sonder l'URL LLM demandée (%s) : %s", base_url, exc)
 
     target_user_id = user_id if (current_user.role == "administrateur" and user_id is not None) else current_user.id_utilisateur
+    is_owner = (target_user_id == current_user.id_utilisateur)
     config = detection_service.get_llm_config(user_id=target_user_id)
+    # ER2-5 : Un administrateur visualisant la configuration d'un tiers ne voit aucun extrait de clé
+    if not is_owner and config.get("has_api_key"):
+        config["api_key_masked"] = "********"
     return LlmConfigResponse(**config)
 
 

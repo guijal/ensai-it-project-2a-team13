@@ -70,17 +70,13 @@ def decrypt_secret(cipher_text: str | None) -> str | None:
 
 
 def mask_secret(secret: str | None) -> str | None:
-    """Masque un secret pour un affichage sécurisé (ex: 'sk-...e4f9').
+    """Masque un secret pour un affichage sécurisé minimal (ER2-5).
 
-    Args:
-        secret: Le secret en clair.
-
-    Returns:
-        Une représentation masquée du secret, ou None si non défini.
+    Ne révèle que les 4 derniers caractères pour vérification sans dévoiler le préfixe ni la structure.
     """
     if not secret:
         return None
     s = secret.strip()
     if len(s) <= 8:
         return "********"
-    return f"{s[:3]}...{s[-4:]}"
+    return f"...{s[-4:]}"

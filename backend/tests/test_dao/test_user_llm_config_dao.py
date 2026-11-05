@@ -19,7 +19,7 @@ def test_crypto_utils_mask_secret():
     assert mask_secret(None) is None
     assert mask_secret("") is None
     assert mask_secret("short") == "********"
-    assert mask_secret("sk-123456789abcdef") == "sk-...cdef"
+    assert mask_secret("sk-123456789abcdef") == "...cdef"
 
 
 def test_user_llm_config_dao_get_by_user_id_found():

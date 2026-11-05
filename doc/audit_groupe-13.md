@@ -140,7 +140,8 @@ Le contrôle d'accès aux traitements (niveau objet et fonction) est traité en 
 
 ### ER2-5 Divulgation partielle des clés masquées
 
-* **Gravité** : Faible. **Statut** : Confirmé.
+* **Gravité** : Faible. **Statut** : Corrigé.
+* **Correction apportée** : Masquage strict ne conservant que les 4 derniers caractères (`...xxxx`) sans préfixe, et occultation intégrale (`********`) dès qu'un administrateur consulte la configuration d'un tiers, évitant toute fuite de secret inter-utilisateurs. Couvert par `test_er2_5_admin_viewing_other_user_config_does_not_see_key_extract`.
 * **Localisation** : `crypto\\\_utils.py:58-72` ; `redaction\\\_controller.py:344-348, 367` (paramètre `user\\\_id` pour l'administrateur).
 * **Constat** : le masque révèle les 3 premiers et 4 derniers caractères ; un administrateur peut lire ce masque pour n'importe quel utilisateur.
 * **Piste** : combien de caractères un masque doit-il révéler pour que l'utilisateur reconnaisse sa clé sans qu'un tiers en apprenne quelque chose ?

@@ -52,7 +52,7 @@ def test_multi_user_llm_isolation_and_security():
     assert data_b["is_custom"] is True
     assert data_b["has_api_key"] is True
     assert "sspcloud-super-secret-token" not in str(data_b)  # Clé masquée, pas de fuite
-    assert data_b["api_key_masked"] == "ssp...oken"
+    assert data_b["api_key_masked"] == "...oken"
 
     # 3. Vérification de l'isolation : User A relit sa configuration
     get_a = client.get("/api/v1/config/llm", headers={"X-Auth-Token": token_a})
@@ -153,3 +153,23 @@ def test_er1_3_sovereign_host_whitelist_enforcement():
     )
     assert res_probe_untrusted.status_code == 400
     assert "Hôte non souverain" in res_probe_untrusted.json()["detail"]
+
+
+def test_er2_5_admin_viewing_other_user_config_does_not_see_key_extract():
+    """Vérifie qu'un administrateur consultant la configuration d'un tiers ne voit aucun extrait de clé (ER2-5)."""
+    token_admin = "token_admin_inspect_user"
+    UserService.register_session(token_admin, {
+        "access_token": token_admin,
+        "user_id": 1,
+        "email": "admin@ensai.fr",
+        "role": "administrateur",
+    })
+
+    # User B configure une clé API secrète (user_id = 2)
+    # L'administrateur consulte la configuration de User B
+    res = client.get("/api/v1/config/llm?user_id=2", headers={"X-Auth-Token": token_admin})
+    assert res.status_code == 200
+    data = res.json()
+    if data.get("has_api_key"):
+        assert data["api_key_masked"] == "********"
+        assert not data["api_key_masked"].endswith("oken")
