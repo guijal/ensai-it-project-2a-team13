@@ -3,8 +3,6 @@ bibliography: refs.bib
 citeproc: false
 nocite: "@*"
 format:
-  html:
-    code-tools: true
   typst:
     papersize: a4
     margin:
@@ -15,51 +13,91 @@ format:
     fontsize: 11pt
 ---
 
-
 ```{=typst}
 #import "model.typ": project_template
 
 #show: body => project_template(
-  title: [Créer un rapport de projet\ avec Quarto et Typst],
-  team: [Équipe 8],
-  authors: ([Jean-Guy Badiane], [Serena Williams], [François Pignon], [Anne Hathaway]),
-  tutor: [Philippe Lucas],
-  project: [Projet Statistique de 1ère année - Année 2025-2026],
+  title: [Anonymia\ Détection et Caviardage Automatisé de Données Personnelles],
+  team: [Équipe 13],
+  authors: ([Maxime Bounea], [Elouan Dumas], [Guilhem Jalras], [Pablo Morier], [Edouard Vigneron]),
+  tutor: [Maxence Lagalle],
+  project: [Projet Informatique de 2ème année - Année 2026-2027],
   body
 )
 ```
 
 ## Introduction {.unnumbered}
 
-```{=typst} 
-#lorem(100)
-```
+Lorsqu’une administration ou une organisation publique diffuse des documents, elle est soumise à l'obligation légale de protéger la vie privée des personnes physiques conformément au Règlement Général sur la Protection des Données (RGPD). Les données à caractère personnel (dites PII pour *Personally Identifiable Information*) se manifestent sous de multiples formes : identifiants normés (NIR, numéro de sécurité sociale, numéro fiscal, IBAN, cartes bancaires), coordonnées de contact (adresses courriel, numéros de téléphone, adresses postales) et mentions contextuelles en texte libre (noms, prénoms, fonctions, communes, employeurs).
+
+Le projet **Anonymia** vise à concevoir et déployer une plateforme logicielle souveraine d'anonymisation et de caviardage automatisé combinant approches déterministes par expressions régulières, reconnaissance d'entités nommées locale et modèles de langage (LLM) auto-hébergés.
 
 {{< pagebreak >}}
 
-## Section 1
+## Architecture Globale et Modélisation
 
-### Subsection 1.1
+### Architecture en couches découplées
 
-### Subsection 1.2
+Le système repose sur un découpage strict en trois couches :
+
+1. **Couche Présentation** : Interface utilisateur réactive développée avec Streamlit multi-pages, assurant la navigation sécurisée (garde d'authentification par jeton HTTP Bearer), le téléversement de documents `.txt`, le paramétrage des méthodes de détection et l'affichage des métadonnées de caviardage.
+2. **Couche Métier (Service)** : Orchestration asynchrone via FastAPI. La détection exécute en parallèle (`asyncio.gather`) les moteurs regex, le modèle de langage souverain (via Ollama ou vLLM SSPCloud) et le modèle de reconnaissance d'entités (spaCy). Les entités détectées sont unifiées selon une politique stricte de résolution des conflits et de priorité au rappel.
+3. **Couche Persistance (DAO)** : Accès aux données relationnelles (PostgreSQL en production, SQLite en développement local) implémenté manuellement par des DAO paramétrés sans ORM, garantissant l'immunité contre les injections SQL.
+
+### Stratégies d'anonymisation (F3)
+
+L'application prend en charge deux stratégies de caviardage :
+* **Masquage structuré (*masking*)** : Remplacement de chaque entité identifiante par une balise typée et indexée garantissant la traçabilité sans divulgation (ex : `[NOM_1]`, `[EMAIL_1]`).
+* **Pseudonymisation cohérente (*pseudonymization*)** : Remplacement par des données synthétiques plausibles issues d'un réservoir d'entités cohérent garantissant qu'une même personne conserve un pseudonyme identique tout au long du document.
 
 {{< pagebreak >}}
 
-## Section 2
+## Dispositif de Sécurité et Lutte contre les Injections (F5)
+
+L'intégration d'un LLM dans une chaîne de traitement de données sensibles expose l'application à des risques spécifiques, en particulier les injections de prompt indirectes (*indirect prompt injection*) issues de documents hostiles.
+
+### Dispositif en trois couches
+
+1. **Couche 1 : Durcissement du prompt système** : Délimitation hermétique du texte analysé à l'aide de balises aléatoires et uniques (`<document-ID>`), neutralisation des balises contrefaites, contrainte stricte sur le schéma de sortie JSON et interdiction formelle d'interpréter des instructions contenues dans le texte analysé.
+2. **Couche 2 : Pré-filtrage lexical et structurel** : Analyse préalable du document pour intercepter les motifs d'injection connus, avec normalisation Unicode (NFKD), suppression des caractères invisibles, détection des homoglyphes et variantes multilingues.
+3. **Couche 3 : Vérification structurelle de sortie (*Output Validator*)** : Vérification stricte du contrat *text-first* : toute entité renvoyée par le LLM doit obligatoirement correspondre à une sous-chaîne exacte du document source à la position déclarée, interdisant toute génération hallucinée ou fuite hors contexte.
 
 {{< pagebreak >}}
 
-## Bibliography
+## Audit de Sécurité et Plan de Remédiation
 
+L'audit intermédiaire réalisé sur le dépôt (`audit_groupe-13.md`) a mis en évidence 28 constats structurés autour de trois événements redoutés majeurs :
+
+### Événement redouté 1 (ER1) : Exfiltration de données personnelles
+* **Constat ER1-1** : Le gestionnaire d'erreurs HTTP 422 écrivait l'intégralité du corps de la requête dans les journaux applicatifs et le renvoyait au client.
+* **Constat ER1-2** : En cas de défaillance du LLM, le mode dégradé (regex seules) était délivré avec un statut de succès sans confirmation explicite requise de l'agent.
+* **Constat ER1-3** : Possibilité pour un utilisateur de configurer une URL de LLM arbitraire filtrée uniquement par liste noire.
+* **Plan d'action** : Épuration stricte des logs d'erreurs, confirmation explicite en mode dégradé, et durcissement des règles de validation d'URL (liste blanche des hôtes autorisés).
+
+### Événement redouté 2 (ER2) : Compromission des clés d'API et déni de service LLM
+* **Constat ER2-1** : Le décorateur de journalisation logguait la représentation des objets `UserLlmConfig` contenant la clé d'API déchiffrée.
+* **Constat ER2-2** : Clé Fernet de dérivation codée en dur par défaut en l'absence de variable d'environnement `DB_ENCRYPTION_KEY`.
+* **Constat ER2-3 & ER2-4** : Risque de sonde SSRF sur la route de configuration et consommation LLM non plafonnée.
+* **Plan d'action** : Masquage systématique des secrets dans les `__repr__`, refus de démarrage en production sans clé de chiffrement explicite, et limitation stricte de la longueur des textes et du débit de requêtes.
+
+### Événement redouté 3 (ER3) : Gestion des identifiants et des sessions
+* **Constat ER3-1** : Comptes de démonstration avec mots de passe en clair chargés automatiquement par défaut.
+* **Constat ER3-2** : Cache de sessions en mémoire ignorant les révocations en base et figeant le rôle utilisateur.
+* **Constat ER3-3 & ER3-4** : Énumération possible des comptes à l'inscription et absence de politique de complexité des mots de passe.
+* **Plan d'action** : Désactivation du mode démo par défaut, politique stricte de mots de passe, alignement des sessions sur la base de données avec révocation effective, et messages d'erreurs génériques en temps constant.
+
+{{< pagebreak >}}
+
+## Évaluation et Benchmarking
+
+L'évaluation de la chaîne de caviardage s'appuie sur deux jeux d'évaluation :
+1. Le corpus académique enseignant évaluant la conformité sur des cas administratifs réels.
+2. Le jeu d'évaluation standardisé REDACT mesurant la précision, le rappel et le score $F_2$ (favorisant le rappel pour minimiser les faux négatifs critiques).
+
+Les prochaines itérations permettront d'intégrer les résultats hybrides complets (Regex + NER + LLM) au rapport de benchmark.
 
 {{< pagebreak >}}
 
 ## Conclusion {.unnumbered}
 
-
-{{< pagebreak >}}
-
-## Annexes {.unnumbered}
-
-
-{{< pagebreak >}}
+L'audit intermédiaire a permis de confronter l'architecture d'Anonymia aux exigences de sécurité les plus strictes. La résolution méthodique des constats identifiés confère à l'application un niveau de robustesse opérationnelle et de conformité RGPD garantissant le traitement sécurisé des documents administratifs les plus sensibles.
