@@ -108,3 +108,49 @@ def test_anti_ssrf_rejection():
     )
     assert res_port.status_code == 400
     assert "Port local non autorisé" in res_port.json()["detail"]
+
+
+def test_er1_3_sovereign_host_whitelist_enforcement():
+    """Vérifie que seuls les hôtes souverains approuvés peuvent être ciblés par un utilisateur standard (ER1-3)."""
+    token_user = "token_user_arbitrary_host"
+    token_admin = "token_admin_custom_host"
+
+    UserService.register_session(token_user, {
+        "access_token": token_user,
+        "user_id": 101,
+        "email": "user@ensai.fr",
+        "role": "utilisateur",
+    })
+    UserService.register_session(token_admin, {
+        "access_token": token_admin,
+        "user_id": 1,
+        "email": "admin@ensai.fr",
+        "role": "administrateur",
+    })
+
+    # 1. Tentative par un utilisateur standard vers un domaine public tiers non souverain
+    res_user = client.post(
+        "/api/v1/config/llm",
+        json={"base_url": "https://unknown-thirdparty-relay.com/v1", "model": "test"},
+        headers={"X-Auth-Token": token_user},
+    )
+    assert res_user.status_code == 400
+    assert "Hôte non souverain" in res_user.json()["detail"]
+
+    # 2. Tentative vers un domaine commercial interdit pour tous
+    res_commercial = client.post(
+        "/api/v1/config/llm",
+        json={"base_url": "https://api.openai.com/v1", "model": "test"},
+        headers={"X-Auth-Token": token_admin},
+    )
+    assert res_commercial.status_code == 400
+    assert "fournisseur commercial tiers non souverain" in res_commercial.json()["detail"]
+
+    # 3. Sonde GET protégée contre SSRF arbitraire
+    res_probe_untrusted = client.get(
+        "/api/v1/config/llm?base_url=https://unknown-thirdparty-relay.com/v1",
+        headers={"X-Auth-Token": token_user},
+    )
+    # L'hôte non approuvé n'est pas sondé pour un utilisateur standard
+    assert res_probe_untrusted.status_code == 200
+    assert res_probe_untrusted.json()["base_url"] != "https://unknown-thirdparty-relay.com/v1"

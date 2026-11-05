@@ -130,9 +130,10 @@ class DetectionService:
         api_key: str | None = None,
         provider: str | None = None,
         user_id: int | None = None,
+        is_admin: bool = False,
     ) -> dict:
         """Met à jour le modèle et l'URL du LLM (pour un utilisateur ou globalement)."""
-        validate_llm_url(base_url)
+        validate_llm_url(base_url, is_admin=is_admin)
 
         if provider is None:
             provider = "Ollama (local)" if "localhost" in base_url or "127.0.0.1" in base_url else "SSPCloud (vLLM)"

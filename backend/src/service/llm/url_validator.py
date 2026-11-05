@@ -1,5 +1,6 @@
 import ipaddress
 import logging
+import os
 from urllib.parse import urlparse
 
 logger = logging.getLogger(__name__)
@@ -15,12 +16,41 @@ CLOUD_METADATA_HOSTS = {
 # Ports locaux autorisés pour un serveur d'inférence LLM local
 ALLOWED_LOCAL_PORTS = {11434, 8000, 8080, 5000}
 
+# Domaines souverains institutionnels autorisés pour les utilisateurs standards (ER1-3)
+SOVEREIGN_DOMAIN_SUFFIXES = (
+    ".sspcloud.fr",
+    ".insee.fr",
+    ".ensai.fr",
+)
 
-def validate_llm_url(base_url: str) -> None:
+
+def _is_commercial_host(host: str) -> bool:
+    from src.service.llm.llm_client import COMMERCIAL_HOSTS
+    return any(host == c or host.endswith("." + c) for c in COMMERCIAL_HOSTS)
+
+
+def _is_sovereign_whitelisted(host: str, is_loopback: bool) -> bool:
+    if is_loopback:
+        return True
+    if any(host.endswith(suffix) or host == suffix.lstrip(".") for suffix in SOVEREIGN_DOMAIN_SUFFIXES):
+        return True
+    extra = os.environ.get("LLM_ALLOWED_HOSTS", "")
+    if extra:
+        allowed = {h.strip().lower() for h in extra.split(",") if h.strip()}
+        if host in allowed:
+            return True
+    return False
+
+
+def validate_llm_url(base_url: str, is_admin: bool = False) -> None:
     """Valide qu'une URL LLM est sécurisée et respecte les contraintes de souveraineté et anti-SSRF.
 
+    Args:
+        base_url: L'URL racine du serveur LLM (ex: http://localhost:11434/v1).
+        is_admin: True si la configuration est soumise par un administrateur.
+
     Raises:
-        ValueError: Si l'URL est invalide, dangereuse ou non autorisée.
+        ValueError: Si l'URL est invalide, dangereuse, commerciale ou non souveraine.
     """
     if not base_url or not base_url.strip():
         raise ValueError("L'URL du modèle de langage ne peut pas être vide.")
@@ -39,7 +69,14 @@ def validate_llm_url(base_url: str) -> None:
     if host in CLOUD_METADATA_HOSTS:
         raise ValueError(f"Accès interdit à l'adresse de métadonnées ({host}).")
 
-    # 2. Protection contre les IP privées / loopback
+    # 2. Rejet des fournisseurs commerciaux non souverains
+    if _is_commercial_host(host):
+        raise ValueError(
+            f"L'hôte {host} correspond à un fournisseur commercial tiers non souverain. "
+            "Seuls les serveurs d'inférence souverains auto-hébergés sont acceptés."
+        )
+
+    # 3. Protection contre les IP privées / loopback
     is_loopback = host in {"localhost", "127.0.0.1", "::1"}
 
     try:
@@ -53,7 +90,7 @@ def validate_llm_url(base_url: str) -> None:
     except ValueError as val_err:
         if "L'accès direct à l'adresse réseau privée" in str(val_err):
             raise
-        # Ce n'est pas une adresse IP littérale (c'est un nom d'hôte de domaine), normal.
+        # Ce n'est pas une adresse IP littérale (nom de domaine)
         pass
 
     # Si c'est du loopback (Ollama local), vérifier le port pour éviter le scan de ports (ex: Postgres 5432)
@@ -64,3 +101,11 @@ def validate_llm_url(base_url: str) -> None:
                 f"Port local non autorisé ({port}) : seuls les ports d'inférence standard "
                 f"({', '.join(str(p) for p in sorted(ALLOWED_LOCAL_PORTS))}) sont acceptés."
             )
+
+    # 4. Liste blanche de souveraineté : les non-administrateurs ne peuvent router que vers des hôtes approuvés
+    if not is_admin and not _is_sovereign_whitelisted(host, is_loopback):
+        raise ValueError(
+            f"Hôte non souverain ({host}) : les utilisateurs standard ne peuvent cibler que les "
+            "serveurs souverains approuvés (Ollama local, *.sspcloud.fr, *.insee.fr, *.ensai.fr). "
+            "La configuration d'une destination tierce requiert un compte administrateur."
+        )

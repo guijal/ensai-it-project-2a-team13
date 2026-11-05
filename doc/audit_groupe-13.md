@@ -67,7 +67,8 @@ Vous avez construit une base sérieuse : une architecture en couches lisible, un
 
 ### ER1-3 Destination du LLM choisie librement par chaque utilisateur
 
-* **Gravité** : Moyenne. **Statut** : Confirmé.
+* **Gravité** : Moyenne. **Statut** : Corrigé.
+* **Correction apportée** : Implémentation d'une liste blanche de souveraineté dans `url_validator.py`. Les utilisateurs standard ne peuvent router les requêtes que vers les hôtes souverains approuvés (Ollama local, `*.sspcloud.fr`, `*.insee.fr`, `*.ensai.fr` ou `LLM_ALLOWED_HOSTS`). La définition d'autres hôtes est restreinte au rôle administrateur. Les fournisseurs commerciaux tiers restent bloqués pour tous les rôles. Couvert par `test_er1_3_sovereign_host_whitelist_enforcement`.
 * **Localisation** : `redaction\\\_controller.py:387-407` ; `detection\\\_service.py:125-150` ; `url\\\_validator.py:19-66` ; `llm\\\_client.py:33-48, 328-337`.
 * **Constat** : tout utilisateur authentifié enregistre sa propre `base\\\_url`. Les seules barrières sont une liste noire de 14 hôtes commerciaux et le rejet des IP privées littérales. N'importe quel autre hôte public est accepté. Les documents de cet utilisateur, donc les données de tiers qu'ils contiennent, partent alors vers ce serveur. Le script de benchmark persiste aussi `LLM\\\_BASE\\\_URL` dans `.env` (`benchmarks/env\\\_helper.py:39-61`).
 * **Scénario et impact** : un utilisateur configure par commodité un relais ou un service d'inférence tiers non listé. Le principe de souveraineté, affiché dans le README, n'est garanti que par une liste noire, par nature incomplète.

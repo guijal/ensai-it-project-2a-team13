@@ -348,8 +348,11 @@ async def get_llm_configuration(
 ):
     """Récupère la configuration actuelle du modèle LLM et la liste des modèles installés."""
     if base_url:
+        from src.service.llm.url_validator import validate_llm_url
         from src.service.llm.llm_client import LlmClient
         try:
+            is_admin = (current_user.role == "administrateur")
+            validate_llm_url(base_url, is_admin=is_admin)
             probe_client = LlmClient(base_url=base_url)
             models = probe_client.list_models()
             is_avail = probe_client.is_available()
@@ -390,6 +393,7 @@ async def update_llm_configuration(
 ):
     """Met à jour dynamiquement le modèle LLM et ses paramètres de connexion."""
     target_user_id = request.user_id if (current_user.role == "administrateur" and request.user_id is not None) else current_user.id_utilisateur
+    is_admin = (current_user.role == "administrateur")
     try:
         updated = detection_service.configure_llm(
             base_url=request.base_url,
@@ -398,6 +402,7 @@ async def update_llm_configuration(
             api_key=request.api_key,
             provider=request.provider,
             user_id=target_user_id,
+            is_admin=is_admin,
         )
         return LlmConfigResponse(**updated)
     except ValueError as exc:
