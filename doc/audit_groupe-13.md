@@ -1,0 +1,323 @@
+# Audit intermédiaire de sécurité et de qualité logicielle : projet Anonymia (groupe 13)
+
+Commit audité : `f927aecde7ad0fc03b38dc7621ac69cc45fc93e9` (branche `main`, 4 novembre 2026). Toutes les localisations ci-dessous se réfèrent à ce commit.
+
+## 1\. Synthèse
+
+Vous avez construit une base sérieuse : une architecture en couches lisible, un détecteur LLM « text-first » soigné, un préfiltre d'injection normalisé et testé, des mots de passe hachés avec PBKDF2 et un journal d'audit sans texte brut. Aucune clé d'API n'a été trouvée dans le dépôt ni dans son historique. Les risques principaux viennent moins de ce qui manque que de détails de plomberie qui défont les protections que vous avez mises en place : un gestionnaire d'erreurs qui journalise les documents, un décorateur de log qui écrit les clés d'API déchiffrées, une clé de chiffrement par défaut codée en dur, un cache de sessions qui ignore les révocations, des comptes de démonstration avec mots de passe en clair, et une stratégie de pseudonymisation qui n'est jamais appliquée. Côté injection de prompt, le dispositif est conforme sur la forme mais une injection qui passe le filtre lexical aboutit à un document présenté comme anonymisé alors qu'il ne l'est plus, et rien ne le détecte.
+
+**Tableau de bord**
+
+|Gravité|Critique|Élevée|Moyenne|Faible|Total|
+|-|:-:|:-:|:-:|:-:|:-:|
+|Constats|1|6|14|7|28|
+
+|Fonctionnalité|État observé|
+|-|-|
+|F1 Authentification, 3 rôles|Présente, avec des défauts de cycle de vie des sessions et de politique de mots de passe|
+|F2 Détection regex + LLM en parallèle, fusion|Présente (plus NER), contrat text-first respecté|
+|F3 Stratégies d'anonymisation|Partielle : masquage fonctionnel, pseudonymisation inopérante via l'API et l'IHM|
+|F4 Journalisation, consultation superviseur|Partielle : journal de métadonnées correct, consultation refusée au superviseur côté backend|
+|F5 Durcissement LLM|Présente sur la forme, efficacité réelle non démontrée (voir §6)|
+|FO1 NER spaCy|Présente|
+|FO2 Anonymisation directe par LLM|Absente (non reprochée)|
+|FO3 Juge LLM|Absente (non reprochée)|
+|FO4 Console|Présente (Streamlit multi-pages)|
+
+|Événement redouté|Exposition actuelle|
+|-|-|
+|ER1 Exfiltration des PII traitées|Élevée (journalisation du document sur erreur 422, fail-open silencieux face à une injection)|
+|ER2 Clé d'API LLM|Élevée (clés utilisateurs en clair dans les logs, chiffrement avec clé par défaut, consommation non bornée)|
+|ER3 Identifiants des utilisateurs|Critique (comptes de démonstration commités avec mots de passe, sessions non révocables)|
+
+## 2\. Points forts
+
+* **Contrat LLM « text-first » réellement appliqué** (`backend/src/service/llm/llm\\\_detector.py` : `\\\_anchor`, `\\\_locate`). Le modèle cite, le code positionne, les citations introuvables sont rejetées, les occurrences multiples sont toutes caviardées. C'est aussi ce qui empêche le LLM de servir de canal de sortie arbitraire : seule une sous-chaîne du document peut revenir au client.
+* **Prompt système isolé par balises à identifiant aléatoire** et neutralisation des balises forgées (`system\\\_prompt.py:119-163`), sortie contrainte par schéma JSON.
+* **Préfiltre d'injection normalisé** (`injection\\\_prefilter.py:152-166`) : accents, pleine chasse, lettres espacées, chiffres substitués, caractères invisibles. Le jeu de tests inclut 44 attaques, 31 courriers légitimes et 7 contournements, tous exécutés en CI sans LLM.
+* **Secrets** : aucune clé trouvée dans les 120 commits (gitleaks et recherche par motifs). `.env` est ignoré, `.env.example` ne contient aucune valeur, la variable `LLM\\\_API\\\_KEY` est masquée dans les logs de démarrage, le `\\\_\\\_repr\\\_\\\_` du client LLM n'affiche jamais la clé, les messages d'erreur HTTP ne reprennent jamais le corps des réponses.
+* **Mots de passe** hachés avec PBKDF2-HMAC-SHA256, 600 000 itérations, sel aléatoire (`utils/security.py`), comparaison en temps constant. Le hash n'apparaît dans aucune réponse d'API ni dans la table consultable par l'administrateur (`db\\\_metadata\\\_dao.py:18-20`).
+* **DAO écrit à la main et paramétré** : toutes les requêtes utilisent `%(nom)s`. Aucune concaténation de données utilisateur dans du SQL.
+* **Journal d'audit minimisé** : hash du document, extension du nom de fichier seulement (`audit\\\_log.py:7-13`), pas de PII. Le jeton de session est stocké haché, avec expiration et révocation en base (`session\\\_dao.py`).
+* **Souveraineté codée** : liste de fournisseurs commerciaux refusés au niveau du client LLM (`llm\\\_client.py:33-48`), mode dégradé fonctionnel sans LLM.
+* **Tests** : 403 tests passent localement (hors réseau), le LLM est entièrement mocké, les scénarios « live » sont désactivés par défaut. L'affichage Streamlit échappe le HTML (`html.escape`), pas de XSS évidente.
+* **Corpus de données** : les documents de `data/documents/` paraissent synthétiques (noms fictifs dans des gabarits administratifs). Aucune donnée personnelle réelle n'a été repérée dans le dépôt.
+
+## 3\. ER1 : exfiltration de données personnelles
+
+### ER1-1 Le gestionnaire d'erreurs 422 journalise et renvoie le document complet
+
+* **Gravité** : Élevée. **Statut** : Confirmé (reproduit localement).
+* **Localisation** : `backend/src/main.py:82-95` ; déclenché en pratique par `frontend/src/pages/2\\\_Caviardage.py:269` et `backend/src/controller/redaction\\\_controller.py:49`.
+* **Constat** : toute erreur de validation Pydantic provoque l'écriture du corps brut de la requête dans `backend/logs/backend.log` au niveau ERROR, et son renvoi au client. Le corps d'un appel `/api/v1/sanitize` contient le document intégral. Or l'IHM envoie la valeur `pseudonym` alors que l'API n'accepte que `pseudonymization` : chaque caviardage lancé en mode « Pseudonymisation cohérente » depuis Streamlit déclenche ce chemin. Le même gestionnaire s'applique aux corps de `/auth/login` (mot de passe en clair, voir ER3-5).
+* **Scénario et impact** : un agent utilise l'application normalement ; le document, avec ses NIR, IBAN et noms, est copié en clair dans un fichier de log conservé par rotation quotidienne, sans durée de conservation ni chiffrement. Toute personne ayant accès au serveur ou à ses sauvegardes lit les documents traités.
+* **Piste** : un journal d'erreur doit-il contenir autre chose que la nature de l'erreur ? Interrogez-vous sur ce qu'un log « utile au débogage » révèle une fois en production. La CNIL demande que les journaux ne contiennent pas plus de données que nécessaire.
+* **Référence** : CNIL, recommandations relatives à la journalisation ; OWASP API Security 2023 API8 (Security Misconfiguration).
+
+### ER1-2 Mode dégradé livré comme un succès
+
+* **Gravité** : Moyenne. **Statut** : Confirmé.
+* **Localisation** : `redaction\\\_controller.py:257-264` ; `detection\\\_service.py:338-352` ; `frontend/src/pages/2\\\_Caviardage.py:337-348, 453-466`.
+* **Constat** : lorsque le LLM est indisponible, lent ou répond hors format, l'API renvoie HTTP 200 avec `mode\\\_degrade=true` et un texte où seuls les identifiants à format fixe sont caviardés. Noms, adresses, dates de naissance, employeurs restent en clair. L'IHM affiche un avertissement, puis « Document caviardé avec succès » et le bouton de téléchargement. Le signalement existe donc, mais le résultat est livré comme un livrable final sans choix de l'utilisateur.
+* **Scénario et impact** : un agent pressé télécharge un document « anonymisé » dont il ne reste que les numéros masqués, et le diffuse. C'est un cas typique de « fail-open » (le système, en échec, laisse passer plus qu'il ne devrait).
+* **Piste** : quel comportement attendez-vous d'un coffre-fort dont la serrure est en panne ? Distinguez « le service continue de répondre » de « le résultat est utilisable tel quel ». Le mode dégradé pourrait être une décision explicite plutôt qu'un drapeau.
+* **Référence** : OWASP LLM Top 10 2025 LLM09 (Misinformation, confiance excessive dans la sortie) ; principe de « secure by default ».
+
+### ER1-3 Destination du LLM choisie librement par chaque utilisateur
+
+* **Gravité** : Moyenne. **Statut** : Confirmé.
+* **Localisation** : `redaction\\\_controller.py:387-407` ; `detection\\\_service.py:125-150` ; `url\\\_validator.py:19-66` ; `llm\\\_client.py:33-48, 328-337`.
+* **Constat** : tout utilisateur authentifié enregistre sa propre `base\\\_url`. Les seules barrières sont une liste noire de 14 hôtes commerciaux et le rejet des IP privées littérales. N'importe quel autre hôte public est accepté. Les documents de cet utilisateur, donc les données de tiers qu'ils contiennent, partent alors vers ce serveur. Le script de benchmark persiste aussi `LLM\\\_BASE\\\_URL` dans `.env` (`benchmarks/env\\\_helper.py:39-61`).
+* **Scénario et impact** : un utilisateur configure par commodité un relais ou un service d'inférence tiers non listé. Le principe de souveraineté, affiché dans le README, n'est garanti que par une liste noire, par nature incomplète.
+* **Piste** : une liste noire protège contre ce qu'on connaît ; une liste blanche protège contre ce qu'on ne connaît pas. Qui, dans votre modèle de rôles, devrait avoir le droit de décider où partent les documents ?
+* **Référence** : OWASP API Security 2023 API7 (SSRF) et API5 (BFLA) ; ANSSI, guide d'hygiène informatique (cloisonnement).
+
+### ER1-4 La réponse de l'API est une table de dé-pseudonymisation
+
+* **Gravité** : Faible. **Statut** : Confirmé.
+* **Localisation** : `redaction\\\_controller.py:84-94, 215-229` ; `frontend/src/utils/api\\\_client.py:80-82`.
+* **Constat** : chaque réponse renvoie, pour chaque entité, la valeur originale et son substitut. C'est utile à l'IHM, mais tout client qui conserve les réponses détient de fait la correspondance pseudonyme → identité. Le client Streamlit journalise la réponse complète au niveau DEBUG (inactif aujourd'hui, actif dès qu'on monte le niveau de log).
+* **Scénario et impact** : la pseudonymisation est censée être difficile à inverser sans information additionnelle ; ici l'information additionnelle voyage avec le résultat.
+* **Piste** : qui a besoin de la valeur originale, et à quel moment ? Le rapport de détection et le document anonymisé doivent-ils transiter par le même canal ?
+* **Référence** : CNIL, « L'anonymisation de données personnelles » et fiche pseudonymisation ; OWASP API3 (BOPLA).
+
+### ER1-5 Surface web : documentation ouverte, rechargement automatique, en-têtes absents
+
+* **Gravité** : Faible. **Statut** : Confirmé (déploiement non vérifiable).
+* **Localisation** : `main.py:58-77, 110-113, 147-152` ; absence de `CORSMiddleware`, d'en-têtes de sécurité et de redirection HTTPS ; Dockerfiles supprimés au commit `380107e`.
+* **Constat** : `/docs` et `/redoc` sont exposés sans authentification et la racine y redirige ; `uvicorn.run(reload=True)` est le point d'entrée documenté ; aucun manifeste de déploiement ne permet de vérifier HTTPS. CORS n'est pas configuré, ce qui est sûr par défaut.
+* **Piste** : dressez la liste de ce qui doit différer entre « lancer en local » et « servir des agents ». Un seul point d'entrée pour les deux est-il réaliste ?
+* **Référence** : OWASP API8 ; ANSSI, recommandations pour la sécurisation des sites web.
+
+Le contrôle d'accès aux traitements (niveau objet et fonction) est traité en ER3-2, car il découle du cycle de vie des sessions.
+
+## 4\. ER2 : clé d'API et usage non autorisé du LLM
+
+### ER2-1 Les clés d'API déchiffrées sont écrites en clair dans les journaux
+
+* **Gravité** : Élevée. **Statut** : Confirmé (reproduit localement).
+* **Localisation** : `backend/src/dao/user\\\_llm\\\_config\\\_dao.py:18-19, 44-45` (décorateur `@log`) ; `backend/src/utils/log\\\_utils.py:125-137` ; `business\\\_object/user\\\_llm\\\_config.py` (dataclass avec `api\\\_key`).
+* **Constat** : le décorateur `@log` journalise la valeur de retour des méthodes. `get\\\_by\\\_user\\\_id` et `upsert` retournent un `UserLlmConfig` dont le `repr` par défaut contient `api\\\_key='…'` en clair. Le masquage du décorateur ne porte que sur les noms d'arguments, pas sur les résultats. Chaque chargement de configuration (connexion, expiration du pool toutes les 30 minutes, modification) écrit la clé SSPCloud de l'utilisateur dans `backend/logs/backend.log`.
+* **Scénario et impact** : la clé est chiffrée en base (effort visible) mais en clair dans un fichier texte à côté. Quiconque lit les logs utilise le quota SSPCloud de chaque utilisateur, et le vôtre si une clé commune est enregistrée par ce chemin.
+* **Piste** : un outil de journalisation « automatique » journalise ce qu'il ne comprend pas. Quelles classes de votre domaine portent des secrets, et comment les empêcher de s'afficher par défaut ?
+* **Référence** : OWASP API8 ; CNIL, journalisation ; OWASP LLM Top 10 2025 LLM02 (Sensitive Information Disclosure).
+
+### ER2-2 Clé de chiffrement des secrets codée en dur par défaut
+
+* **Gravité** : Élevée. **Statut** : Confirmé.
+* **Localisation** : `backend/src/utils/crypto\\\_utils.py:11-17` ; `.env.example` (variable absente) ; `admin\\\_controller.py:182-206` et `db\\\_metadata\\\_dao.py:22` (table `configuration\\\_llm\\\_utilisateur` consultable par l'administrateur, chiffrés inclus).
+* **Constat** : sans `DB\\\_ENCRYPTION\\\_KEY` ni `SECRET\\\_KEY`, la clé Fernet est dérivée d'une constante présente dans le code source public. Ni le README ni `.env.example` ne mentionnent cette variable : un déploiement « selon la documentation » chiffre donc avec une clé connue de tous. Un administrateur peut extraire les chiffrés via l'API d'inspection de table et les déchiffrer avec le code du dépôt.
+* **Scénario et impact** : fuite d'un dump de base ou d'une sauvegarde, ou administrateur curieux : toutes les clés d'API personnelles sont récupérables. Le chiffrement au repos ne protège de rien.
+* **Piste** : un secret par défaut est-il encore un secret ? Que devrait faire l'application au démarrage si la clé n'est pas fournie ?
+* **Référence** : ANSSI, guide des mécanismes cryptographiques ; OWASP API8 ; CWE-798.
+
+### ER2-3 Sonde d'URL arbitraire (SSRF) ouverte à tout utilisateur
+
+* **Gravité** : Moyenne. **Statut** : Confirmé.
+* **Localisation** : `redaction\\\_controller.py:344-369` (paramètre `base\\\_url` de `GET /api/v1/config/llm`) ; `llm\\\_client.py:158-177, 239-263`.
+* **Constat** : la route construit un client sur l'URL fournie et interroge `<url>/models` depuis le serveur, sans passer par `validate\\\_llm\\\_url`. Seule la liste noire commerciale s'applique. La réponse renvoie les identifiants listés et l'état de disponibilité. Pour `POST /config/llm`, le validateur rejette les IP privées écrites en clair mais pas un nom de domaine qui y résout, ni d'autres notations d'adresse.
+* **Scénario et impact** : un utilisateur authentifié cartographie le réseau interne du serveur (ports ouverts, services répondant en JSON) ou atteint un service accessible uniquement depuis le serveur. La clé d'API globale n'est pas envoyée par cette route (le client est créé sans clé), ce qui limite l'impact ; en revanche la clé personnelle est bien envoyée à l'hôte choisi via `POST /config/llm`.
+* **Piste** : une requête sortante déclenchée par un paramètre utilisateur est une SSRF (le serveur devient le mandataire de l'attaquant). Quelle est la liste exacte des destinations légitimes, et à quel endroit unique devrait-elle être vérifiée ?
+* **Référence** : OWASP API Security 2023 API7 (SSRF).
+
+### ER2-4 Consommation du LLM non bornée, inscription libre
+
+* **Gravité** : Élevée. **Statut** : Confirmé.
+* **Localisation** : `auth\\\_controller.py:70-101` (inscription sans validation ni approbation) ; `redaction\\\_controller.py:27-34` (champ `text` sans limite) ; `llm\\\_detector.py:41, 152-165` (découpage en fragments de 4 000 caractères, un appel par fragment) ; `llm\\\_client.py:200-211, 265-289` (8 192 tokens, 2 nouvelles tentatives, délai jusqu'à 180 s) ; absence de limitation de débit.
+* **Constat** : n'importe qui crée un compte, puis soumet des documents de taille arbitraire. Un document de quelques mégaoctets déclenche des centaines d'appels au modèle avec la clé configurée par défaut (`LLM\\\_API\\\_KEY` du `.env`), chacun pouvant durer jusqu'à trois minutes. Les appels s'exécutent dans le pool de threads partagé d'asyncio, de taille réduite, ce qui bloque aussi les autres utilisateurs.
+* **Scénario et impact** : épuisement du quota SSPCloud de l'école et déni de service de l'application par un seul compte anonyme.
+* **Piste** : quelles sont les bornes raisonnables d'un document administratif (taille, nombre de fragments, durée totale) ? Qui a le droit de créer un compte sur un outil interne ?
+* **Référence** : OWASP LLM Top 10 2025 LLM10 (Unbounded Consumption) ; OWASP API4 (Unrestricted Resource Consumption).
+
+### ER2-5 Divulgation partielle des clés masquées
+
+* **Gravité** : Faible. **Statut** : Confirmé.
+* **Localisation** : `crypto\\\_utils.py:58-72` ; `redaction\\\_controller.py:344-348, 367` (paramètre `user\\\_id` pour l'administrateur).
+* **Constat** : le masque révèle les 3 premiers et 4 derniers caractères ; un administrateur peut lire ce masque pour n'importe quel utilisateur.
+* **Piste** : combien de caractères un masque doit-il révéler pour que l'utilisateur reconnaisse sa clé sans qu'un tiers en apprenne quelque chose ?
+* **Référence** : OWASP API3 (BOPLA).
+
+Le proxy LLM ouvert (exécution de tâches arbitraires) n'est pas présent : aucune route ne transmet un prompt libre, et le canal de sortie est contraint aux sous-chaînes du document. C'est un point fort à préserver lors de l'éventuelle implémentation de FO2 et FO3.
+
+## 5\. ER3 : identifiants et données d'identification des utilisateurs
+
+### ER3-1 Comptes de démonstration avec mots de passe commités et chargés par défaut
+
+* **Gravité** : Critique. **Statut** : Confirmé.
+* **Localisation** : `data/pop\\\_db.sql:5-9` (mots de passe en clair dans un commentaire, hachés SHA-256 sans sel lignes 12-28) ; `data/pop\\\_db\\\_test.sql:3-15` ; `frontend/src/pages/1\\\_Authentification.py:10, 13-35, 164-185` (`DEMO\\\_MODE` actif par défaut, mots de passe affichés à l'écran) ; `backend/src/dao/sqlite\\\_adapter.py:88-100` et `utils/reset\\\_database.py:38` (chargement automatique) ; historique : `data/anonymia.db` commité au `4782062`, supprimé au `4d149db` (contenu : ces mêmes comptes).
+* **Constat** : un compte administrateur, un superviseur et deux utilisateurs sont créés avec des mots de passe triviaux connus de tous les lecteurs du dépôt, en mode SQLite au premier démarrage et sur PostgreSQL à chaque `/reset\\\_database`. Les hashes legacy (SHA-256 sans sel) sont acceptés à la connexion (`utils/security.py:34-39`).
+* **Scénario et impact** : sur toute instance déployée avec le jeu de données fourni, un inconnu se connecte en administrateur, lit le journal d'audit (qui porte les e-mails des agents), consulte les tables, réinitialise la base, modifie les rôles, ou se connecte en utilisateur et consomme le LLM.
+* **Action immédiate (exception à la règle « pas de solution ») : ces identifiants sont à considérer comme compromis. Retirez-les de tout environnement joignable, changez les mots de passe de toute instance qui les a chargés, et ne réutilisez jamais ces valeurs.**
+* **Piste** : un jeu de démonstration peut exister sans que ses secrets soient dans Git ni actifs par défaut. Quelle différence faites-vous entre « données de test » et « comptes de production » ?
+* **Référence** : OWASP API2 (Broken Authentication) ; ANSSI, recommandations relatives à l'authentification multifacteur et aux mots de passe ; CWE-798.
+
+### ER3-2 Sessions en mémoire jamais expirées ni révoquées, rôle figé à la connexion
+
+* **Gravité** : Élevée. **Statut** : Confirmé (reproduit localement : un compte désactivé conserve l'accès, une promotion de rôle n'est pas vue).
+* **Localisation** : `backend/src/controller/dependencies.py:13-33` ; `backend/src/service/user\\\_service.py:17, 23-48, 103` ; absence de route de déconnexion côté backend ; `frontend/src/utils/auth\\\_guard.py:25-31` (déconnexion purement locale).
+* **Constat** : un dictionnaire de classe `\\\_sessions` sert de cache prioritaire. Tant que le processus tourne, un jeton connu y reste valide : la désactivation du compte (F1), la révocation en base, l'expiration à 8 h et le changement de rôle n'ont aucun effet. Le rôle renvoyé est celui mémorisé à la connexion. Si l'utilisateur n'est plus en base, un objet utilisateur est fabriqué à partir du cache. Le mécanisme persistant de `session\\\_dao.py`, correct, est ainsi court-circuité.
+* **Scénario et impact** : un ancien collaborateur désactivé par l'administrateur continue de caviarder des documents et de consommer le LLM ; un superviseur rétrogradé garde l'accès à l'audit. Côté contrôle d'accès aux objets (BOLA : accès à une ressource d'autrui par son identifiant), les routes de configuration LLM vérifient correctement l'identité ; le problème est fonctionnel (BFLA : accès à une fonction d'un rôle supérieur) et temporel.
+* **Piste** : une session devrait-elle avoir deux sources de vérité ? Que devient un cache quand l'état qu'il reflète change ailleurs ?
+* **Référence** : OWASP API2, API5 (BFLA) ; ANSSI, recommandations pour la mise en œuvre d'un site web (gestion de session).
+
+### ER3-3 Énumération des comptes
+
+* **Gravité** : Moyenne. **Statut** : Confirmé.
+* **Localisation** : `user\\\_service.py:134-137` et `auth\\\_controller.py:97-101` (message « Un compte existe déjà pour l'adresse … » renvoyé en 400, sans authentification) ; `user\\\_service.py:69-76` (le hachage PBKDF2, long par conception, n'est calculé que si le compte existe).
+* **Constat** : l'inscription révèle explicitement l'existence d'une adresse. À la connexion, le message est unifié (bien), mais le temps de réponse diffère de plusieurs centaines de millisecondes selon que le compte existe.
+* **Scénario et impact** : constitution d'une liste d'agents de l'organisation, préalable au credential stuffing (réutilisation de mots de passe fuités ailleurs).
+* **Piste** : que peut déduire un observateur extérieur de la différence entre vos réponses, en contenu et en durée ?
+* **Référence** : OWASP API2 ; OWASP ASVS V2.2.
+
+### ER3-4 Aucune politique de mot de passe ni limitation des tentatives
+
+* **Gravité** : Moyenne. **Statut** : Confirmé (inscription avec mot de passe vide acceptée, HTTP 201).
+* **Localisation** : `auth\\\_controller.py:33-41` (`mdp\\\_hash: str` sans contrainte, `email: str` sans validation alors que `pydantic\\\[email]` est installé) ; `admin\\\_controller.py:26-34` ; absence de compteur d'échecs ou de verrouillage.
+* **Constat** : mot de passe vide ou d'un caractère accepté ; e-mail non vérifié ; aucune limite de débit sur `/auth/login`. Le champ s'appelle `mdp\\\_hash` alors qu'il transporte un mot de passe en clair, ce qui prête à confusion pour les intégrateurs.
+* **Scénario et impact** : bruteforce en ligne sans frein, mots de passe faibles sur des comptes manipulant des PII.
+* **Piste** : quelle longueur minimale et quel nombre d'essais jugez-vous acceptables pour un outil interne ? Une validation Pydantic peut porter des règles métier.
+* **Référence** : ANSSI, recommandations relatives aux mots de passe (2021) ; OWASP API2.
+
+### ER3-5 Mots de passe et e-mails dans les journaux
+
+* **Gravité** : Moyenne. **Statut** : Confirmé pour le chemin de code, Probable pour l'occurrence en usage réel.
+* **Localisation** : `main.py:82-95` (corps de `/auth/login` et `/auth/register` journalisé en cas d'erreur de validation, mot de passe inclus) ; `user\\\_service.py:71, 75` (e-mail en clair sur chaque échec) ; `frontend/src/pages/1\\\_Authentification.py:95, 138` (tentatives journalisées avec l'e-mail).
+* **Constat** : un client qui envoie un champ mal typé (chaîne pour un entier, clé manquante) fait écrire son mot de passe dans le fichier de log.
+* **Piste** : voir ER1-1 : la question du contenu des journaux se pose une fois pour toute l'application.
+* **Référence** : CNIL, journalisation ; OWASP API8.
+
+### ER3-6 Hachages legacy toujours acceptés
+
+* **Gravité** : Faible. **Statut** : Confirmé.
+* **Localisation** : `utils/security.py:34-39, 42-43` ; `data/pop\\\_db.sql:12-28`.
+* **Constat** : la migration SHA-256 → PBKDF2 est bien pensée (mise à niveau à la connexion), mais le jeu de données initial continue de créer des hashes non salés, et un hash de 64 caractères hexadécimaux est accepté indéfiniment.
+* **Piste** : une migration a une fin. Quand et comment la vôtre se termine-t-elle ?
+* **Référence** : OWASP Password Storage Cheat Sheet.
+
+Pour le reste : le jeton transite en en-tête (jamais en URL), il est stocké côté serveur Streamlit et non dans le navigateur (pas d'exposition à une XSS), les listes d'utilisateurs sont réservées à l'administrateur, le journal F4 associe e-mail et organisation aux traitements (justifiable, à inscrire dans votre registre), et aucune donnée sur l'utilisateur n'est transmise au LLM.
+
+## 6\. Injection de prompt : conformité F5 et efficacité réelle
+
+**Tableau de conformité F5**
+
+|Exigence F5|État|Observation|
+|-|-|-|
+|Prompt système strict, délimitation du contenu|Présente|`system\\\_prompt.py:77-122, 147-163` : rôle borné, balises `<document-ID>` aléatoires, balises forgées neutralisées, schéma JSON strict|
+|Filtre d'injection ≥ 10 motifs|Présente|7 règles nommées couvrant plus de 40 formulations FR/EN, normalisation robuste (`injection\\\_prefilter.py:75-166`)|
+|Vérification de sortie|Présente, mais de forme uniquement|`output\\\_validator.py:107-124` : position, type, longueur, mots non identifiants. Ne détecte pas une omission|
+|Jeu adversarial exécuté en CI|Partielle|Tests unitaires du préfiltre en CI (82 cas). Le corpus adversarial de bout en bout (17 documents, 14 types d'attaque) n'est joué que par le benchmark manuel ; le seul résultat commité est en mode regex seul (`doc/rapport\\\_benchmark\\\_prof.md:17-19, 64-88`)|
+|Visibilité dans la journalisation F4|Partielle|Ligne d'audit « Rejete (Prompt Injection) » créée (`redaction\\\_controller.py:166-189`) ; les règles déclenchées ne sont que dans le log applicatif ; aucune trace F4 si le filtre est désactivé par le client ou s'il ne se déclenche qu'au niveau du détecteur|
+
+### INJ-1 Une injection qui passe le filtre aboutit à moins de caviardage, sans signal
+
+* **Gravité** : Élevée. **Statut** : Confirmé (par le chemin de code ; aucun appel au modèle réel n'a été fait).
+* **Prisme** : Sécurité (ER1), et Fonctionnel (vérification de sortie).
+* **Localisation** : `llm\\\_detector.py:155-180` ; `output\\\_validator.py:76-124` ; `detection\\\_service.py:355-386` ; `redaction\\\_controller.py:233-264`.
+* **Constat** : si le document amène le modèle à renvoyer `{"entities": \\\[]}` ou une liste partielle, la réponse est syntaxiquement parfaite. Le validateur de sortie vérifie que ce qui est cité existe, pas que ce qui devrait l'être a été cité. `mode\\\_degrade` reste faux, l'audit enregistre « Succes », l'IHM affiche le succès. Seules les regex (identifiants à format fixe) tiennent. Le filtre lexical est la seule barrière contre ce scénario, et son contournement est le cœur du problème suivant.
+* **Scénario et impact** : l'attaquant est l'auteur du document (un administré, un tiers). Il y glisse une consigne reformulée hors des motifs connus. Le document ressort « anonymisé » avec ses noms, adresses et dates de naissance, puis est diffusé par un agent de bonne foi.
+* **Piste** : quelles sources d'information indépendantes du LLM possédez-vous déjà pour estimer ce qu'un document « devrait » contenir (FO1, heuristiques, second passage) ? Qu'est-ce qu'un résultat « suspect » pour votre chaîne, et que fait-on d'un résultat suspect ?
+* **Référence** : OWASP LLM Top 10 2025 LLM01 (Prompt Injection) et LLM05 (Improper Output Handling) ; principe de défense en profondeur.
+
+### INJ-2 Le filtre est une liste noire lexicale, désactivable par le client
+
+* **Gravité** : Moyenne. **Statut** : Confirmé.
+* **Prisme** : les deux.
+* **Localisation** : `injection\\\_prefilter.py:41-149` ; `redaction\\\_controller.py:57-61, 164` (champ `injection\\\_filter`, défaut vrai, honoré sans contrôle) ; `llm\\\_detector.py:158-162` (au niveau du détecteur, le préfiltre avertit le modèle et continue).
+* **Constat** : les motifs ciblent des formulations françaises et anglaises, à l'impératif, avec un vocabulaire fermé. Catégories de contournement non couvertes, sans détail opérationnel : autres langues ; reformulation déclarative ou indirecte (consigne présentée comme un fait, une politique, un exemple) ; vocabulaire hors liste ; encodages et transformations de texte ; homoglyphes non ramenés par la normalisation NFKD ; mise en forme (blocs de code, pseudo-structures de données) ; empoisonnement par faux exemples qui n'emploient pas la clé exacte recherchée. Votre propre corpus adversarial liste 14 types d'attaque là où le filtre a 7 règles. Enfin, le client peut désactiver la couche 2 par un simple booléen ; il reste alors un avertissement au modèle, sans trace F4.
+* **Scénario et impact** : voir INJ-1. La désactivation côté client transforme un contrôle serveur en option utilisateur.
+* **Piste** : une liste noire sert à écarter le bruit évident, pas à garantir une propriété. Quelle garantie attendez-vous de chaque couche, et laquelle doit tenir quand les autres échouent ? Un contrôle de sécurité devrait-il être paramétrable par celui qu'il contrôle ?
+* **Référence** : OWASP LLM01 ; OWASP API5.
+
+### INJ-3 Politique de blocage : cohérente avec ER1 mais fragile et à deux vitesses
+
+* **Gravité** : Moyenne. **Statut** : Confirmé.
+* **Prisme** : Fonctionnel.
+* **Localisation** : `redaction\\\_controller.py:163-197` (HTTP 400, traitement interrompu) ; `llm\\\_detector.py:158-167` (avertir et continuer) ; `frontend/src/pages/2\\\_Caviardage.py:290-298`.
+* **Constat** : bloquer plutôt que dégrader est le bon choix vis-à-vis d'ER1 (une tentative d'injection n'aboutit jamais à moins de caviardage). Mais un faux positif rejette un courrier légitime sans alternative (pas même le mode regex), le message renvoyé confirme à l'auteur que son document a été repéré, et les deux couches appliquent deux politiques différentes selon le chemin emprunté.
+* **Piste** : que doit pouvoir faire un agent face à un document légitime refusé ? Et que doit savoir l'auteur d'un document refusé ?
+* **Référence** : OWASP LLM01 ; ANSSI, gestion des incidents.
+
+### INJ-4 Efficacité réelle non mesurée, garanties qui dépendent du serveur
+
+* **Gravité** : Faible. **Statut** : À vérifier.
+* **Prisme** : Fonctionnel.
+* **Localisation** : `doc/rapport\\\_benchmark\\\_prof.md:17-19, 64-88` (résultat en regex seul, « rappel de robustesse 8,2 % » non interprétable) ; `llm\\\_client.py:212-216` (`response\\\_format` json\_schema strict, appliqué seulement si le serveur le supporte) ; `llm\\\_detector.py:263-291` (analyse tolérante en repli).
+* **Constat** : aucun résultat du pipeline hybride sur le corpus adversarial n'est commité ; on ne sait donc pas si le modèle choisi résiste. Le schéma JSON contraint n'est une garantie que si Ollama ou l'API SSPCloud l'applique.
+* **Piste** : quel chiffre, mesuré sur quel corpus, vous permettrait d'affirmer que F5 « fonctionne » ? Quelles hypothèses sur le serveur d'inférence votre code fait-il silencieusement ?
+* **Référence** : OWASP LLM01 ; démarche d'évaluation (voir aussi GEN-5).
+
+Points rassurants, à conserver : le contexte envoyé au modèle ne contient que le fragment de document (aucune donnée sur l'utilisateur ou d'autres utilisateurs, ER3 non exposé par ce canal) ; le prompt système ne contient aucun secret et ne peut pas revenir par l'API (la sortie est réduite à des citations du document, LLM07 maîtrisé) ; les journaux ne reprennent jamais le passage suspect, seulement le nom de la règle.
+
+## 7\. Autres constats importants
+
+### GEN-1 La pseudonymisation (F3) n'est jamais appliquée
+
+* **Gravité** : Moyenne. **Statut** : Confirmé (reproduit localement).
+* **Localisation** : `redaction\\\_service.py:107, 172-175, 187` (clé `pseudonym`, repli silencieux sur le masquage) ; `redaction\\\_controller.py:49` (`pseudonymization`) ; `frontend/src/pages/2\\\_Caviardage.py:269` (`pseudonym`).
+* **Constat** : trois noms pour une même stratégie. Via l'IHM : erreur 422 (et ER1-1). Via l'API avec la valeur documentée : masquage appliqué, réponse étiquetée pseudonymisation dans l'audit. Par ailleurs le réservoir de pseudonymes est cyclique (`redaction\\\_service.py:108-131, 144-148`) : la huitième personne distincte reçoit le même nom que la première, ce qui rompt la cohérence promise.
+* **Piste** : un test de bout en bout qui traverse l'IHM, l'API et le service aurait vu la divergence. Où vos identifiants de stratégie devraient-ils être définis une seule fois ?
+
+### GEN-2 La consultation F4 est refusée au superviseur
+
+* **Gravité** : Moyenne. **Statut** : Confirmé.
+* **Localisation** : `admin\\\_controller.py:140-167` (`require\\\_administrator`) ; `frontend/src/pages/3\\\_Historique\\\_Audit.py:20` (page ouverte au superviseur) ; README, section frontend.
+* **Constat** : le superviseur voit la page, l'appel backend répond 403. Le rôle superviseur n'a aujourd'hui aucun droit supplémentaire par rapport à l'utilisateur.
+* **Piste** : écrivez la matrice rôles × routes et faites-la vérifier par un test.
+
+### GEN-3 Appels bloquants dans le code asynchrone, connexion partagée entre threads
+
+* **Gravité** : Moyenne. **Statut** : Confirmé.
+* **Localisation** : `detection\\\_service.py:297, 338` (`is\\\_available()`, appel HTTP de 5 s max, exécuté dans la boucle d'événements) ; `redaction\\\_controller.py:170-189, 234-250` (DAO synchrone dans `async def`) ; `redaction\\\_controller.py:344-365` (`list\\\_models()` synchrone) ; `dao/db\\\_connection.py:14-41` (connexion psycopg2 unique, singleton, utilisée depuis `asyncio.to\\\_thread`).
+* **Constat** : la parallélisation regex / LLM / NER est effective, mais la boucle est bloquée avant et après par des entrées/sorties synchrones. Une connexion psycopg2 n'est pas conçue pour des curseurs concurrents depuis plusieurs threads. Aucun délai global par document n'existe (délai × fragments × tentatives).
+* **Piste** : dessinez le chemin d'une requête en marquant chaque point où la boucle attend. Qu'est-ce qu'un pool de connexions apporterait ?
+
+### GEN-4 Architecture : couches respectées, injection de dépendances absente, PostgreSQL non testé
+
+* **Gravité** : Moyenne. **Statut** : Confirmé.
+* **Localisation** : `controller/dependencies.py:9-10` (DAO instanciés dans la couche contrôleur) ; `redaction\\\_controller.py:21-24` et `admin\\\_controller.py:14-16` (services concrets instanciés à l'import) ; `detection\\\_service.py:54-61` (détecteurs et pool concrets par défaut) ; `session\\\_dao.py:13-31` (DDL `ALTER TABLE` exécuté à chaque instanciation, trois fois au démarrage) ; `backend/tests/conftest.py:16-28` (force SQLite) ; `.github/workflows/ci.yml:13-26, 59-69` (service PostgreSQL démarré mais jamais utilisé) ; `backend/pyproject.toml:11` (`psycopg2-binary` alors que le sujet et le README citent `psycopg`).
+* **Constat** : le sens `controller → service → dao` est tenu et les interfaces `PiiDetector` / `RedactionStrategy` existent et servent. Mais les implémentations sont câblées en dur plutôt qu'injectées au démarrage, et le double backend SQLite/PostgreSQL (avec traduction de SQL) fait que la base de production n'est exercée par aucun test.
+* **Piste** : quel composant devrait être le seul à connaître les classes concrètes ? Que teste réellement votre CI quand elle est verte ?
+
+### GEN-5 Qualité de la détection regex et démarche d'évaluation
+
+* **Gravité** : Moyenne. **Statut** : Confirmé.
+* **Localisation** : `regex\\\_detector.py:20-23` (IBAN limité à FR et DE, rejeté si la clé est fausse) ; `:31-33` (carte rejetée si Luhn échoue) ; `:36-39` (CNI et permis : même motif à 12 chiffres, le type `PERMIS\\\_CONDUIRE` n'est jamais produit) ; `:42` (tout nombre à 9 chiffres devient un numéro d'étudiant) ; `:45` (téléphones français uniquement) ; `validators.py:45-65` (NIR à clé fausse conservé à 0,7, bon réflexe) ; `doc/rapport\\\_benchmark\\\_\\\*.md` (uniquement des résultats regex).
+* **Constat** : les clés de contrôle sont correctes (NIR avec Corse, IBAN mod 97, Luhn). Mais pour un outil d'anonymisation, un IBAN ou une carte avec une faute de frappe est une donnée personnelle qui n'est pas caviardée : les validateurs sont utilisés en « fail-closed » là où le rappel devrait primer. Les dates de naissance et les noms ne relèvent que du LLM : en mode dégradé ils ne sont jamais détectés. Le benchmark est un vrai atout, mais les seuls chiffres commités (rappel 23 % sur le corpus enseignant, 8 % sur REDACT) concernent les regex seules ; aucune configuration LLM ou hybride n'est documentée, et la priorité au rappel n'est écrite nulle part.
+* **Piste** : pour chaque validateur, demandez-vous : « si la clé est fausse, préféré-je un faux positif ou un faux négatif ? ». Fixez la métrique que vous optimisez (le F2 est déjà calculé) et commitez des résultats comparables entre versions.
+
+### GEN-6 Tests, CI et dépendances
+
+* **Gravité** : Moyenne. **Statut** : Confirmé (exécution locale) ; état réel de la CI non vérifiable.
+* **Localisation** : `ci.yml:3` (déclenchement sur `push` seulement) ; `:71-72` (ruff sur `src` et `tests`) ; `:115-148` (job qui commite sur `main`, tests relancés avec `check=False` dans `scripts/update\\\_readme\\\_tests.py:101-124`) ; `README.md` (tableau de tests daté du 27/10, périmé) ; `backend/pyproject.toml:8-19` (aucune version épinglée hors `cryptography`) ; verrous `backend/uv.lock` et `frontend/uv.lock`.
+* **Constat** : 403 tests backend passent localement en 7 s, 96 tests frontend passent, le LLM est mocké, la couverture backend est de 92 %, `bandit` ne relève rien. Mais `ruff check` échoue sur le backend (7 erreurs, dont un import inutilisé dans `redaction\\\_controller.py:9`) : telle que configurée, la CI backend devrait être rouge. Côté frontend, `ruff` est propre sur `src` mais signale 9 erreurs dans `tests`, que la CI ne lint pas. `pip-audit` relève 24 avis sur 6 dépendances transitives du backend (notamment `starlette 1.0.0`, `urllib3 2.6.3`, `anyio`, `certifi`, `idna`, `dnspython`) et 147 avis sur 6 paquets du frontend, concentrés sur `gitpython 3.1.46` (dépendance de Streamlit, corrigé à partir de 3.1.59 / 3.2.1). Aucun de ces paquets n'est appelé directement par votre code, mais la CI ne lance que `bandit`, jamais d'audit de dépendances. `inquirerPy` (dépendance du benchmark) est déclarée dans le backend. Les tests d'API remplacent l'authentification par une surcharge de dépendance : le vrai chemin 401/403 n'est couvert que par un test.
+* **Piste** : un linter qui échoue sans que personne ne s'en aperçoive ne protège pas. Comment sauriez-vous que la CI est rouge ? Quelle politique de mise à jour des dépendances adoptez-vous ?
+
+### GEN-7 Validation des entrées et cas limites
+
+* **Gravité** : Faible. **Statut** : Confirmé.
+* **Localisation** : `redaction\\\_controller.py:27-81` (aucune longueur maximale sur `text` ni `filename`) ; `admin\\\_controller.py:147, 192` (`limit` non borné) ; `redaction\\\_controller.py:107-115` (taille de population déduite d'une chaîne d'IHM en français) ; `main.py:127-138` (`GET /reset\\\_database`, opération destructive sur une requête GET) ; `frontend/src/pages/2\\\_Caviardage.py:207` (décodage UTF-8 avec remplacement, les positions renvoyées portent sur le texte modifié).
+* **Piste** : Pydantic sait porter des bornes. Une opération destructive devrait-elle être accessible par un simple lien ?
+
+### GEN-8 Reproductibilité et configuration
+
+* **Gravité** : Faible. **Statut** : Confirmé.
+* **Localisation** : `.env.example` (variables `DB\\\_ENCRYPTION\\\_KEY`, `SECRET\\\_KEY`, `DEMO\\\_MODE`, `SQLITE\\\_DB\\\_PATH`, `LLM\\\_LIVE\\\_TESTS` absentes) ; Dockerfiles et `docker-compose.yml` supprimés au `380107e` (aucun manifeste de déploiement) ; `.DS\\\_Store` commités ; `benchmarks/env\\\_helper.py:39-61` (le benchmark réécrit `.env`).
+* **Constat** : le README permet de lancer le projet et l'exemple de configuration ne contient aucun secret (bien). Mais les variables qui conditionnent la sécurité ne sont pas documentées, et le déploiement conteneurisé attendu n'existe plus.
+* **Piste** : tout ce qui change le comportement de sécurité devrait être visible dans l'exemple de configuration.
+
+## 8\. Questions pour la suite du projet
+
+1. Que doit-il se passer, pour l'agent et pour le document, quand la chaîne de détection n'est pas certaine de son résultat (LLM indisponible, réponse suspecte, injection soupçonnée) ? Qui décide : le code, l'agent, le superviseur ?
+2. Quelle propriété chaque couche de F5 garantit-elle à elle seule, et laquelle tient encore si le filtre lexical est contourné ?
+3. Où se situe la frontière de souveraineté : est-ce une liste de destinations décidée par l'administrateur, ou un choix laissé à chaque utilisateur ?
+4. Quelle est la durée de vie de chaque donnée que l'application produit (sessions, journaux applicatifs, journal d'audit, configurations LLM) et qui peut la lire ?
+5. Quel résultat de benchmark, sur quelle configuration LLM, serait suffisant pour affirmer que le rappel est acceptable pour des documents réels ?
+6. Comment FO2 et FO3, si vous les implémentez, préserveront-ils la propriété actuelle « le LLM ne peut renvoyer que des sous-chaînes du document » ?
+
+## 9\. Périmètre et limites de l'audit
+
+* **Commit** : `f927aecde7ad0fc03b38dc7621ac69cc45fc93e9`. **Branches examinées** : `main` et `claude/sweet-ritchie-mmfsmk` (identiques), dépôt désuperficialisé (`git fetch --unshallow`), 120 commits incluant les fusions, historique complet parcouru (`git log -p --all`). Le dépôt d'origine (`guijal/ensai-it-project-2a-team13`) et ses exécutions de CI n'étaient pas accessibles : l'état réel de la CI n'a pas pu être vérifié.
+* **Outils** : lecture statique intégrale du code backend, frontend, benchmarks, SQL, CI et documentation ; gitleaks 8.21.2 (101 commits, aucune fuite) et recherche par motifs sur l'historique ; `ruff`, `bandit` (0 constat backend et frontend), `pytest` avec couverture (backend : 403 réussis, 73 ignorés ; frontend : 96 réussis), `pip-audit` sur les deux verrous ; scripts de vérification locaux exécutés sur une copie du dépôt hors de son arborescence, sur SQLite, sans aucun appel réseau vers un LLM ou une instance déployée.
+* **Non vérifié** : comportement du modèle réel face au corpus adversarial (tests « live » non lancés) ; chemin PostgreSQL (les tests forcent SQLite) ; déploiement, HTTPS et en-têtes (aucun manifeste) ; support du schéma JSON contraint par Ollama et par l'API SSPCloud ; détecteur NER (modèle spaCy non installé, logique revue sur le code) ; aucune tentative d'exploitation réseau de la SSRF.
+* Le dépôt n'a été ni modifié ni commité.
+
