@@ -66,43 +66,42 @@ with tab_users:
             selected_email = st.selectbox("Selectionner l'utilisateur :", user_emails)
 
         target_user = next(u for u in users if u["email"] == selected_email)
+        with col_action1:
+            new_role = st.selectbox(
+                "Modifier le role :",
+                ["utilisateur", "superviseur", "administrateur"],
+                index=["utilisateur", "superviseur", "administrateur"].index(target_user["role"]),
+            )
+            if st.button("Enregistrer le role", use_container_width=True):
+                put_res = api_client.put(f"/admin/users/{target_user['user_id']}", json={"role": new_role})
+                if put_res.get("status_code") == 200:
+                    target_user["role"] = new_role
+                    st.success(f"Role de {selected_email} mis a jour : `{new_role}`")
+                    st.rerun()
+                else:
+                    err_detail = put_res.get("data")
+                    if isinstance(err_detail, dict):
+                        err_detail = err_detail.get("detail", str(err_detail))
+                    st.error(f"Echec de la mise a jour du role : {err_detail}")
 
-    with col_action1:
-        new_role = st.selectbox(
-            "Modifier le role :",
-            ["utilisateur", "superviseur", "administrateur"],
-            index=["utilisateur", "superviseur", "administrateur"].index(target_user["role"]),
-        )
-        if st.button("Enregistrer le role", use_container_width=True):
-            put_res = api_client.put(f"/admin/users/{target_user['user_id']}", json={"role": new_role})
-            if put_res.get("status_code") == 200:
-                target_user["role"] = new_role
-                st.success(f"Role de {selected_email} mis a jour : `{new_role}`")
-                st.rerun()
-            else:
-                err_detail = put_res.get("data")
-                if isinstance(err_detail, dict):
-                    err_detail = err_detail.get("detail", str(err_detail))
-                st.error(f"Echec de la mise a jour du role : {err_detail}")
+        with col_action2:
+            new_status = not target_user["actif"]
+            btn_label = "Activer le compte" if not target_user["actif"] else "Desactiver le compte"
+            btn_type = "secondary" if target_user["actif"] else "primary"
 
-    with col_action2:
-        new_status = not target_user["actif"]
-        btn_label = "Activer le compte" if not target_user["actif"] else "Desactiver le compte"
-        btn_type = "secondary" if target_user["actif"] else "primary"
-
-        st.write("")
-        st.write("")
-        if st.button(btn_label, type=btn_type, use_container_width=True):
-            put_res = api_client.put(f"/admin/users/{target_user['user_id']}", json={"actif": new_status})
-            if put_res.get("status_code") == 200:
-                target_user["actif"] = new_status
-                st.info(f"Statut du compte {selected_email} : {'Actif' if new_status else 'Desactive'}")
-                st.rerun()
-            else:
-                err_detail = put_res.get("data")
-                if isinstance(err_detail, dict):
-                    err_detail = err_detail.get("detail", str(err_detail))
-                st.error(f"Echec du changement de statut : {err_detail}")
+            st.write("")
+            st.write("")
+            if st.button(btn_label, type=btn_type, use_container_width=True):
+                put_res = api_client.put(f"/admin/users/{target_user['user_id']}", json={"actif": new_status})
+                if put_res.get("status_code") == 200:
+                    target_user["actif"] = new_status
+                    st.info(f"Statut du compte {selected_email} : {'Actif' if new_status else 'Desactive'}")
+                    st.rerun()
+                else:
+                    err_detail = put_res.get("data")
+                    if isinstance(err_detail, dict):
+                        err_detail = err_detail.get("detail", str(err_detail))
+                    st.error(f"Echec du changement de statut : {err_detail}")
 
 with tab_database:
     st.subheader("Consultation directe de la Base de Données")

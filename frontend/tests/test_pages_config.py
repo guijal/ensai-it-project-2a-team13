@@ -1,12 +1,11 @@
 """Tests Streamlit de la page 5_Configuration.py avec AppTest."""
+
 from pathlib import Path
 from unittest.mock import patch
 
 from streamlit.testing.v1 import AppTest
 
-CONFIG_PAGE_PATH = str(
-    Path(__file__).resolve().parents[1] / "src" / "pages" / "5_Configuration.py"
-)
+CONFIG_PAGE_PATH = str(Path(__file__).resolve().parents[1] / "src" / "pages" / "5_Configuration.py")
 
 
 def _set_authenticated_session(at: AppTest, role: str = "administrateur"):
@@ -155,3 +154,112 @@ def test_config_page_reset_button():
             assert mock_delete.called
 
     assert not at.exception
+
+
+def test_config_page_save_error():
+    """Une erreur API à l'enregistrement reste visible dans la page."""
+    at = AppTest.from_file(CONFIG_PAGE_PATH, default_timeout=10)
+    _set_authenticated_session(at)
+    config = {
+        "status_code": 200,
+        "data": {"base_url": "http://127.0.0.1:11434", "model": "qwen3.5:2b", "timeout": 30},
+    }
+
+    with patch("utils.api_client.api_client.get", return_value=config):
+        at.run()
+        save = next(button for button in at.button if button.label == "Enregistrer pour mon profil")
+        with patch(
+            "utils.api_client.api_client.post",
+            return_value={"status_code": 503, "data": "service down"},
+        ):
+            save.click().run()
+
+    assert not at.exception
+    assert any("Echec de la mise a jour" in str(error.value) for error in at.error)
+
+
+def test_config_page_reset_error():
+    """Un échec de réinitialisation ne doit pas annoncer un succès."""
+    at = AppTest.from_file(CONFIG_PAGE_PATH, default_timeout=10)
+    _set_authenticated_session(at)
+    config = {
+        "status_code": 200,
+        "data": {"base_url": "http://127.0.0.1:11434", "model": "qwen3.5:2b", "timeout": 30},
+    }
+
+    with patch("utils.api_client.api_client.get", return_value=config):
+        at.run()
+        reset = next(button for button in at.button if button.label == "Réinitialiser")
+        with patch(
+            "utils.api_client.api_client.delete",
+            return_value={"status_code": 500, "data": "backend error"},
+        ):
+            reset.click().run()
+
+    assert not at.exception
+    assert any("Échec de la réinitialisation" in str(error.value) for error in at.error)
+    assert not any("Configuration réinitialisée" in str(success.value) for success in at.success)
+
+
+def test_config_page_connectivity_success_and_unavailable():
+    """Les diagnostics distinguent une connexion opérationnelle d'un modèle indisponible."""
+    at = AppTest.from_file(CONFIG_PAGE_PATH, default_timeout=10)
+    _set_authenticated_session(at)
+    config = {
+        "status_code": 200,
+        "data": {"base_url": "http://127.0.0.1:11434", "model": "qwen3.5:2b", "timeout": 30},
+    }
+
+    with patch("utils.api_client.api_client.get", return_value=config):
+        at.run()
+        test_button = next(
+            button for button in at.button if button.label == "Tester la connectivité LLM"
+        )
+        with patch(
+            "utils.api_client.api_client.post",
+            return_value={
+                "status_code": 200,
+                "data": {"success": True, "latency_ms": 12, "message": "pong"},
+            },
+        ):
+            test_button.click().run()
+        assert any("modèle en ligne" in str(success.value) for success in at.success)
+
+        test_button = next(
+            button for button in at.button if button.label == "Tester la connectivité LLM"
+        )
+        with patch(
+            "utils.api_client.api_client.post",
+            return_value={
+                "status_code": 200,
+                "data": {"success": False, "latency_ms": 40, "message": "model missing"},
+            },
+        ):
+            test_button.click().run()
+
+    assert not at.exception
+    assert any("Modèle non joignable" in str(warning.value) for warning in at.warning)
+
+
+def test_config_page_connectivity_backend_error():
+    """Une erreur backend durant le test de connectivité est signalée clairement."""
+    at = AppTest.from_file(CONFIG_PAGE_PATH, default_timeout=10)
+    _set_authenticated_session(at)
+    config = {
+        "status_code": 200,
+        "data": {"base_url": "http://127.0.0.1:11434", "model": "qwen3.5:2b", "timeout": 30},
+    }
+
+    with patch("utils.api_client.api_client.get", return_value=config):
+        at.run()
+        test_button = next(
+            button for button in at.button if button.label == "Tester la connectivité LLM"
+        )
+        with patch(
+            "utils.api_client.api_client.post",
+            return_value={"status_code": 503, "data": "unavailable"},
+        ):
+            test_button.click().run()
+
+    assert not at.exception
+    assert any("Impossible de joindre l'API backend" in str(error.value) for error in at.error)

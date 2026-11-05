@@ -1,4 +1,5 @@
 """Tests Streamlit de la page 1_Authentification.py avec AppTest."""
+
 import os
 from pathlib import Path
 from unittest.mock import patch
@@ -34,7 +35,7 @@ def test_auth_page_already_authenticated():
     at.run()
 
     assert not at.exception
-    assert any("connecte en tant que" in str(s.value) for s in at.success)
+    assert any("connecté en tant que" in str(s.value) for s in at.success)
     assert any(b.label == "Se deconnecter" for b in at.button)
 
 
@@ -147,6 +148,130 @@ def test_auth_page_register_duplicate_email_error():
 
     assert not at.exception
     assert at.error
-    assert any("Echec de la creation de compte" in str(e.value) for e in at.error)
+    assert any("Echec de la création de compte" in str(e.value) for e in at.error)
     assert any("Un compte existe deja" in str(e.value) for e in at.error)
     assert not any("Creation soumise" in str(i.value) for i in at.info)
+
+
+def test_auth_page_login_rejected_and_server_error():
+    """La page distingue les identifiants invalides d'une erreur serveur détaillée."""
+    at = AppTest.from_file(AUTH_PAGE_PATH, default_timeout=10)
+    at.run()
+    at.text_input[0].input("wrong@ensai.fr")
+    at.text_input[1].input("bad-password")
+    login = next(button for button in at.button if button.label == "Se connecter")
+
+    with patch(
+        "utils.api_client.api_client.post",
+        return_value={"status_code": 401, "data": {"detail": "invalid credentials"}},
+    ):
+        login.click().run()
+    assert any("Identifiants incorrects" in str(error.value) for error in at.error)
+
+    login = next(button for button in at.button if button.label == "Se connecter")
+    with patch(
+        "utils.api_client.api_client.post",
+        return_value={"status_code": 503, "data": {"detail": "maintenance"}},
+    ):
+        login.click().run()
+
+    assert not at.exception
+    assert any("maintenance" in str(error.value) for error in at.error)
+
+
+def test_auth_page_demo_login_failure_is_reported():
+    """Un échec du raccourci démo reste visible et ne crée pas de session."""
+    at = AppTest.from_file(AUTH_PAGE_PATH, default_timeout=10)
+    at.run()
+    demo = next(button for button in at.button if "Connexion Administrateur" in button.label)
+
+    with patch(
+        "utils.api_client.api_client.post",
+        return_value={"status_code": 503, "data": {"detail": "backend offline"}},
+    ):
+        demo.click().run()
+
+    assert not at.exception
+    assert "access_token" not in at.session_state
+    assert any("backend offline" in str(error.value) for error in at.error)
+
+
+def test_auth_page_registration_password_mismatch_does_not_call_api():
+    """Une confirmation de mot de passe différente est rejetée avant l'appel API."""
+    at = AppTest.from_file(AUTH_PAGE_PATH, default_timeout=10)
+    at.run()
+    next(item for item in at.text_input if item.label == "Adresse e-mail professionnelle").input(
+        "new@ensai.fr"
+    )
+    passwords = [item for item in at.text_input if item.label == "Mot de passe"]
+    passwords[1].input("password-one")
+    next(item for item in at.text_input if item.label == "Confirmer le mot de passe").input(
+        "password-two"
+    )
+
+    with patch("utils.api_client.api_client.post") as mock_post:
+        next(button for button in at.button if button.label == "S'inscrire").click().run()
+
+    assert not at.exception
+    assert any("ne correspondent pas" in str(error.value) for error in at.error)
+    mock_post.assert_not_called()
+
+
+def test_auth_page_registration_success():
+    """Une inscription validée affiche la confirmation renvoyée par le flux nominal."""
+    at = AppTest.from_file(AUTH_PAGE_PATH, default_timeout=10)
+    at.run()
+    next(item for item in at.text_input if item.label == "Adresse e-mail professionnelle").input(
+        "new@ensai.fr"
+    )
+    passwords = [item for item in at.text_input if item.label == "Mot de passe"]
+    passwords[1].input("password-one")
+    next(item for item in at.text_input if item.label == "Confirmer le mot de passe").input(
+        "password-one"
+    )
+
+    with patch(
+        "utils.api_client.api_client.post", return_value={"status_code": 201, "data": {}}
+    ) as mock_post:
+        next(button for button in at.button if button.label == "S'inscrire").click().run()
+
+    assert not at.exception
+    mock_post.assert_called_once()
+    assert any("Compte créé avec succès" in str(success.value) for success in at.success)
+
+
+def test_auth_page_authenticated_navigation_and_logout():
+    """Les actions de la session connectée naviguent ou nettoient l'état utilisateur."""
+    at = AppTest.from_file(AUTH_PAGE_PATH, default_timeout=10)
+    at.session_state["access_token"] = "active-token"
+    at.session_state["user_role"] = "administrateur"
+    at.session_state["current_user"] = {
+        "user_id": 1,
+        "email": "admin@ensai.fr",
+        "role": "administrateur",
+    }
+    at.run()
+
+    with patch("streamlit.switch_page") as switch_page:
+        next(button for button in at.button if button.label == "Aller au caviardage").click().run()
+    switch_page.assert_called_once_with("pages/2_Caviardage.py")
+
+    with patch("streamlit.rerun"):
+        next(button for button in at.button if button.label == "Se deconnecter").click().run()
+    assert "access_token" not in at.session_state
+    assert "current_user" not in at.session_state
+
+
+def test_auth_page_registration_requires_credentials():
+    """Une inscription sans email ou mot de passe est refusée sans appel réseau."""
+    at = AppTest.from_file(AUTH_PAGE_PATH, default_timeout=10)
+    at.run()
+
+    with patch("utils.api_client.api_client.post") as mock_post:
+        next(button for button in at.button if button.label == "S'inscrire").click().run()
+
+    assert not at.exception
+    assert any(
+        "email et le mot de passe sont obligatoires" in str(error.value) for error in at.error
+    )
+    mock_post.assert_not_called()
