@@ -291,9 +291,19 @@ Points rassurants, à conserver : le contexte envoyé au modèle ne contient que
 
 ### GEN-3 Appels bloquants dans le code asynchrone, connexion partagée entre threads
 
-* **Gravité** : Moyenne. **Statut** : Confirmé.
-* **Localisation** : `detection\\\_service.py:297, 338` (`is\\\_available()`, appel HTTP de 5 s max, exécuté dans la boucle d'événements) ; `redaction\\\_controller.py:170-189, 234-250` (DAO synchrone dans `async def`) ; `redaction\\\_controller.py:344-365` (`list\\\_models()` synchrone) ; `dao/db\\\_connection.py:14-41` (connexion psycopg2 unique, singleton, utilisée depuis `asyncio.to\\\_thread`).
-* **Constat** : la parallélisation regex / LLM / NER est effective, mais la boucle est bloquée avant et après par des entrées/sorties synchrones. Une connexion psycopg2 n'est pas conçue pour des curseurs concurrents depuis plusieurs threads. Aucun délai global par document n'existe (délai × fragments × tentatives).
+* **Gravité** : Moyenne. **Statut** : Corrigé.
+* **Correction apportée** :
+  - **Délestage asynchrone non-bloquant** : Déportation systématique des entrées/sorties bloquantes hors de la boucle d'événements asyncio via `await asyncio.to_thread(...)` :
+    - `detector.is_available()` dans `detection_service.py` (modes LLM et hybride).
+    - `audit_service.record(...)` dans les branches de rejet par préfiltre et de finalisation du caviardage dans `redaction_controller.py`.
+    - Sondes réseau `probe_client.list_models()`, `probe_client.is_available()`, `configure_llm` et `get_llm_config` dans les endpoints de configuration LLM.
+  - **Délai global par document (fail-safe)** : Encadrement du pipeline de détection par `asyncio.wait_for(...)` avec temporisation paramétrable (`DOCUMENT_PROCESSING_TIMEOUT`, défaut 60s). En cas de dépassement, bascule immédiate en mode dégradé (Regex déterministe) sans bloquer le serveur.
+  - **Pool de connexions PostgreSQL et thread-safety SQLite** :
+    - Migration de `DBConnection` vers `ThreadedConnectionPool` pour PostgreSQL avec gestionnaire de contexte sécurisé (`_PooledConnectionContext`), éliminant tout risque de collision de curseurs entre threads concurrents.
+    - Ajout d'un verrou `threading.Lock` dans `SQLiteConnectionAdapter` garantissant l'isolation des transactions en mode local.
+  - **Validation** : Validé par `test_gen_3_global_timeout_falls_back_to_degraded_mode` et les tests d'étanchéité de connexion DAO.
+* **Localisation** : `detection_service.py:306, 354` ; `redaction_controller.py:193, 226, 262, 385` ; `dao/db_connection.py` ; `dao/sqlite_adapter.py`.
+* **Constat initial** : la parallélisation regex / LLM / NER était effective, mais la boucle était bloquée avant et après par des entrées/sorties synchrones. Une connexion psycopg2 n'était pas conçue pour des curseurs concurrents depuis plusieurs threads. Aucun délai global par document n'existait.
 * **Piste** : dessinez le chemin d'une requête en marquant chaque point où la boucle attend. Qu'est-ce qu'un pool de connexions apporterait ?
 
 ### GEN-4 Architecture : couches respectées, injection de dépendances absente, PostgreSQL non testé

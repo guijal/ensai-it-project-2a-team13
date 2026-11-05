@@ -487,3 +487,35 @@ def test_gen_1_pseudonymization_no_collision_on_large_entity_set():
     assigned_pseudos = list(result.mapping.values())
     assert len(assigned_pseudos) == 50
     assert len(set(assigned_pseudos)) == 50
+
+
+def test_gen_3_global_timeout_falls_back_to_degraded_mode(monkeypatch):
+    """Vérifie qu'un dépassement de délai global bascule gracieusement en mode dégradé (GEN-3)."""
+    import asyncio
+    from fastapi.testclient import TestClient
+    from src.main import app
+
+    client = TestClient(app)
+    monkeypatch.setenv("DOCUMENT_PROCESSING_TIMEOUT", "0.05")
+
+    async def _slow_detect(*args, **kwargs):
+        await asyncio.sleep(0.5)
+        raise RuntimeError("Should have timed out")
+
+    with patch("src.controller.redaction_controller.detection_service.detect_async", side_effect=_slow_detect):
+        with patch("src.controller.redaction_controller.audit_service.record") as mock_record:
+            res = client.post(
+                "/api/v1/sanitize",
+                json={
+                    "text": "Email de contact : test@ensai.fr",
+                    "filename": "slow_doc.txt",
+                    "detection_method": "llm",
+                    "redaction_strategy": "masking",
+                },
+                headers={"Authorization": "Bearer fake_token"},
+            )
+            assert res.status_code == 200
+            data = res.json()
+            assert data["mode_degrade"] is True
+            assert "délai global" in data["degraded_reason"].lower()
+            mock_record.assert_called_once()

@@ -303,7 +303,8 @@ class DetectionService:
 
         if method == "llm":
             detector = self._resolve_llm_detector(user_id)
-            if not detector.is_available():
+            is_avail = await asyncio.to_thread(detector.is_available)
+            if not is_avail:
                 logger.warning("LLM non disponible au démarrage de l'analyse, mode dégradé.")
                 regex_entities = await asyncio.to_thread(self.regex_detector.detect, text)
                 return DetectionOutcome(
@@ -351,7 +352,8 @@ class DetectionService:
         detector = self._resolve_llm_detector(user_id)
 
         # Mode Hybride : vérification de disponibilité préalable
-        if not detector.is_available():
+        is_avail = await asyncio.to_thread(detector.is_available)
+        if not is_avail:
             logger.warning("LLM non disponible au démarrage de l'analyse, mode dégradé.")
             regex_entities, (ner_entities, ner_failure) = await asyncio.gather(
                 asyncio.to_thread(self.regex_detector.detect, text),

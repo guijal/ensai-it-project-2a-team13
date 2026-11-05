@@ -1,3 +1,4 @@
+import threading
 import datetime
 import logging
 import re
@@ -77,6 +78,7 @@ class SQLiteConnectionAdapter:
 
     def __init__(self, db_path: Path) -> None:
         self._db_path = db_path
+        self._lock = threading.Lock()
         self._conn = sqlite3.connect(
             str(db_path),
             check_same_thread=False,
@@ -112,13 +114,17 @@ class SQLiteConnectionAdapter:
         return True
 
     def __enter__(self) -> "SQLiteConnectionAdapter":
+        self._lock.acquire()
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb) -> None:
-        if exc_type is not None:
-            self._conn.rollback()
-        else:
-            self._conn.commit()
+        try:
+            if exc_type is not None:
+                self._conn.rollback()
+            else:
+                self._conn.commit()
+        finally:
+            self._lock.release()
 
     def cursor(self) -> SQLiteCursorAdapter:
         return SQLiteCursorAdapter(self._conn.cursor())

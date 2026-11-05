@@ -1,4 +1,6 @@
+import asyncio
 import logging
+import os
 import time
 from typing import Literal
 
@@ -190,7 +192,8 @@ async def sanitize_document(request: SanitizeRequest, current_user=Depends(requi
                 sorted(suspected_rules),
             )
             try:
-                audit_service.record(
+                await asyncio.to_thread(
+                    audit_service.record,
                     doc_hash=Document(text).sha256(),
                     nom_fichier=request.filename,
                     statut="Rejete (Prompt Injection)",
@@ -221,8 +224,27 @@ async def sanitize_document(request: SanitizeRequest, current_user=Depends(requi
                 ),
             )
 
-    # 2. Détection parallèle avec gestion du mode dégradé
-    outcome = await detection_service.detect_async(text, method=request.detection_method, user_id=request.user_id)
+    # 2. Détection parallèle avec délai global et gestion du mode dégradé (GEN-3)
+    doc_timeout = float(os.getenv("DOCUMENT_PROCESSING_TIMEOUT", "60.0"))
+    try:
+        outcome = await asyncio.wait_for(
+            detection_service.detect_async(text, method=request.detection_method, user_id=request.user_id),
+            timeout=doc_timeout,
+        )
+    except asyncio.TimeoutError:
+        logger.warning(
+            "Délai global dépassé (%.1fs) pour le document %s, bascule en mode dégradé (GEN-3).",
+            doc_timeout,
+            request.filename,
+        )
+        regex_entities = await asyncio.to_thread(detection_service.regex_detector.detect, text)
+        from src.service.detection_service import DetectionOutcome
+        outcome = DetectionOutcome(
+            entities=regex_entities,
+            detectors_used=[detection_service.regex_detector.name],
+            is_degraded=True,
+            degraded_reason=f"Le traitement complet du document a dépassé le délai global imparti de {doc_timeout}s.",
+        )
 
     # 3. Préparation du document et contexte
     pop_size = _parse_population_size(request.population_size)
@@ -259,7 +281,8 @@ async def sanitize_document(request: SanitizeRequest, current_user=Depends(requi
     # 6. Enregistrement d'audit (métadonnées uniquement)
     try:
         types_summary = ", ".join(sorted({p.type for p in pii_responses}))
-        audit_service.record(
+        await asyncio.to_thread(
+            audit_service.record,
             doc_hash=doc.sha256(),
             nom_fichier=request.filename,
             statut="Succes" if not outcome.degraded() else "Succes (Mode degrade)",
@@ -383,8 +406,8 @@ async def get_llm_configuration(
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(val_err)) from val_err
         try:
             probe_client = LlmClient(base_url=base_url)
-            models = probe_client.list_models()
-            is_avail = probe_client.is_available()
+            models = await asyncio.to_thread(probe_client.list_models)
+            is_avail = await asyncio.to_thread(probe_client.is_available)
             return LlmConfigResponse(
                 provider="Ollama (local)" if "localhost" in probe_client.base_url or "127.0.0.1" in probe_client.base_url else "SSPCloud (vLLM)",
                 base_url=probe_client.base_url,
@@ -398,7 +421,7 @@ async def get_llm_configuration(
 
     target_user_id = user_id if (current_user.role == "administrateur" and user_id is not None) else current_user.id_utilisateur
     is_owner = (target_user_id == current_user.id_utilisateur)
-    config = detection_service.get_llm_config(user_id=target_user_id)
+    config = await asyncio.to_thread(detection_service.get_llm_config, user_id=target_user_id)
     # ER2-5 : Un administrateur visualisant la configuration d'un tiers ne voit aucun extrait de clé
     if not is_owner and config.get("has_api_key"):
         config["api_key_masked"] = "********"
@@ -428,7 +451,8 @@ async def update_llm_configuration(
     target_user_id = request.user_id if (current_user.role == "administrateur" and request.user_id is not None) else current_user.id_utilisateur
     is_admin = (current_user.role == "administrateur")
     try:
-        updated = detection_service.configure_llm(
+        updated = await asyncio.to_thread(
+            detection_service.configure_llm,
             base_url=request.base_url,
             model=request.model,
             timeout=request.timeout,
@@ -483,7 +507,7 @@ async def test_llm_connection(
     """Teste la connectivité réelle et mesure la latence avec le modèle actuellement configuré."""
     target_user_id = user_id if (current_user.role == "administrateur" and user_id is not None) else current_user.id_utilisateur
     t0 = time.perf_counter()
-    config = detection_service.get_llm_config(user_id=target_user_id)
+    config = await asyncio.to_thread(detection_service.get_llm_config, user_id=target_user_id)
     is_avail = config["is_available"]
     latency = int((time.perf_counter() - t0) * 1000)
 

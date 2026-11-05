@@ -1,9 +1,11 @@
 import logging
 import os
+import threading
 from pathlib import Path
 
 import psycopg2
 from psycopg2.extras import RealDictCursor
+from psycopg2.pool import ThreadedConnectionPool
 
 from src.dao.sqlite_adapter import SQLiteConnectionAdapter
 from utils.singleton import Singleton
@@ -11,20 +13,47 @@ from utils.singleton import Singleton
 logger = logging.getLogger(__name__)
 
 
+class _PooledConnectionContext:
+    """Gestionnaire de contexte pour acquérir et restituer proprement une connexion du pool PostgreSQL (GEN-3)."""
+
+    def __init__(self, pool: ThreadedConnectionPool):
+        self._pool = pool
+        self._conn = None
+
+    def __enter__(self):
+        self._conn = self._pool.getconn()
+        return self._conn
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        if self._conn is not None:
+            try:
+                if exc_type is not None:
+                    self._conn.rollback()
+                else:
+                    self._conn.commit()
+            finally:
+                self._pool.putconn(self._conn)
+
+
 class DBConnection(metaclass=Singleton):
     """Database connection manager implementing the Singleton pattern.
 
-    Uses PostgreSQL whenever POSTGRES_HOST is configured. SQLite is used only
-    for local standalone development when PostgreSQL is not configured.
+    Uses PostgreSQL connection pooling whenever POSTGRES_HOST is configured (GEN-3).
+    SQLite is used only for local standalone development when PostgreSQL is not configured.
     """
 
     def __init__(self):
         self.__is_sqlite = False
+        self.__pg_pool: ThreadedConnectionPool | None = None
         pg_host = os.environ.get("POSTGRES_HOST", "").strip()
 
         if pg_host:
             try:
-                self.__connection = psycopg2.connect(
+                min_conn = int(os.environ.get("POSTGRES_MIN_CONN", "1"))
+                max_conn = int(os.environ.get("POSTGRES_MAX_CONN", "10"))
+                self.__pg_pool = ThreadedConnectionPool(
+                    min_conn,
+                    max_conn,
                     host=pg_host,
                     port=os.environ.get("POSTGRES_PORT", "5432"),
                     database=os.environ.get("POSTGRES_DATABASE", "defaultdb"),
@@ -34,7 +63,7 @@ class DBConnection(metaclass=Singleton):
                     cursor_factory=RealDictCursor,
                     connect_timeout=3,
                 )
-                logger.info("Connexion réussie à PostgreSQL sur %s", pg_host)
+                logger.info("Pool PostgreSQL initialisé (%d-%d connexions) sur %s", min_conn, max_conn, pg_host)
                 return
             except Exception:
                 logger.exception("Connexion PostgreSQL configurée mais indisponible")
@@ -58,12 +87,20 @@ class DBConnection(metaclass=Singleton):
     @classmethod
     def reset_instance(cls):
         """Réinitialise l'instance singleton pour les tests ou la reconnexion."""
+        instance = Singleton._instances.get(cls)
+        if instance is not None and hasattr(instance, "_DBConnection__pg_pool") and instance._DBConnection__pg_pool:
+            try:
+                instance._DBConnection__pg_pool.closeall()
+            except Exception:
+                pass
         Singleton._instances.pop(cls, None)
 
     @property
     def connection(self):
-        """Provides access to the underlying database connection."""
-        return self.__connection
+        """Provides access to a thread-safe database connection context."""
+        if self.__is_sqlite:
+            return self.__connection
+        return _PooledConnectionContext(self.__pg_pool)
 
     @property
     def is_sqlite(self) -> bool:
