@@ -29,12 +29,15 @@ class SanitizeRequest(BaseModel):
 
     text: str = Field(
         ...,
-        description="Contenu textuel brut du document administratif à analyser et anonymiser",
+        min_length=1,
+        max_length=100_000,
+        description="Contenu textuel brut du document administratif à analyser et anonymiser (limité à 100 000 caractères max)",
         examples=["M. Jean Dupont, joignable au 06 12 34 56 78 ou jean.dupont@ensai.fr, réside à Paris."],
     )
     filename: str = Field(
         default="document.txt",
-        description="Nom du fichier source pour la traçabilité",
+        max_length=255,
+        description="Nom du fichier source pour la traçabilité (limité à 255 caractères)",
         examples=["rapport_annuel.txt"],
     )
     detection_method: Literal["hybrid", "ner", "regex", "llm"] = Field(

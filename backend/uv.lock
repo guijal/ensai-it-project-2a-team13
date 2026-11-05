@@ -950,6 +950,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "cryptography" },
+    { name = "email-validator" },
     { name = "fastapi" },
     { name = "inquirerpy" },
     { name = "psycopg2-binary" },
@@ -980,6 +981,7 @@ requires-dist = [
     { name = "bandit", marker = "extra == 'dev'" },
     { name = "coverage", marker = "extra == 'dev'" },
     { name = "cryptography", specifier = ">=50.0.2" },
+    { name = "email-validator", specifier = ">=2.3.0" },
     { name = "fastapi" },
     { name = "fr-core-news-lg", marker = "extra == 'ner'", url = "https://github.com/explosion/spacy-models/releases/download/fr_core_news_lg-3.8.0/fr_core_news_lg-3.8.0-py3-none-any.whl" },
     { name = "httpx", marker = "extra == 'dev'" },

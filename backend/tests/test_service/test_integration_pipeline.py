@@ -366,3 +366,26 @@ def test_er1_5_security_headers_present():
     assert response.headers.get("X-Frame-Options") == "DENY"
     assert response.headers.get("X-XSS-Protection") == "1; mode=block"
     assert response.headers.get("Referrer-Policy") == "strict-origin-when-cross-origin"
+
+
+def test_er2_4_bounded_consumption_and_validation():
+    """Vérifie que la consommation est bornée et les entrées validées (ER2-4, ER3-4)."""
+    client = TestClient(app)
+
+    # 1. Rejet de document vide
+    res_empty = client.post("/api/v1/sanitize", json={"text": "", "detection_method": "regex"})
+    assert res_empty.status_code == 422
+
+    # 2. Rejet de mot de passe trop court (< 8 caractères) à l'inscription
+    res_short_pwd = client.post(
+        "/auth/register",
+        json={"email": "agent@ensai.fr", "mdp_hash": "court"},
+    )
+    assert res_short_pwd.status_code == 422
+
+    # 3. Rejet d'email invalide
+    res_invalid_email = client.post(
+        "/auth/register",
+        json={"email": "not-an-email", "mdp_hash": "mot_de_passe_valide"},
+    )
+    assert res_invalid_email.status_code == 422

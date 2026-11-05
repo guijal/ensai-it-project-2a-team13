@@ -1,7 +1,7 @@
 import logging
 
 from fastapi import APIRouter, HTTPException, Request, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field
 
 from src.service.user_service import UserService
 
@@ -12,10 +12,10 @@ user_service = UserService()
 
 
 class LoginRequest(BaseModel):
-    """Corps de requête pour la connexion."""
+    """Corps de requête pour la connexion (ER2-4, ER3-4)."""
 
-    email: str = Field(..., description="Adresse e-mail de l'utilisateur", examples=["admin@anonymia.ensai.fr"])
-    password: str = Field(..., description="Mot de passe saisi par l'utilisateur")
+    email: EmailStr = Field(..., max_length=255, description="Adresse e-mail de l'utilisateur", examples=["admin@anonymia.ensai.fr"])
+    password: str = Field(..., min_length=1, max_length=128, description="Mot de passe saisi par l'utilisateur")
 
 
 class LoginResponse(BaseModel):
@@ -31,13 +31,13 @@ class LoginResponse(BaseModel):
 
 
 class RegisterRequest(BaseModel):
-    """Corps de requête pour la création d'un compte utilisateur."""
+    """Corps de requête pour la création d'un compte utilisateur avec validation (ER2-4, ER3-4)."""
 
-    email: str = Field(..., description="Adresse e-mail professionnelle", examples=["agent.redaction@ensai.fr"])
-    mdp_hash: str = Field(..., description="Mot de passe saisi ; le serveur le hache avant stockage")
-    prenom: str = Field(default="", description="Prénom")
-    nom: str = Field(default="", description="Nom de famille")
-    organisation: str = Field(default="ENSAI", description="Organisation de rattachement")
+    email: EmailStr = Field(..., max_length=255, description="Adresse e-mail professionnelle valide", examples=["agent.redaction@ensai.fr"])
+    mdp_hash: str = Field(..., min_length=8, max_length=128, description="Mot de passe (8 caractères min) ; le serveur le hache avant stockage")
+    prenom: str = Field(default="", max_length=100, description="Prénom")
+    nom: str = Field(default="", max_length=100, description="Nom de famille")
+    organisation: str = Field(default="ENSAI", max_length=100, description="Organisation de rattachement")
 
 
 @router.post(

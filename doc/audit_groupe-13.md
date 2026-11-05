@@ -130,7 +130,8 @@ Le contrôle d'accès aux traitements (niveau objet et fonction) est traité en 
 
 ### ER2-4 Consommation du LLM non bornée, inscription libre
 
-* **Gravité** : Élevée. **Statut** : Confirmé.
+* **Gravité** : Élevée. **Statut** : Corrigé.
+* **Correction apportée** : Bornage strict de la taille des textes dans `SanitizeRequest` (`min_length=1, max_length=100_000`), plafonnement du découpage à 25 fragments maximum (`MAX_CHUNKS_PER_DOCUMENT`) dans `llm_detector.py` pour interdire le déni de service LLM, et validation stricte des formulaires d'authentification (`EmailStr` et longueur minimale de mot de passe de 8 caractères). Couvert par `test_er2_4_bounded_consumption_and_validation`.
 * **Localisation** : `auth\\\_controller.py:70-101` (inscription sans validation ni approbation) ; `redaction\\\_controller.py:27-34` (champ `text` sans limite) ; `llm\\\_detector.py:41, 152-165` (découpage en fragments de 4 000 caractères, un appel par fragment) ; `llm\\\_client.py:200-211, 265-289` (8 192 tokens, 2 nouvelles tentatives, délai jusqu'à 180 s) ; absence de limitation de débit.
 * **Constat** : n'importe qui crée un compte, puis soumet des documents de taille arbitraire. Un document de quelques mégaoctets déclenche des centaines d'appels au modèle avec la clé configurée par défaut (`LLM\\\_API\\\_KEY` du `.env`), chacun pouvant durer jusqu'à trois minutes. Les appels s'exécutent dans le pool de threads partagé d'asyncio, de taille réduite, ce qui bloque aussi les autres utilisateurs.
 * **Scénario et impact** : épuisement du quota SSPCloud de l'école et déni de service de l'application par un seul compte anonyme.

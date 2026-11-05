@@ -16,6 +16,7 @@ dependencies = [
     "regex",
     "uvicorn",
     "cryptography>=50.0.2",
+    "email-validator>=2.3.0",
 ]
 
 # Dependencies used only for development, not for runtime

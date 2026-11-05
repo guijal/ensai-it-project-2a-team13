@@ -150,6 +150,12 @@ class LlmDetector(PiiDetector):
             return []
         started = time.perf_counter()
         chunks = split_into_chunks(text, self._max_chunk_chars)
+        MAX_CHUNKS_PER_DOCUMENT = 25
+        if len(chunks) > MAX_CHUNKS_PER_DOCUMENT:
+            raise LlmError(
+                f"Document trop volumineux pour l'inférence LLM ({len(chunks)} fragments > {MAX_CHUNKS_PER_DOCUMENT} max). "
+                "Veuillez fragmenter le document ou utiliser le mode Regex (ER2-4)."
+            )
         claims: list[Claim] = []
         suspected_rules: set[str] = set()
         for chunk in chunks:
