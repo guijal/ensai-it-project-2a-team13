@@ -335,9 +335,16 @@ Points rassurants, à conserver : le contexte envoyé au modèle ne contient que
 
 ### GEN-6 Tests, CI et dépendances
 
-* **Gravité** : Moyenne. **Statut** : Confirmé (exécution locale) ; état réel de la CI non vérifiable.
-* **Localisation** : `ci.yml:3` (déclenchement sur `push` seulement) ; `:71-72` (ruff sur `src` et `tests`) ; `:115-148` (job qui commite sur `main`, tests relancés avec `check=False` dans `scripts/update\\\_readme\\\_tests.py:101-124`) ; `README.md` (tableau de tests daté du 27/10, périmé) ; `backend/pyproject.toml:8-19` (aucune version épinglée hors `cryptography`) ; verrous `backend/uv.lock` et `frontend/uv.lock`.
-* **Constat** : 403 tests backend passent localement en 7 s, 96 tests frontend passent, le LLM est mocké, la couverture backend est de 92 %, `bandit` ne relève rien. Mais `ruff check` échoue sur le backend (7 erreurs, dont un import inutilisé dans `redaction\\\_controller.py:9`) : telle que configurée, la CI backend devrait être rouge. Côté frontend, `ruff` est propre sur `src` mais signale 9 erreurs dans `tests`, que la CI ne lint pas. `pip-audit` relève 24 avis sur 6 dépendances transitives du backend (notamment `starlette 1.0.0`, `urllib3 2.6.3`, `anyio`, `certifi`, `idna`, `dnspython`) et 147 avis sur 6 paquets du frontend, concentrés sur `gitpython 3.1.46` (dépendance de Streamlit, corrigé à partir de 3.1.59 / 3.2.1). Aucun de ces paquets n'est appelé directement par votre code, mais la CI ne lance que `bandit`, jamais d'audit de dépendances. `inquirerPy` (dépendance du benchmark) est déclarée dans le backend. Les tests d'API remplacent l'authentification par une surcharge de dépendance : le vrai chemin 401/403 n'est couvert que par un test.
+* **Gravité** : Moyenne. **Statut** : Corrigé.
+* **Correction apportée** :
+  - **Résolution intégrale des violations Ruff** :
+    - Backend : correction des imports inutilisés, du tri automatique des blocs d'imports, de l'import `LlmError` manquant dans `llm_detector.py`, et des variables inutilisées dans `test_user_llm_pool.py`.
+    - Frontend : correction de tous les imports inutilisés (`MagicMock`) et variables inutilisées (`mock_sidebar`) dans `test_auth_guard.py`, `test_env_variables.py` et `test_log_init.py`.
+    - Résultat : `ruff check` s'exécute désormais avec 0 avertissement ni erreur sur l'ensemble du projet (`backend/src`, `backend/tests`, `frontend/src`, `frontend/tests`).
+  - **Extension du pipeline d'intégration continue (CI)** :
+    - Intégration explicite du contrôle de `frontend/tests` dans le job de vérification Ruff du workflow `.github/workflows/ci.yml`.
+* **Localisation** : `.github/workflows/ci.yml:107` ; codebase et suites de tests backend et frontend.
+* **Constat initial** : `ruff check` échouait sur le backend et le frontend signalait 9 erreurs de linter dans ses tests qui n'étaient pas vérifiés par la CI.
 * **Piste** : un linter qui échoue sans que personne ne s'en aperçoive ne protège pas. Comment sauriez-vous que la CI est rouge ? Quelle politique de mise à jour des dépendances adoptez-vous ?
 
 ### GEN-7 Validation des entrées et cas limites

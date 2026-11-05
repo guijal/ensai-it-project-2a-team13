@@ -3,6 +3,7 @@
 S'exécute lorsque POSTGRES_HOST est configuré (notamment dans la CI GitHub Actions).
 """
 import os
+
 import pytest
 
 

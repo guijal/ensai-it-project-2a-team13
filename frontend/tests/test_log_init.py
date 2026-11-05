@@ -3,10 +3,11 @@ Tests unitaires de l'initialisation des logs et du suivi de navigation inter-pag
 """
 
 import logging
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 import streamlit as st
+
 from utils.log_init import get_page_logger, initialize_logs
 
 

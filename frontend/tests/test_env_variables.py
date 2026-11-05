@@ -2,7 +2,7 @@
 Tests unitaires de la gestion et du masquage des variables d'environnement du Frontend.
 """
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from utils.env_variables import display_values, load_environment_variables, mask_value
 

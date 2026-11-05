@@ -16,8 +16,8 @@ Les rejets sont journalisés par motif et par nombre, jamais par contenu.
 """
 
 import logging
-import unicodedata
 import re
+import unicodedata
 from collections import Counter
 from collections.abc import Iterable
 

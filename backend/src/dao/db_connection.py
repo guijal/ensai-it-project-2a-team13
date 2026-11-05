@@ -1,9 +1,7 @@
 import logging
 import os
-import threading
 from pathlib import Path
 
-import psycopg2
 from psycopg2.extras import RealDictCursor
 from psycopg2.pool import ThreadedConnectionPool
 

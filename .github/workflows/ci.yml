@@ -104,7 +104,7 @@ jobs:
         run: uv sync --project frontend --all-extras
 
       - name: Lint frontend with Ruff
-        run: uv run --project frontend ruff check frontend/src
+        run: uv run --project frontend ruff check frontend/src frontend/tests
 
       - name: Run frontend tests
         run: uv run --project frontend pytest frontend/tests

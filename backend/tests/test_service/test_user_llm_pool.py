@@ -1,5 +1,4 @@
-import time
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 from src.business_object.user_llm_config import UserLlmConfig
@@ -55,7 +54,7 @@ def test_user_llm_pool_lru_and_invalidation():
     assert len(pool._pool) == 2
 
     # User 3 loaded -> User 1 evicted because max_size=2
-    det3 = pool.get_detector(3)
+    _ = pool.get_detector(3)
     assert len(pool._pool) == 2
     assert 1 not in pool._pool
     assert 2 in pool._pool

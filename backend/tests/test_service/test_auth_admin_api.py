@@ -185,9 +185,9 @@ def test_er3_2_logout_endpoint():
 
 def test_er3_2_require_authenticated_user_enforces_active_and_dynamic_role():
     """require_authenticated_user refuse les comptes inactifs et reflète les changements de rôle."""
+    from fastapi import HTTPException
     from src.controller.dependencies import require_authenticated_user
     from src.service.user_service import UserService
-    from fastapi import HTTPException
 
     token = "token_er3_2_dyn"
     UserService.register_session(token, {

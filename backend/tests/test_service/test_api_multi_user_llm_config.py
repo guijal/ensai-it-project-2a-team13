@@ -1,4 +1,3 @@
-from unittest.mock import patch
 from fastapi.testclient import TestClient
 from src.main import app
 from src.service.user_service import UserService

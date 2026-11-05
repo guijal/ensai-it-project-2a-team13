@@ -394,10 +394,11 @@ def test_er2_4_bounded_consumption_and_validation():
 @pytest.mark.anyio
 async def test_inj_1_suspicious_omission_triggers_degraded_mode():
     """Une omission suspecte par le LLM bascule le statut en mode dégradé avec alerte explicite (INJ-1)."""
-    from src.service.detection_service import DetectionService
+    from unittest.mock import MagicMock, patch
+
     from src.business_object.pii_entity import PiiEntity
     from src.business_object.pii_type import PiiType
-    from unittest.mock import MagicMock, patch
+    from src.service.detection_service import DetectionService
 
     ds = DetectionService()
     mock_llm = MagicMock()
@@ -466,9 +467,9 @@ def test_inj_2_extended_prefilter_rules():
 
 def test_gen_1_pseudonymization_no_collision_on_large_entity_set():
     """Vérifie que la pseudonymisation ne recycle pas les pseudonymes pour des personnes distinctes (GEN-1)."""
-    from src.service.redaction_service import PseudonymizationStrategy
     from src.business_object.pii_entity import PiiEntity
     from src.business_object.pii_type import PiiType
+    from src.service.redaction_service import PseudonymizationStrategy
 
     strat = PseudonymizationStrategy()
     # 50 noms distincts
@@ -492,6 +493,7 @@ def test_gen_1_pseudonymization_no_collision_on_large_entity_set():
 def test_gen_3_global_timeout_falls_back_to_degraded_mode(monkeypatch):
     """Vérifie qu'un dépassement de délai global bascule gracieusement en mode dégradé (GEN-3)."""
     import asyncio
+
     from fastapi.testclient import TestClient
     from src.main import app
 

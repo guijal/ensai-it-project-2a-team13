@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from src.business_object.document import Document, RedactionContext
-from src.controller.dependencies import require_administrator, require_authenticated_user
+from src.controller.dependencies import require_authenticated_user
 from src.service.audit_service import AuditService
 from src.service.detection_service import DetectionService
 from src.service.llm.injection_prefilter import InjectionPrefilter
@@ -231,7 +231,7 @@ async def sanitize_document(request: SanitizeRequest, current_user=Depends(requi
             detection_service.detect_async(text, method=request.detection_method, user_id=request.user_id),
             timeout=doc_timeout,
         )
-    except asyncio.TimeoutError:
+    except TimeoutError:
         logger.warning(
             "Délai global dépassé (%.1fs) pour le document %s, bascule en mode dégradé (GEN-3).",
             doc_timeout,
@@ -397,8 +397,8 @@ async def get_llm_configuration(
 ):
     """Récupère la configuration actuelle du modèle LLM et la liste des modèles installés."""
     if base_url:
-        from src.service.llm.url_validator import validate_llm_url
         from src.service.llm.llm_client import LlmClient
+        from src.service.llm.url_validator import validate_llm_url
         is_admin = (current_user.role == "administrateur")
         try:
             validate_llm_url(base_url, is_admin=is_admin)

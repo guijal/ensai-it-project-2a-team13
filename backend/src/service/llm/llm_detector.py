@@ -30,7 +30,7 @@ from src.business_object.pii_entity import PiiEntity
 from src.business_object.pii_type import PiiType
 from src.service.base_detector import PiiDetector
 from src.service.llm.injection_prefilter import InjectionPrefilter
-from src.service.llm.llm_client import LlmClient, LlmResponseError
+from src.service.llm.llm_client import LlmClient, LlmError, LlmResponseError
 from src.service.llm.output_validator import OutputValidator
 from src.service.llm.system_prompt import RESPONSE_SCHEMA, SystemPrompt
 

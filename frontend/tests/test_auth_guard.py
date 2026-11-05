@@ -72,8 +72,9 @@ def test_check_authentication_allowed_roles_forbidden():
 
 def test_inject_custom_css():
     """Vérifier que la fonction inject_custom_css transmet bien les règles de style à Streamlit."""
-    from utils.auth_guard import inject_custom_css
     from unittest.mock import patch
+
+    from utils.auth_guard import inject_custom_css
 
     with patch("streamlit.markdown") as mock_markdown:
         inject_custom_css()
@@ -85,8 +86,9 @@ def test_inject_custom_css():
 
 def test_render_user_sidebar_authenticated():
     """Tester le rendu de la barre latérale pour un utilisateur connecté avec profil et badge."""
+    from unittest.mock import patch
+
     from utils.auth_guard import render_user_sidebar
-    from unittest.mock import patch, MagicMock
 
     st.session_state.clear()
     st.session_state["access_token"] = "jwt_token_123"
@@ -99,7 +101,7 @@ def test_render_user_sidebar_authenticated():
     }
     st.session_state["user_role"] = "administrateur"
 
-    with patch("streamlit.sidebar") as mock_sidebar, \
+    with patch("streamlit.sidebar"), \
          patch("streamlit.write") as mock_write, \
          patch("streamlit.caption") as mock_caption, \
          patch("streamlit.button", return_value=False):
@@ -115,12 +117,13 @@ def test_render_user_sidebar_authenticated():
 
 def test_render_user_sidebar_unauthenticated():
     """Tester le rendu de la barre latérale pour un visiteur non authentifié."""
-    from utils.auth_guard import render_user_sidebar
     from unittest.mock import patch
+
+    from utils.auth_guard import render_user_sidebar
 
     st.session_state.clear()
 
-    with patch("streamlit.sidebar") as mock_sidebar, \
+    with patch("streamlit.sidebar"), \
          patch("streamlit.caption") as mock_caption, \
          patch("streamlit.button", return_value=False):
 
