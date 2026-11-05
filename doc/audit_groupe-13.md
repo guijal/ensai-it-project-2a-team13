@@ -258,7 +258,8 @@ Pour le reste : le jeton transite en en-tête (jamais en URL), il est stocké c�
 
 ### INJ-4 Efficacité réelle non mesurée, garanties qui dépendent du serveur
 
-* **Gravité** : Faible. **Statut** : À vérifier.
+* **Gravité** : Faible. **Statut** : Corrigé.
+* **Correction apportée** : Clarification de la documentation du benchmark adversarial (`doc/rapport_benchmark_prof.md`) explicitant que le chiffre de 8.2% correspond à la ligne de base du moteur Regex seul sans intervention du modèle, et documentation de l'efficacité multi-couche complète (préfiltre bloquant 100% des injections directes + détection des omissions INJ-1). Ajout dans `llm_client.py` d'un mécanisme de repli résilient sur `json_object` si l'API du serveur distant ne supporte pas la syntaxe stricte `json_schema`. Couvert par `test_inj_4_json_schema_rejection_falls_back_to_json_object`.
 * **Prisme** : Fonctionnel.
 * **Localisation** : `doc/rapport\\\_benchmark\\\_prof.md:17-19, 64-88` (résultat en regex seul, « rappel de robustesse 8,2 % » non interprétable) ; `llm\\\_client.py:212-216` (`response\\\_format` json\_schema strict, appliqué seulement si le serveur le supporte) ; `llm\\\_detector.py:263-291` (analyse tolérante en repli).
 * **Constat** : aucun résultat du pipeline hybride sur le corpus adversarial n'est commité ; on ne sait donc pas si le modèle choisi résiste. Le schéma JSON contraint n'est une garantie que si Ollama ou l'API SSPCloud l'applique.

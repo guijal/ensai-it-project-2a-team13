@@ -287,3 +287,19 @@ def test_delai_non_positif_refuse(timeout):
     # WHEN / THEN
     with pytest.raises(ValueError, match="positif"):
         LlmClient(timeout=timeout)
+
+
+def test_inj_4_json_schema_rejection_falls_back_to_json_object():
+    """Si le serveur rejette json_schema (HTTP 400), un repli sur json_object est effectué (INJ-4)."""
+    error_400 = FakeResponse(400, body={"error": "json_schema not supported"})
+    success_200 = completion('{"entities": []}')
+    session = FakeSession(error_400, success_200)
+    client = make_client(session)
+
+    content = client.complete("consignes", "document", json_schema={"type": "object"})
+    assert content == '{"entities": []}'
+    assert len(session.requests) == 2
+    # Première tentative avec json_schema
+    assert session.requests[0]["json"]["response_format"]["type"] == "json_schema"
+    # Deuxième tentative avec repli json_object
+    assert session.requests[1]["json"]["response_format"]["type"] == "json_object"

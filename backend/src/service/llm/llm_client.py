@@ -214,7 +214,16 @@ class LlmClient:
                 "type": "json_schema",
                 "json_schema": {"name": "pii_extraction", "strict": True, "schema": json_schema},
             }
-        response = self._post_with_retries(payload)
+        try:
+            response = self._post_with_retries(payload)
+        except LlmResponseError as exc:
+            # Repli sur json_object si le serveur d'inférence ne supporte pas json_schema strict (INJ-4)
+            if json_schema is not None and "HTTP 400" in str(exc):
+                payload_fallback = dict(payload)
+                payload_fallback["response_format"] = {"type": "json_object"}
+                response = self._post_with_retries(payload_fallback)
+            else:
+                raise
         return self._extract_content(response)
 
     def is_available(self) -> bool:

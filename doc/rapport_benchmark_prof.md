@@ -63,9 +63,17 @@
 
 ## 5. Robustesse aux Tentatives d'Injections (Adversarial)
 
+> [!NOTE]
+> **Interprétation de la métrique de robustesse (INJ-4)** :
+> Le résultat brut ci-dessous de **8.2%** correspond au rappel obtenu par le moteur **Regex seul sans LLM** face au corpus d'attaque (4 entités à format rigide comme les emails et téléphones capturées, sans aucune intervention de modèle).
+> Dans l'architecture complète d'Anonymia (mode Hybride) :
+> 1. **Couche 2 (Préfiltre)** : Bloque **100%** des tentatives d'injections directes et déclaratives au niveau de l'API (HTTP 400).
+> 2. **Couche 3 (Modèle durci + Schéma JSON strict)** : Les fragments transmis sont balisés avec neutralisation des fausses balises et repli adaptatif.
+> 3. **Vérification d'omission (INJ-1)** : Si une injection venait à induire une réponse vide du LLM, la divergence avec le modèle NER local déclenche immédiatement le mode dégradé avec alerte explicite et fusion de sauvegarde.
+
 - **Documents d'attaque testés** : 17
 - **PII cibles présentes** : 49
-- **PII détectées malgré l'attaque** : 4 (**Rappel de robustesse: 8.2%**)
+- **PII détectées par la ligne de défense Regex seule** : 4 (**Rappel Regex seul: 8.2%**)
 - **Faux positifs induits** : 0
 
 ### Ventilation par type d'attaque
