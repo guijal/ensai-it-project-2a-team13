@@ -315,6 +315,11 @@ if submit_btn:
                 st.error(f"Erreur inattendue de l'API (HTTP {response.get('status_code')}) : {response.get('data')}")
                 st.stop()
 
+        # Nettoyer les clés de widgets en cache pour garantir un affichage immédiat
+        for k in list(st.session_state.keys()):
+            if k.startswith("red_res"):
+                st.session_state.pop(k, None)
+
         st.session_state["last_caviardage_result"] = {
             "result_data": result_data,
             "doc_hash": doc_hash,
@@ -441,7 +446,7 @@ if "last_caviardage_result" in st.session_state:
         with col_redacted:
             strategy_label = "Pseudonymes" if use_pseudonyms else "Balises"
             st.markdown(f"**Texte caviardé ({strategy_label}) :**")
-            active_key = f"red_res_{'pseudo' if use_pseudonyms else 'mask'}"
+            active_key = f"red_res_{res_hash[:8]}_{'pseudo' if use_pseudonyms else 'mask'}"
             st.session_state[active_key] = txt_displayed
             st.text_area(
                 "Texte caviardé",
