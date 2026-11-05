@@ -272,7 +272,8 @@ Points rassurants, à conserver : le contexte envoyé au modèle ne contient que
 
 ### GEN-1 La pseudonymisation (F3) n'est jamais appliquée
 
-* **Gravité** : Moyenne. **Statut** : Confirmé (reproduit localement).
+* **Gravité** : Moyenne. **Statut** : Corrigé.
+* **Correction apportée** : Harmonisation complète des identifiants de stratégie (`pseudonym` et `pseudonymization` acceptés de bout en bout entre frontend, contrôleur et service). Élargissement substantiel du réservoir de pseudonymes synthétiques (`_fakes_pool` dans `redaction_service.py`) et ajout d'un mécanisme de différenciation dynamique garantissant une absence totale de collision ou de recyclage de pseudonyme pour des individus distincts au sein d'un même document. Couvert par `test_pseudonymization_strategy_coherence` et `test_gen_1_pseudonymization_no_collision_on_large_entity_set`.
 * **Localisation** : `redaction\\\_service.py:107, 172-175, 187` (clé `pseudonym`, repli silencieux sur le masquage) ; `redaction\\\_controller.py:49` (`pseudonymization`) ; `frontend/src/pages/2\\\_Caviardage.py:269` (`pseudonym`).
 * **Constat** : trois noms pour une même stratégie. Via l'IHM : erreur 422 (et ER1-1). Via l'API avec la valeur documentée : masquage appliqué, réponse étiquetée pseudonymisation dans l'audit. Par ailleurs le réservoir de pseudonymes est cyclique (`redaction\\\_service.py:108-131, 144-148`) : la huitième personne distincte reçoit le même nom que la première, ce qui rompt la cohérence promise.
 * **Piste** : un test de bout en bout qui traverse l'IHM, l'API et le service aurait vu la divergence. Où vos identifiants de stratégie devraient-ils être définis une seule fois ?

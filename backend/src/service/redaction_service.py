@@ -105,29 +105,41 @@ class PseudonymizationStrategy(RedactionStrategy):
 
     def __init__(self) -> None:
         super().__init__(name="pseudonym")
+        # Réservoir étendu de données synthétiques (GEN-1)
         self._fakes_pool: dict[PiiType, list[str]] = {
-            PiiType.NOM: ["Martin", "Bernard", "Thomas", "Petit", "Robert", "Richard", "Durand"],
-            PiiType.PRENOM: ["Alexandre", "Camille", "Nicolas", "Julien", "Sophie", "Lucas", "Lea"],
-            PiiType.VILLE: ["Bordeaux", "Nantes", "Toulouse", "Strasbourg", "Lille", "Rennes"],
-            PiiType.ENTREPRISE: ["Acme Corp", "TechNova", "Global Services", "InnoSolutions"],
-            PiiType.POSTE: ["Directeur de projet", "Consultant", "Analyste", "Responsable administratif"],
-            PiiType.EMAIL: ["contact.anonymise@domaine-exemple.fr", "utilisateur.test@exemple.org"],
-            PiiType.TELEPHONE: ["01 99 00 11 22", "06 99 88 77 66", "07 12 34 56 78"],
-            PiiType.ADRESSE_POSTALE: ["10 rue de la Paix, 75000 Paris", "25 avenue des Lilas, 35000 Rennes"],
-            PiiType.DATE_NAISSANCE: ["01/01/1980", "15/06/1985", "20/09/1990"],
-            PiiType.IBAN: ["FR7630006000010000000000030"],
-            PiiType.SECURITE_SOCIALE: ["1 80 01 75 000 000 00"],
-            PiiType.CARTE_BANCAIRE: ["4111 1111 1111 1111"],
-            PiiType.PLAQUE_IMMATRICULATION: ["AA-000-AA"],
-            PiiType.PASSEPORT: ["00AA00000"],
-            PiiType.PERMIS_CONDUIRE: ["000000000000"],
-            PiiType.NUMERO_ETUDIANT: ["202600000"],
-            PiiType.ADRESSE_IP: ["192.168.1.1"],
-            PiiType.COORDONNEES_GPS: ["48.8566, 2.3522"],
-            PiiType.ASSOCIATION: ["Association Solidarité Exemple"],
-            PiiType.PSEUDO: ["UserAnonyme"],
-            PiiType.NATIONALITE: ["Française"],
-            PiiType.DATE: ["01/01/2026"],
+            PiiType.NOM: [
+                "Martin", "Bernard", "Thomas", "Petit", "Robert", "Richard", "Durand", "Dubois",
+                "Moreau", "Laurent", "Simon", "Michel", "Lefebvre", "Leroy", "Roux", "David",
+                "Bertrand", "Morel", "Fournier", "Girard", "Bonnet", "Dupont", "Lambert", "Fontaine",
+                "Rousseau", "Vincent", "Muller", "Lefevre", "Faure", "Andre", "Mercier", "Blanc",
+                "Guerin", "Boyer", "Garnier", "Chevalier", "Francois", "Legrand", "Gauthier", "Garcia"
+            ],
+            PiiType.PRENOM: [
+                "Alexandre", "Camille", "Nicolas", "Julien", "Sophie", "Lucas", "Lea", "Thomas",
+                "Emma", "Maxime", "Chloe", "Antoine", "Manon", "Hugo", "Sarah", "Clément",
+                "Inès", "Louis", "Jade", "Arthur", "Louise", "Gabriel", "Alice", "Jules",
+                "Lina", "Paul", "Rose", "Mathis", "Anna", "Nathan"
+            ],
+            PiiType.VILLE: ["Bordeaux", "Nantes", "Toulouse", "Strasbourg", "Lille", "Rennes", "Lyon", "Marseille", "Montpellier", "Nice"],
+            PiiType.ENTREPRISE: ["Acme Corp", "TechNova", "Global Services", "InnoSolutions", "DataSphere", "Nexum Conseil", "Avenir Digital"],
+            PiiType.POSTE: ["Directeur de projet", "Consultant", "Analyste", "Responsable administratif", "Chef de division", "Ingénieur d'études"],
+            PiiType.EMAIL: ["contact.anonymise@domaine-exemple.fr", "utilisateur.test@exemple.org", "agent.fictif@service-anonyme.fr"],
+            PiiType.TELEPHONE: ["01 99 00 11 22", "06 99 88 77 66", "07 12 34 56 78", "06 01 02 03 04"],
+            PiiType.ADRESSE_POSTALE: ["10 rue de la Paix, 75000 Paris", "25 avenue des Lilas, 35000 Rennes", "42 boulevard Voltaire, 69003 Lyon"],
+            PiiType.DATE_NAISSANCE: ["01/01/1980", "15/06/1985", "20/09/1990", "12/03/1975"],
+            PiiType.IBAN: ["FR7630006000010000000000030", "FR7630006000010000000000031"],
+            PiiType.SECURITE_SOCIALE: ["1 80 01 75 000 000 00", "2 85 06 35 000 000 00"],
+            PiiType.CARTE_BANCAIRE: ["4111 1111 1111 1111", "5500 0000 0000 0004"],
+            PiiType.PLAQUE_IMMATRICULATION: ["AA-000-AA", "BB-111-BB"],
+            PiiType.PASSEPORT: ["00AA00000", "11BB11111"],
+            PiiType.PERMIS_CONDUIRE: ["000000000000", "111111111111"],
+            PiiType.NUMERO_ETUDIANT: ["202600000", "202600001"],
+            PiiType.ADRESSE_IP: ["192.168.1.1", "10.0.0.1"],
+            PiiType.COORDONNEES_GPS: ["48.8566, 2.3522", "45.7640, 4.8357"],
+            PiiType.ASSOCIATION: ["Association Solidarité Exemple", "Fondation Entraide"],
+            PiiType.PSEUDO: ["UserAnonyme", "CitoyenVirtuel"],
+            PiiType.NATIONALITE: ["Française", "Européenne"],
+            PiiType.DATE: ["01/01/2026", "15/02/2026"],
         }
 
     def apply(self, text: str, entities: list[PiiEntity]) -> RedactionResult:
@@ -135,17 +147,28 @@ class PseudonymizationStrategy(RedactionStrategy):
             return RedactionResult(text=text, replacements=0, mapping={})
 
         mapping: dict[str, str] = {}
+        used_pseudos: set[str] = set()
         index_tracker: dict[PiiType, int] = {}
 
-        # 1. Attribution d'un pseudonyme cohérent
+        # 1. Attribution d'un pseudonyme strictement unique et cohérent (GEN-1)
         for entity in entities:
             val = entity.get_text(text)
             if val not in mapping:
                 pool = self._fakes_pool.get(entity.pii_type, [f"Pseudo_{entity.pii_type.value}"])
                 idx = index_tracker.get(entity.pii_type, 0)
-                pseudo = pool[idx % len(pool)]
+                base = pool[idx % len(pool)]
+                cycle = idx // len(pool)
+
+                # Si le pool est épuisé par un grand nombre d'entités, suffixer pour garantir l'unicité
+                candidate = f"{base}-{cycle + 1}" if cycle > 0 else base
+                counter = 1
+                while candidate in used_pseudos:
+                    candidate = f"{base}-{cycle + counter}"
+                    counter += 1
+
                 index_tracker[entity.pii_type] = idx + 1
-                mapping[val] = pseudo
+                used_pseudos.add(candidate)
+                mapping[val] = candidate
 
         # 2. Substitution de la fin vers le début
         sorted_entities = sorted(entities, key=lambda e: e.start, reverse=True)
