@@ -97,7 +97,7 @@ def register(request: RegisterRequest):
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(exc),
+            detail="Impossible de finaliser l'inscription avec ces informations.",
         ) from exc
 
 

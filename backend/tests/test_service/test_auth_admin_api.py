@@ -217,3 +217,17 @@ def test_er3_2_require_authenticated_user_enforces_active_and_dynamic_role():
         with pytest.raises(HTTPException) as exc_info:
             require_authenticated_user(x_auth_token=token)
         assert exc_info.value.status_code == 401
+
+
+def test_er3_3_registration_duplicate_does_not_enumerate_account():
+    """L'échec d'inscription renvoie un message neutre ne révélant pas la présence du compte."""
+    with patch(
+        "src.controller.auth_controller.user_service.register",
+        side_effect=ValueError("Un compte existe déjà"),
+    ):
+        res = client.post(
+            "/auth/register",
+            json={"email": "agent@ensai.fr", "mdp_hash": "StrongPass123!"},
+        )
+        assert res.status_code == 400
+        assert res.json()["detail"] == "Impossible de finaliser l'inscription avec ces informations."

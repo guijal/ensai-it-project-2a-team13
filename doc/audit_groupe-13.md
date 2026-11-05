@@ -174,7 +174,8 @@ Le proxy LLM ouvert (exécution de tâches arbitraires) n'est pas présent : auc
 
 ### ER3-3 Énumération des comptes
 
-* **Gravité** : Moyenne. **Statut** : Confirmé.
+* **Gravité** : Moyenne. **Statut** : Corrigé.
+* **Correction apportée** : Harmonisation des retours d'inscription sans divulgation de l'existence de l'e-mail (`auth_controller.py`) et égalisation stricte du temps de réponse lors de l'authentification (`user_service.py`) par exécution d'une vérification PBKDF2 factice (`_DUMMY_PBKDF2_HASH`) lorsque l'adresse est inexistante ou inactive, supprimant le canal auxiliaire temporel (timing attack). Couvert par `test_er3_3_registration_duplicate_does_not_enumerate_account`.
 * **Localisation** : `user\\\_service.py:134-137` et `auth\\\_controller.py:97-101` (message « Un compte existe déjà pour l'adresse … » renvoyé en 400, sans authentification) ; `user\\\_service.py:69-76` (le hachage PBKDF2, long par conception, n'est calculé que si le compte existe).
 * **Constat** : l'inscription révèle explicitement l'existence d'une adresse. À la connexion, le message est unifié (bien), mais le temps de réponse diffère de plusieurs centaines de millisecondes selon que le compte existe.
 * **Scénario et impact** : constitution d'une liste d'agents de l'organisation, préalable au credential stuffing (réutilisation de mots de passe fuités ailleurs).

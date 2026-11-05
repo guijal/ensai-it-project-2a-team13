@@ -10,6 +10,10 @@ from utils.security import hash_password, is_legacy_password_hash, verify_passwo
 
 logger = logging.getLogger(__name__)
 
+# Precomputed dummy PBKDF2 hash to ensure constant-time response and prevent user enumeration (ER3-3)
+_DUMMY_PBKDF2_HASH = hash_password("dummy_password_for_timing_protection_123456")
+
+
 
 class UserService:
     """Service de gestion des utilisateurs et d'authentification."""
@@ -108,11 +112,13 @@ class UserService:
         """
         user = self.dao.get_by_email(email.strip().lower())
         if user is None or not user.actif:
-            logger.warning("Authentification rejetée pour %s (inconnu ou inactif)", email)
+            # Constant-time dummy verification to mitigate account enumeration via timing attacks (ER3-3, ER3-5)
+            verify_password(password, _DUMMY_PBKDF2_HASH)
+            logger.warning("Échec d'authentification (identifiants invalides ou compte inactif)")
             return None
 
         if not verify_password(password, user.mdp_hash):
-            logger.warning("Mot de passe incorrect pour %s", email)
+            logger.warning("Échec d'authentification (identifiants invalides ou compte inactif)")
             return None
 
         if is_legacy_password_hash(user.mdp_hash):
@@ -174,7 +180,7 @@ class UserService:
         email = email.strip().lower()
         existing = self.dao.get_by_email(email)
         if existing is not None:
-            raise ValueError(f"Un compte existe déjà pour l'adresse {email}")
+            raise ValueError("Un compte existe déjà avec ces informations.")
 
         final_hash = hash_password(password)
 
