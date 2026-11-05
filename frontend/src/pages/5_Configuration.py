@@ -40,7 +40,7 @@ except Exception as exc:
 
 active_model = backend_config.get("model", st.session_state.get("llm_model", "qwen3.5:2b"))
 active_url = backend_config.get("base_url", st.session_state.get("llm_base_url", "http://localhost:11434"))
-active_timeout = int(backend_config.get("timeout", st.session_state.get("llm_timeout", 30)))
+active_timeout = int(backend_config.get("timeout", st.session_state.get("llm_timeout", 90)))
 is_custom_cfg = backend_config.get("is_custom", False)
 
 if is_custom_cfg:

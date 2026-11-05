@@ -237,7 +237,13 @@ async def sanitize_document(request: SanitizeRequest, current_user=Depends(requi
             )
 
     # 2. Détection parallèle avec délai global et gestion du mode dégradé (GEN-3)
-    doc_timeout = float(os.getenv("DOCUMENT_PROCESSING_TIMEOUT", "60.0"))
+    user_cfg = detection_service.dao.get_by_user_id(request.user_id) if request.user_id else None
+    configured_llm_timeout = float(user_cfg.timeout) if user_cfg and user_cfg.timeout else float(os.getenv("LLM_TIMEOUT", "120.0"))
+    env_doc_timeout = os.getenv("DOCUMENT_PROCESSING_TIMEOUT")
+    if env_doc_timeout is not None:
+        doc_timeout = float(env_doc_timeout)
+    else:
+        doc_timeout = max(configured_llm_timeout + 15.0, 60.0)
     try:
         outcome = await asyncio.wait_for(
             detection_service.detect_async(text, method=request.detection_method, user_id=request.user_id),

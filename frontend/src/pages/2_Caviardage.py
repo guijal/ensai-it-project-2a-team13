@@ -441,8 +441,14 @@ if "last_caviardage_result" in st.session_state:
         with col_redacted:
             strategy_label = "Pseudonymes" if use_pseudonyms else "Balises"
             st.markdown(f"**Texte caviardé ({strategy_label}) :**")
+            active_key = f"red_res_{'pseudo' if use_pseudonyms else 'mask'}"
+            st.session_state[active_key] = txt_displayed
             st.text_area(
-                "Texte caviardé", value=txt_displayed, height=350, key="red_res"
+                "Texte caviardé",
+                value=txt_displayed,
+                height=350,
+                key=active_key,
+                disabled=True,
             )
 
     with tab_pii:
