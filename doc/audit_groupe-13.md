@@ -100,7 +100,8 @@ Le contrôle d'accès aux traitements (niveau objet et fonction) est traité en 
 
 ### ER2-1 Les clés d'API déchiffrées sont écrites en clair dans les journaux
 
-* **Gravité** : Élevée. **Statut** : Confirmé (reproduit localement).
+* **Gravité** : Élevée. **Statut** : Corrigé.
+* **Correction apportée** : Définition d'un `__repr__` personnalisé et sécurisé sur la dataclass `UserLlmConfig` qui masque systématiquement la clé d'API (`api_key='***'`). Extension du décorateur `@log` (`log_utils.py`) pour filtrer les valeurs de retour contenant des clés sensibles. Couvert par `test_er2_1_user_llm_config_repr_does_not_leak_key`.
 * **Localisation** : `backend/src/dao/user\\\_llm\\\_config\\\_dao.py:18-19, 44-45` (décorateur `@log`) ; `backend/src/utils/log\\\_utils.py:125-137` ; `business\\\_object/user\\\_llm\\\_config.py` (dataclass avec `api\\\_key`).
 * **Constat** : le décorateur `@log` journalise la valeur de retour des méthodes. `get\\\_by\\\_user\\\_id` et `upsert` retournent un `UserLlmConfig` dont le `repr` par défaut contient `api\\\_key='…'` en clair. Le masquage du décorateur ne porte que sur les noms d'arguments, pas sur les résultats. Chaque chargement de configuration (connexion, expiration du pool toutes les 30 minutes, modification) écrit la clé SSPCloud de l'utilisateur dans `backend/logs/backend.log`.
 * **Scénario et impact** : la clé est chiffrée en base (effort visible) mais en clair dans un fichier texte à côté. Quiconque lit les logs utilise le quota SSPCloud de chaque utilisateur, et le vôtre si une clé commune est enregistrée par ce chemin.

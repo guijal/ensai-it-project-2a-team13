@@ -123,3 +123,19 @@ def test_user_llm_config_dao_upsert_retains_key_when_masked():
 
             assert res.model == "mistral-8b"
             assert res.api_key == "real-secret-key-12345"
+
+
+def test_er2_1_user_llm_config_repr_does_not_leak_key():
+    """Vérifie que la représentation de UserLlmConfig ne fait pas fuiter la clé d'API (ER2-1)."""
+    cfg = UserLlmConfig(
+        id_utilisateur=42,
+        provider="SSPCloud",
+        base_url="https://llm.lab.sspcloud.fr",
+        model="mistral-7b",
+        api_key="sk-live-super-secret-key-12345",
+    )
+    repr_str = repr(cfg)
+    str_str = str(cfg)
+    assert "sk-live-super-secret-key-12345" not in repr_str
+    assert "sk-live-super-secret-key-12345" not in str_str
+    assert "api_key='***'" in repr_str

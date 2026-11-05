@@ -14,3 +14,15 @@ class UserLlmConfig:
     api_key: str | None = None
     id_config: int | None = None
     date_modification: datetime | None = None
+
+    def __repr__(self) -> str:
+        """Représentation sécurisée : ne jamais afficher la clé d'API en clair (ER2-1)."""
+        masked = "***" if self.api_key else "None"
+        return (
+            f"UserLlmConfig(id_utilisateur={self.id_utilisateur}, provider={self.provider!r}, "
+            f"base_url={self.base_url!r}, model={self.model!r}, timeout={self.timeout}, "
+            f"api_key={masked!r}, id_config={self.id_config})"
+        )
+
+    def __str__(self) -> str:
+        return self.__repr__()

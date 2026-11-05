@@ -122,12 +122,16 @@ def log(func):
         result = func(*args, **kwargs)
         logger.info(f"{indentation}{method_name}{args_tuple} - END")
 
-        # Shorten long output for readability
+        # Shorten long output for readability and sanitize sensitive keywords (ER2-1)
         if isinstance(result, list):
             result_str = str([str(item) for item in result[:3]])
             result_str += f" ... ({len(result)} elements)"
         elif isinstance(result, dict):
-            result_str = [(str(k), str(v)) for k, v in list(result.items())[:3]]
+            safe_items = [
+                (str(k), "*****" if any(kw in str(k).lower() for kw in SENSITIVE_KEYWORDS) else str(v))
+                for k, v in list(result.items())[:3]
+            ]
+            result_str = str(safe_items)
             result_str += f" ... ({len(result)} elements)"
         elif isinstance(result, str) and len(result) > 50:
             result_str = result[:50] + f" ... ({len(result)} characters)"
