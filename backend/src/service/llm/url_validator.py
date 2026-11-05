@@ -93,6 +93,23 @@ def validate_llm_url(base_url: str, is_admin: bool = False) -> None:
         # Ce n'est pas une adresse IP littérale (nom de domaine)
         pass
 
+    # 3b. Résolution DNS anti-SSRF (DNS rebinding vers IP privée ou métadonnées) (ER2-3)
+    if not is_loopback:
+        import socket
+        try:
+            resolved_addrs = socket.getaddrinfo(host, None)
+            for addr_info in resolved_addrs:
+                ip_str = addr_info[4][0]
+                resolved_ip = ipaddress.ip_address(ip_str)
+                if resolved_ip.is_loopback:
+                    raise ValueError(f"L'hôte {host} résout vers une adresse locale privée ({ip_str}) non autorisée.")
+                if resolved_ip.is_private or resolved_ip.is_link_local or resolved_ip.is_reserved:
+                    raise ValueError(f"L'hôte {host} résout vers une adresse réseau privée LAN ({ip_str}) non autorisée.")
+                if ip_str in CLOUD_METADATA_HOSTS:
+                    raise ValueError(f"L'hôte {host} résout vers une adresse de métadonnées cloud ({ip_str}).")
+        except socket.gaierror:
+            pass
+
     # Si c'est du loopback (Ollama local), vérifier le port pour éviter le scan de ports (ex: Postgres 5432)
     if is_loopback:
         port = parsed.port or 80

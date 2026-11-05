@@ -120,7 +120,8 @@ Le contrôle d'accès aux traitements (niveau objet et fonction) est traité en 
 
 ### ER2-3 Sonde d'URL arbitraire (SSRF) ouverte à tout utilisateur
 
-* **Gravité** : Moyenne. **Statut** : Confirmé.
+* **Gravité** : Moyenne. **Statut** : Corrigé.
+* **Correction apportée** : La sonde `GET /api/v1/config/llm?base_url=...` valide obligatoirement l'URL fournie via `validate_llm_url` et renvoie une erreur HTTP 400 pour tout hôte non autorisé sans émettre de requête sortante. Ajout d'une résolution DNS dans `url_validator.py` neutralisant le rebinding DNS vers des adresses LAN privées ou de métadonnées. Couvert par `test_er1_3_sovereign_host_whitelist_enforcement`.
 * **Localisation** : `redaction\\\_controller.py:344-369` (paramètre `base\\\_url` de `GET /api/v1/config/llm`) ; `llm\\\_client.py:158-177, 239-263`.
 * **Constat** : la route construit un client sur l'URL fournie et interroge `<url>/models` depuis le serveur, sans passer par `validate\\\_llm\\\_url`. Seule la liste noire commerciale s'applique. La réponse renvoie les identifiants listés et l'état de disponibilité. Pour `POST /config/llm`, le validateur rejette les IP privées écrites en clair mais pas un nom de domaine qui y résout, ni d'autres notations d'adresse.
 * **Scénario et impact** : un utilisateur authentifié cartographie le réseau interne du serveur (ports ouverts, services répondant en JSON) ou atteint un service accessible uniquement depuis le serveur. La clé d'API globale n'est pas envoyée par cette route (le client est créé sans clé), ce qui limite l'impact ; en revanche la clé personnelle est bien envoyée à l'hôte choisi via `POST /config/llm`.

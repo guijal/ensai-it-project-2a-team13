@@ -356,9 +356,12 @@ async def get_llm_configuration(
     if base_url:
         from src.service.llm.url_validator import validate_llm_url
         from src.service.llm.llm_client import LlmClient
+        is_admin = (current_user.role == "administrateur")
         try:
-            is_admin = (current_user.role == "administrateur")
             validate_llm_url(base_url, is_admin=is_admin)
+        except ValueError as val_err:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(val_err)) from val_err
+        try:
             probe_client = LlmClient(base_url=base_url)
             models = probe_client.list_models()
             is_avail = probe_client.is_available()

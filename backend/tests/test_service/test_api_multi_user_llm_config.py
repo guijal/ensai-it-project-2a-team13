@@ -146,11 +146,10 @@ def test_er1_3_sovereign_host_whitelist_enforcement():
     assert res_commercial.status_code == 400
     assert "fournisseur commercial tiers non souverain" in res_commercial.json()["detail"]
 
-    # 3. Sonde GET protégée contre SSRF arbitraire
+    # 3. Sonde GET protégée contre SSRF arbitraire (ER2-3)
     res_probe_untrusted = client.get(
         "/api/v1/config/llm?base_url=https://unknown-thirdparty-relay.com/v1",
         headers={"X-Auth-Token": token_user},
     )
-    # L'hôte non approuvé n'est pas sondé pour un utilisateur standard
-    assert res_probe_untrusted.status_code == 200
-    assert res_probe_untrusted.json()["base_url"] != "https://unknown-thirdparty-relay.com/v1"
+    assert res_probe_untrusted.status_code == 400
+    assert "Hôte non souverain" in res_probe_untrusted.json()["detail"]
