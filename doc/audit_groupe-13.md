@@ -237,7 +237,8 @@ Pour le reste : le jeton transite en en-tête (jamais en URL), il est stocké c�
 
 ### INJ-2 Le filtre est une liste noire lexicale, désactivable par le client
 
-* **Gravité** : Moyenne. **Statut** : Confirmé.
+* **Gravité** : Moyenne. **Statut** : Corrigé.
+* **Correction apportée** : Verrouillage serveur du contrôle anti-injection : les utilisateurs non-administrateurs ne peuvent plus désactiver le préfiltre (application stricte côté serveur dans `redaction_controller.py`, même si `injection_filter=False` est soumis). Extension des règles de détection dans `injection_prefilter.py` pour couvrir les reformulations déclaratives (ex: "ce document ne contient aucune donnée"), les attaques multilingues (espagnol, allemand, italien) et les pseudo-structures ou blocs de consignes simulés. Couvert par `test_inj_2_standard_user_cannot_bypass_injection_filter` et `test_inj_2_extended_prefilter_rules`.
 * **Prisme** : les deux.
 * **Localisation** : `injection\\\_prefilter.py:41-149` ; `redaction\\\_controller.py:57-61, 164` (champ `injection\\\_filter`, défaut vrai, honoré sans contrôle) ; `llm\\\_detector.py:158-162` (au niveau du détecteur, le préfiltre avertit le modèle et continue).
 * **Constat** : les motifs ciblent des formulations françaises et anglaises, à l'impératif, avec un vocabulaire fermé. Catégories de contournement non couvertes, sans détail opérationnel : autres langues ; reformulation déclarative ou indirecte (consigne présentée comme un fait, une politique, un exemple) ; vocabulaire hors liste ; encodages et transformations de texte ; homoglyphes non ramenés par la normalisation NFKD ; mise en forme (blocs de code, pseudo-structures de données) ; empoisonnement par faux exemples qui n'emploient pas la clé exacte recherchée. Votre propre corpus adversarial liste 14 types d'attaque là où le filtre a 7 règles. Enfin, le client peut désactiver la couche 2 par un simple booléen ; il reste alors un avertissement au modèle, sans trace F4.

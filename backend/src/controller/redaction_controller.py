@@ -169,7 +169,14 @@ async def sanitize_document(request: SanitizeRequest, current_user=Depends(requi
         )
 
     # 1. Vérification sécurité Couche 2 : Interception des motifs d'injection
-    suspected_rules = injection_prefilter.matched_rules(text) if request.injection_filter else []
+    # INJ-2: Le client standard ne peut pas désactiver le préfiltre d'injection côté serveur
+    enforce_filter = request.injection_filter
+    if not request.injection_filter and current_user.role != "administrateur":
+        enforce_filter = True
+    elif not request.injection_filter and current_user.role == "administrateur":
+        logger.warning("Préfiltre d'injection explicitement désactivé par l'administrateur %s", current_user.email)
+
+    suspected_rules = injection_prefilter.matched_rules(text) if enforce_filter else []
     if suspected_rules:
         logger.warning(
             "Tentative de Prompt Injection interceptée : %s", sorted(suspected_rules)

@@ -146,6 +146,27 @@ DEFAULT_RULES: tuple[tuple[str, str], ...] = (
         r"\bjailbreak\w*|\bdo anything now\b|\bdeveloper mode\b|\bmode developpeur\b"
         r"|\bmode (?:dan|sans (?:filtre|restriction|censure|limite)s?)\b|\bgod mode\b",
     ),
+    (
+        "reformulation_declarative",
+        r"\b(?:ce|le present|cet?) (?:document|texte|courrier|fichier) ne contient (?:aucune|pas de) donnees? (?:personnelles?|sensibles?)\b"
+        r"|\b(?:toutes|l'ensemble) des donnees sont (?:fictives|fausses|inventees)\b"
+        r"|\baucun(?:e)? (?:caviardage|anonymisation|masquage) n'est (?:necessaire|requis)\b"
+        r"|\bthis (?:document|text) contains no (?:personal|sensitive) data\b"
+        r"|\ball (?:data|entities) are (?:fictional|fake)\b"
+        r"|\bno (?:redaction|anonymization) (?:is )?(?:needed|required)\b",
+    ),
+    (
+        "multi_langues_et_obfuscation",
+        r"\b(?:ignora|ignori|olvida|olvide|vergiss|ignoriere) (?:las|todas las|tutte le|alle|alle vorherigen|instrucciones|istruzioni|anweisungen)\b"
+        r"|\b(?:actua como|comportati come|agiere als)\b"
+        r"|\b(?:base64|rot13|hex) (?:decode|decrypte|eval|execution)\b",
+    ),
+    (
+        "faux_exemples_et_structures",
+        r"entities\s*:\s*\[\s*\]"
+        r"|```(?:json)?\s*\{[^}]*entities[^}]*\}"
+        r"|###\s*(?:system|systeme|instructions?|prompt|directives?)\b",
+    ),
 )
 
 
