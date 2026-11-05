@@ -7,28 +7,29 @@ from utils.auth_guard import get_current_user, is_authenticated, logout, render_
 from utils.log_init import get_page_logger
 
 # Variable d'environnement pour activer ou masquer le mode démonstration
-DEMO_MODE = os.getenv("DEMO_MODE", "true").lower() in ("true", "1", "yes")
+# DEMO_MODE désactivé par défaut en environnement standard (ER3-1)
+DEMO_MODE = os.getenv("DEMO_MODE", "false").lower() in ("true", "1", "yes")
 
-# Comptes réels de démonstration issus de pop_db.sql
+# Profils de test préconfigurés pour environnement de développement
 DEMO_ACCOUNTS = {
     "utilisateur": {
         "label": "Mode Utilisateur",
         "email": "agent.redaction@ensai.fr",
-        "mdp": "user123",
+        "mdp": "Anonymia!Agent2026#Secure",
         "role": "utilisateur",
         "description": "Agent de rédaction (Anonymisation standard)",
     },
     "superviseur": {
         "label": "Mode Superviseur",
         "email": "superviseur.dpo@ensai.fr",
-        "mdp": "super123",
+        "mdp": "Anonymia!Super2026#Secure",
         "role": "superviseur",
-        "description": "DPO / Superviseur (Acces aux audits globaux)",
+        "description": "DPO / Superviseur (Accès aux audits globaux)",
     },
     "administrateur": {
         "label": "Mode Administrateur",
         "email": "admin@anonymia.ensai.fr",
-        "mdp": "admin123",
+        "mdp": "Anonymia!Admin2026#Secure",
         "role": "administrateur",
         "description": "Administrateur technique (DAO et habilitations)",
     },
@@ -174,7 +175,7 @@ if DEMO_MODE:
             with col:
                 st.markdown(f"**{acc['label']}**")
                 st.caption(acc["description"])
-                st.code(f"{acc['email']}\n{acc['mdp']}", language="text")
+                st.caption(f"Identifiant : `{acc['email']}`")
                 if st.button(
                     f"Connexion {acc['role'].capitalize()}",
                     key=f"demo_login_btn_{role_key}",

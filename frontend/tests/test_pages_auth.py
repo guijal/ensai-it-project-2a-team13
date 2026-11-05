@@ -83,29 +83,30 @@ def test_auth_page_login_success():
 
 def test_auth_page_demo_login_calls_real_api():
     """La connexion rapide démo effectue un appel API réel avec les identifiants de pop_db.sql."""
-    at = AppTest.from_file(AUTH_PAGE_PATH, default_timeout=10)
-    at.run()
+    with patch.dict(os.environ, {"DEMO_MODE": "true"}):
+        at = AppTest.from_file(AUTH_PAGE_PATH, default_timeout=10)
+        at.run()
 
-    demo_btn = next((b for b in at.button if "Connexion Administrateur" in b.label), None)
-    assert demo_btn is not None
+        demo_btn = next((b for b in at.button if "Connexion Administrateur" in b.label), None)
+        assert demo_btn is not None
 
-    mock_resp = {
-        "status_code": 200,
-        "data": {
-            "access_token": "token_demo_admin",
-            "role": "administrateur",
-            "user_id": 1,
-            "prenom": "Admin",
-            "nom": "Principal",
-            "organisation": "DSI ENSAI",
-        },
-    }
-    with patch("utils.api_client.api_client.post", return_value=mock_resp) as mock_post:
-        demo_btn.click().run()
-        mock_post.assert_called_with(
-            "/auth/login",
-            json={"email": "admin@anonymia.ensai.fr", "password": "admin123"},
-        )
+        mock_resp = {
+            "status_code": 200,
+            "data": {
+                "access_token": "token_demo_admin",
+                "role": "administrateur",
+                "user_id": 1,
+                "prenom": "Admin",
+                "nom": "Principal",
+                "organisation": "DSI ENSAI",
+            },
+        }
+        with patch("utils.api_client.api_client.post", return_value=mock_resp) as mock_post:
+            demo_btn.click().run()
+            mock_post.assert_called_with(
+                "/auth/login",
+                json={"email": "admin@anonymia.ensai.fr", "password": "Anonymia!Admin2026#Secure"},
+            )
 
     assert not at.exception
     assert at.session_state["access_token"] == "token_demo_admin"
@@ -181,19 +182,20 @@ def test_auth_page_login_rejected_and_server_error():
 
 def test_auth_page_demo_login_failure_is_reported():
     """Un échec du raccourci démo reste visible et ne crée pas de session."""
-    at = AppTest.from_file(AUTH_PAGE_PATH, default_timeout=10)
-    at.run()
-    demo = next(button for button in at.button if "Connexion Administrateur" in button.label)
+    with patch.dict(os.environ, {"DEMO_MODE": "true"}):
+        at = AppTest.from_file(AUTH_PAGE_PATH, default_timeout=10)
+        at.run()
+        demo = next(button for button in at.button if "Connexion Administrateur" in button.label)
 
-    with patch(
-        "utils.api_client.api_client.post",
-        return_value={"status_code": 503, "data": {"detail": "backend offline"}},
-    ):
-        demo.click().run()
+        with patch(
+            "utils.api_client.api_client.post",
+            return_value={"status_code": 503, "data": {"detail": "backend offline"}},
+        ):
+            demo.click().run()
 
-    assert not at.exception
-    assert "access_token" not in at.session_state
-    assert any("backend offline" in str(error.value) for error in at.error)
+        assert not at.exception
+        assert "access_token" not in at.session_state
+        assert any("backend offline" in str(error.value) for error in at.error)
 
 
 def test_auth_page_registration_password_mismatch_does_not_call_api():

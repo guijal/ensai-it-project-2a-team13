@@ -80,7 +80,7 @@ def test_auth_register_api_duplicate():
     ):
         res = client.post(
             "/auth/register",
-            json={"email": "existant@ensai.fr", "mdp_hash": "pwd"},
+            json={"email": "existant@ensai.fr", "mdp_hash": "password123"},
         )
         assert res.status_code == 400
 

@@ -1,30 +1,25 @@
 -- Jeu de données de démonstration, chargé après init_db.sql.
 
 -- ============================================================================
--- Utilisateurs de démonstration
--- Mots de passe hashés SHA-256 (sans sel) :
---   admin123  -> 240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9
---   super123  -> 4e4c56e4a15f89f05c2f4c72613da2a18c9665d4f0d6acce16415eb06f9be776
---   user123   -> e606e38b0d8c19b24cf0ee3808183162ea7cd63ff7912dbb22b5e803286b4446
---   ancien    -> d2f92d9b73585f972a9329c913400cbca3e530962039d90950e8d35f983b399c
+-- Utilisateurs de démonstration (Hashes sécurisés PBKDF2-HMAC-SHA256, 600 000 itérations, ER3-1)
 -- ============================================================================
 
 INSERT INTO utilisateur (email, mdp_hash, prenom, nom, role, organisation, actif)
 VALUES
     ('admin@anonymia.ensai.fr',
-     '240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9',
+     'pbkdf2_sha256$600000$26cb9faad4c748ce85c254e20348a0d1$cbbcbb5deb3c1a9870ac232bafa8c4ea442e409aeddf9a28e2d9be7b6ff11b37',
      'Admin', 'Principal', 'administrateur', 'DSI ENSAI', TRUE),
 
     ('superviseur.dpo@ensai.fr',
-     '4e4c56e4a15f89f05c2f4c72613da2a18c9665d4f0d6acce16415eb06f9be776',
+     'pbkdf2_sha256$600000$673f4d8344fedf9edc3badb216f88a11$5b3171b05e05931b208c3b8a5295452aa70c891657d1884cca4fd0decf7222ca',
      'Alexandre', 'Durand', 'superviseur', 'Direction DPO', TRUE),
 
     ('agent.redaction@ensai.fr',
-     'e606e38b0d8c19b24cf0ee3808183162ea7cd63ff7912dbb22b5e803286b4446',
+     'pbkdf2_sha256$600000$11ce5d2cc7952fc6b4d6dc9c49a5b2d5$8f5d06aa94cabfb54c3482093eb161c80fc7f42c63f4d44b530edafa1530ab56',
      'Camille', 'Martin', 'utilisateur', 'ENSAI Admin', TRUE),
 
     ('ancien.collaborateur@ensai.fr',
-     'd2f92d9b73585f972a9329c913400cbca3e530962039d90950e8d35f983b399c',
+     'pbkdf2_sha256$600000$85ef6946b15dae08f199a33a794f1e91$21983848190bb4e595ed7ac27d645d3147c377f373312a3c71f9e919ab612640',
      'Paul', 'Lefevre', 'utilisateur', 'ENSAI Admin', FALSE);
 
 -- ============================================================================

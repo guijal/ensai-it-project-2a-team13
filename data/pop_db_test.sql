@@ -3,15 +3,15 @@
 INSERT INTO utilisateur (email, mdp_hash, prenom, nom, role, organisation, actif)
 VALUES
     ('test.admin@anonymia.local',
-     '240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9',
+     'pbkdf2_sha256$600000$26cb9faad4c748ce85c254e20348a0d1$cbbcbb5deb3c1a9870ac232bafa8c4ea442e409aeddf9a28e2d9be7b6ff11b37',
      'Test', 'Admin', 'administrateur', 'Test Org', TRUE),
 
     ('test.user@anonymia.local',
-     'e606e38b0d8c19b24cf0ee3808183162ea7cd63ff7912dbb22b5e803286b4446',
+     'pbkdf2_sha256$600000$11ce5d2cc7952fc6b4d6dc9c49a5b2d5$8f5d06aa94cabfb54c3482093eb161c80fc7f42c63f4d44b530edafa1530ab56',
      'Test', 'User', 'utilisateur', 'Test Org', TRUE),
 
     ('test.inactif@anonymia.local',
-     'd2f92d9b73585f972a9329c913400cbca3e530962039d90950e8d35f983b399c',
+     'pbkdf2_sha256$600000$85ef6946b15dae08f199a33a794f1e91$21983848190bb4e595ed7ac27d645d3147c377f373312a3c71f9e919ab612640',
      'Test', 'Inactif', 'utilisateur', 'Test Org', FALSE);
 
 INSERT INTO audit_log
