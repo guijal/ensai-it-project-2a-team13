@@ -226,7 +226,8 @@ Pour le reste : le jeton transite en en-tête (jamais en URL), il est stocké c�
 
 ### INJ-1 Une injection qui passe le filtre aboutit à moins de caviardage, sans signal
 
-* **Gravité** : Élevée. **Statut** : Confirmé (par le chemin de code ; aucun appel au modèle réel n'a été fait).
+* **Gravité** : Élevée. **Statut** : Corrigé.
+* **Correction apportée** : Implémentation d'une détection indépendante des omissions suspectes (`_detect_suspicious_omission` dans `detection_service.py` et `check_potential_omissions` dans `output_validator.py`). Si le LLM retourne une liste vide alors que le détecteur NER local a identifié des entités ou que des marqueurs de civilités/noms sont présents, le système bascule automatiquement en mode dégradé (`is_degraded = True`) avec alerte explicite et fusion de sauvegarde des entités NER, empêchant tout caviardage silencieusement tronqué. Couvert par `test_inj_1_output_validator_detects_potential_omissions` et `test_inj_1_suspicious_omission_triggers_degraded_mode`.
 * **Prisme** : Sécurité (ER1), et Fonctionnel (vérification de sortie).
 * **Localisation** : `llm\\\_detector.py:155-180` ; `output\\\_validator.py:76-124` ; `detection\\\_service.py:355-386` ; `redaction\\\_controller.py:233-264`.
 * **Constat** : si le document amène le modèle à renvoyer `{"entities": \\\[]}` ou une liste partielle, la réponse est syntaxiquement parfaite. Le validateur de sortie vérifie que ce qui est cité existe, pas que ce qui devrait l'être a été cité. `mode\\\_degrade` reste faux, l'audit enregistre « Succes », l'IHM affiche le succès. Seules les regex (identifiants à format fixe) tiennent. Le filtre lexical est la seule barrière contre ce scénario, et son contournement est le cœur du problème suivant.

@@ -389,3 +389,25 @@ def test_er2_4_bounded_consumption_and_validation():
         json={"email": "not-an-email", "mdp_hash": "mot_de_passe_valide"},
     )
     assert res_invalid_email.status_code == 422
+
+
+@pytest.mark.anyio
+async def test_inj_1_suspicious_omission_triggers_degraded_mode():
+    """Une omission suspecte par le LLM bascule le statut en mode dégradé avec alerte explicite (INJ-1)."""
+    from src.service.detection_service import DetectionService
+    from src.business_object.pii_entity import PiiEntity
+    from src.business_object.pii_type import PiiType
+    from unittest.mock import MagicMock, patch
+
+    ds = DetectionService()
+    mock_llm = MagicMock()
+    mock_llm.name = "LlmDetector"
+    mock_llm.is_available.return_value = True
+    mock_llm.detect.return_value = []
+
+    mock_ner_entity = PiiEntity(14, 23, PiiType.NOM, 0.95, "NerDetector")
+    with patch.object(ds, "_resolve_llm_detector", return_value=mock_llm), \
+         patch.object(ds, "_detect_ner", return_value=([mock_ner_entity], None)):
+        outcome = await ds.detect_async("Le dossier de M. Dupont contient des données.", method="hybrid")
+        assert outcome.is_degraded is True
+        assert "Suspicion d'omission LLM" in outcome.degraded_reason

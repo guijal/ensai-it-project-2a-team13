@@ -17,6 +17,7 @@ Les rejets sont journalisés par motif et par nombre, jamais par contenu.
 
 import logging
 import unicodedata
+import re
 from collections import Counter
 from collections.abc import Iterable
 
@@ -103,6 +104,23 @@ class OutputValidator:
                 dict(rejected),
             )
         return kept
+
+    def check_potential_omissions(self, text: str, kept_entities: list[PiiEntity]) -> list[str]:
+        """Détecte d'éventuelles omissions suspectes dans la sortie validée (INJ-1)."""
+        warnings: list[str] = []
+        civility_pattern = re.compile(
+            r"\b(M\.|Mme|Mlle|Monsieur|Madame|Docteur|Dr)\s+([A-ZÀ-ÖØ-ß][a-zà-öø-ÿ]+)",
+            re.UNICODE,
+        )
+        for match in civility_pattern.finditer(text):
+            start, end = match.span()
+            covered = any(
+                (e.start <= start and e.end >= end) or (start <= e.start < end)
+                for e in kept_entities
+            )
+            if not covered:
+                warnings.append(f"Civilité et nom potentiel '{match.group()}' non détectés par le modèle.")
+        return warnings
 
     def _rejection_reason(self, text: str, entity: PiiEntity) -> str | None:
         """Motif du rejet d'une entité, ou None si elle est valide."""

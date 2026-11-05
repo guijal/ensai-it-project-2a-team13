@@ -1,4 +1,5 @@
 import asyncio
+import re
 import logging
 from dataclasses import dataclass, field
 
@@ -218,6 +219,13 @@ class DetectionService:
                     is_degraded = True
                     degraded_reason = str(e)
 
+            if not is_degraded:
+                suspicious, reason = self._detect_suspicious_omission(text, llm_entities, [], regex_entities)
+                if suspicious:
+                    is_degraded = True
+                    degraded_reason = reason
+                    logger.warning("Alerte INJ-1 - %s", reason)
+
             merged_entities = self._merge_entities(regex_entities, llm_entities, [])
             return DetectionOutcome(
                 entities=merged_entities,
@@ -257,7 +265,7 @@ class DetectionService:
 
         # 3. Détection NER, si elle est configurée : elle complète le LLM ou le relaie
         ner_entities, ner_failure = self._detect_ner(text)
-        if ner_failure is None:
+        if ner_failure is None and self.ner_detector is not None:
             detectors_used.append(self.ner_detector.name)
 
         # 4. Fusion et résolution des chevauchements
@@ -325,6 +333,13 @@ class DetectionService:
                 is_degraded = True
                 degraded_reason = str(llm_res)
 
+            if not is_degraded:
+                suspicious, reason = self._detect_suspicious_omission(text, llm_entities, [], regex_entities)
+                if suspicious:
+                    is_degraded = True
+                    degraded_reason = reason
+                    logger.warning("Alerte INJ-1 - %s", reason)
+
             merged_entities = self._merge_entities(regex_entities, llm_entities, [])
             return DetectionOutcome(
                 entities=merged_entities,
@@ -375,8 +390,15 @@ class DetectionService:
             degraded_reason = str(llm_res)
 
         ner_entities, ner_failure = ner_res if isinstance(ner_res, tuple) else ([], str(ner_res))
-        if ner_failure is None:
+        if ner_failure is None and self.ner_detector is not None:
             detectors_used.append(self.ner_detector.name)
+
+        if not is_degraded:
+            suspicious, reason = self._detect_suspicious_omission(text, llm_entities, ner_entities, regex_entities)
+            if suspicious:
+                is_degraded = True
+                degraded_reason = reason
+                logger.warning("Alerte INJ-1 - %s", reason)
 
         merged_entities = self._merge_entities(regex_entities, llm_entities, ner_entities)
         return DetectionOutcome(
@@ -385,6 +407,23 @@ class DetectionService:
             is_degraded=is_degraded,
             degraded_reason=degraded_reason,
         )
+
+    def _detect_suspicious_omission(
+        self, text: str, llm_entities: list[PiiEntity], ner_entities: list[PiiEntity], regex_entities: list[PiiEntity]
+    ) -> tuple[bool, str | None]:
+        """
+        Détecte une omission suspecte par le LLM (INJ-1).
+        Compare la sortie du LLM avec les détecteurs indépendants (NER, regex, heuristiques de civilité).
+        """
+        if not llm_entities and ner_entities:
+            return True, f"Suspicion d'omission LLM : {len(ner_entities)} entité(s) détectée(s) par le NER local mais 0 par le LLM."
+
+        civility_pattern = re.compile(r"\b(M\.|Mme|Mlle|Monsieur|Madame|Docteur|Dr)\s+[A-ZÀ-ÖØ-ß][a-zà-öø-ÿ]+", re.UNICODE)
+        matches = list(civility_pattern.finditer(text))
+        if matches and not llm_entities:
+            return True, f"Suspicion d'omission LLM : {len(matches)} civilité(s) détectée(s) dans le texte mais aucune entité retournée par le LLM."
+
+        return False, None
 
     def _detect_ner(self, text: str) -> tuple[list[PiiEntity], str | None]:
         """
@@ -415,7 +454,7 @@ class DetectionService:
         pas pu servir."""
         ner_entities, ner_failure = ner_result
         detectors_used = [self.regex_detector.name]
-        if ner_failure is None:
+        if ner_failure is None and self.ner_detector is not None:
             detectors_used.append(self.ner_detector.name)
         else:
             logger.warning("Détecteur NER indisponible, mode dégradé (Regex seul) : %s", ner_failure)

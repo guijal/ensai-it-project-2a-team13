@@ -73,3 +73,12 @@ def test_rejets_journalises_par_motif_sans_contenu(caplog):
     assert "type_non_autorise" in caplog.text
     assert "Claire" not in caplog.text
     assert "Mme" not in caplog.text
+
+
+def test_inj_1_output_validator_detects_potential_omissions():
+    """Le validateur de sortie signale les civilités et noms évidents omis par le modèle (INJ-1)."""
+    validator = OutputValidator()
+    text = "Le dossier de M. Martin est en cours de traitement."
+    warnings = validator.check_potential_omissions(text, [])
+    assert len(warnings) == 1
+    assert "M. Martin" in warnings[0]
