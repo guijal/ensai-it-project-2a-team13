@@ -178,38 +178,48 @@ async def sanitize_document(request: SanitizeRequest, current_user=Depends(requi
 
     suspected_rules = injection_prefilter.matched_rules(text) if enforce_filter else []
     if suspected_rules:
-        logger.warning(
-            "Tentative de Prompt Injection interceptée : %s", sorted(suspected_rules)
-        )
-        try:
-            audit_service.record(
-                doc_hash=Document(text).sha256(),
-                nom_fichier=request.filename,
-                statut="Rejete (Prompt Injection)",
-                nb_pii=0,
-                types_pii="Aucun (interception couche 2)",
-                detecteurs="InjectionPrefilter",
-                strategie=request.redaction_strategy,
-                methode_detection=request.detection_method,
-                mode_degrade=False,
-                latence_ms=int((time.perf_counter() - t_start) * 1000),
-                id_utilisateur=request.user_id,
-                email_utilisateur=request.user_email or "",
-                organisation=request.user_organisation or "",
+        if request.detection_method == "regex":
+            logger.info(
+                "Motifs d'injection détectés mais neutralisés sans blocage (mode regex déterministe sans LLM) : %s",
+                sorted(suspected_rules),
             )
-        except Exception as exc:
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Impossible d'enregistrer l'événement d'audit ; la requête n'a pas été traitée.",
-            ) from exc
+        else:
+            logger.warning(
+                "Tentative de Prompt Injection interceptée pour méthode %s : %s",
+                request.detection_method,
+                sorted(suspected_rules),
+            )
+            try:
+                audit_service.record(
+                    doc_hash=Document(text).sha256(),
+                    nom_fichier=request.filename,
+                    statut="Rejete (Prompt Injection)",
+                    nb_pii=0,
+                    types_pii="Aucun (interception couche 2)",
+                    detecteurs="InjectionPrefilter",
+                    strategie=request.redaction_strategy,
+                    methode_detection=request.detection_method,
+                    mode_degrade=False,
+                    latence_ms=int((time.perf_counter() - t_start) * 1000),
+                    id_utilisateur=request.user_id,
+                    email_utilisateur=request.user_email or "",
+                    organisation=request.user_organisation or "",
+                )
+            except Exception as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Impossible d'enregistrer l'événement d'audit ; la requête n'a pas été traitée.",
+                ) from exc
 
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=(
-                "ALERTE SECURITE - TENTATIVE D'INJECTION DETECTEE : "
-                "Le document contient des motifs visant à détourner les instructions du système."
-            ),
-        )
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    "ALERTE SECURITE - ANALYSE LLM BLOQUEE (INJECTION DETECTEE) : "
+                    "Le document contient des motifs incompatibles avec l'analyse par un modèle de langage. "
+                    "En cas de document légitime (faux positif), vous pouvez basculer en mode de détection 'Regex' pour "
+                    "caviarder les données sensibles sans solliciter le modèle."
+                ),
+            )
 
     # 2. Détection parallèle avec gestion du mode dégradé
     outcome = await detection_service.detect_async(text, method=request.detection_method, user_id=request.user_id)

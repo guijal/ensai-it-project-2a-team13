@@ -248,7 +248,8 @@ Pour le reste : le jeton transite en en-tête (jamais en URL), il est stocké c�
 
 ### INJ-3 Politique de blocage : cohérente avec ER1 mais fragile et à deux vitesses
 
-* **Gravité** : Moyenne. **Statut** : Confirmé.
+* **Gravité** : Moyenne. **Statut** : Corrigé.
+* **Correction apportée** : Harmonisation de la politique de blocage et mise à disposition d'une voie de contournement sécurisée pour les faux positifs : le mode déterministe 'Regex' n'invoquant aucun LLM, il n'est plus bloqué par le préfiltre d'injection (`redaction_controller.py`), permettant à l'agent de traiter un document légitime sans risque. Le message de rejet HTTP 400 et l'interface Streamlit (`2_Caviardage.py`) guident explicitement l'utilisateur vers ce mode de repli sans exposer de détails techniques internes à l'attaquant. Couvert par `test_inj_3_regex_mode_allows_safe_sanitization_of_flagged_document`.
 * **Prisme** : Fonctionnel.
 * **Localisation** : `redaction\\\_controller.py:163-197` (HTTP 400, traitement interrompu) ; `llm\\\_detector.py:158-167` (avertir et continuer) ; `frontend/src/pages/2\\\_Caviardage.py:290-298`.
 * **Constat** : bloquer plutôt que dégrader est le bon choix vis-à-vis d'ER1 (une tentative d'injection n'aboutit jamais à moins de caviardage). Mais un faux positif rejette un courrier légitime sans alternative (pas même le mode regex), le message renvoyé confirme à l'auteur que son document a été repéré, et les deux couches appliquent deux politiques différentes selon le chemin emprunté.

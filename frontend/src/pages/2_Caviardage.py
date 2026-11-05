@@ -288,11 +288,16 @@ if submit_btn:
                 is_degraded = bool(result_data.get("mode_degrade", False))
                 degraded_reason = result_data.get("degraded_reason")
             elif response.get("status_code") == 400:
-                # Alerte de securite : le backend a rejete le document (couche 2)
+                # Alerte de sécurité : le backend a rejeté le document pour l'analyse LLM (couche 2) (INJ-3)
                 st.error(
-                    "**ALERTE SECURITE - TENTATIVE D'INJECTION DETECTEE (Couche 2/3)**\n\n"
-                    "Le document soumis contient des motifs suspects visant à detourner les instructions du modèle "
-                    "(*Prompt Injection*). Le traitement a été bloqué pour proteger l'integrité du système."
+                    "**ALERTE SECURITE - ANALYSE LLM BLOQUÉE (Couche 2/3)**\n\n"
+                    "Le document soumis contient des motifs incompatibles avec le traitement par modèle de langage (*Prompt Injection*). "
+                    "L'appel au modèle a été interrompu par précaution."
+                )
+                st.info(
+                    "💡 **Alternative pour document légitime (faux positif) :** "
+                    "Vous pouvez sélectionner la méthode **Expressions régulières (Regex)** "
+                    "dans les paramètres ci-dessus pour anonymiser ce document de manière déterministe sans faire appel au LLM."
                 )
                 logger.warning(f"Prompt injection intercepted for doc {doc_hash[:8]}")
                 st.stop()
