@@ -26,6 +26,28 @@ st.markdown(
 
 st.markdown("---")
 
+# Injection CSS globale pour garantir que le texte reste net, sombre et lisible (évite tout effet grisé / disabled)
+st.markdown(
+    """
+    <style>
+    .stTextArea textarea {
+        color: #0f172a !important;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+        font-size: 0.95rem !important;
+        line-height: 1.6 !important;
+    }
+    .stTextArea textarea:disabled {
+        color: #0f172a !important;
+        -webkit-text-fill-color: #0f172a !important;
+        background-color: #f8fafc !important;
+        opacity: 1 !important;
+        cursor: text !important;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 # Libelle affiche -> valeur attendue par l'API (champ detection_method)
 DETECTION_METHODS = {
     "Hybride (Regex + LLM + NER)": "hybrid",
@@ -38,46 +60,97 @@ DETECTION_METHODS = {
 # Configuration des styles par thématique
 THEMATIC_STYLES = {
     "Identite": {
-        "types": {"PERSON", "PRENOM", "NOM", "DATE_NAISSANCE", "SEXE", "NATIONALITE", "PUBLIC_FIGURE", "RELATIVE"},
-        "bg": "#dbeafe", "border": "#3b82f6", "text": "#1e40af", "label": "🔵 Identité",
+        "types": {
+            "PERSON",
+            "PRENOM",
+            "NOM",
+            "DATE_NAISSANCE",
+            "SEXE",
+            "NATIONALITE",
+            "PUBLIC_FIGURE",
+            "RELATIVE",
+        },
+        "bg": "#dbeafe",
+        "border": "#3b82f6",
+        "text": "#1e40af",
+        "label": "🔵 Identité",
     },
     "Contact": {
-        "types": {"EMAIL", "TELEPHONE", "ADRESSE_POSTALE", "VILLE", "CODE_POSTAL", "COORDONNEES_GPS", "LOCATION"},
-        "bg": "#d1fae5", "border": "#10b981", "text": "#065f46", "label": "🟢 Contact",
+        "types": {
+            "EMAIL",
+            "TELEPHONE",
+            "ADRESSE_POSTALE",
+            "VILLE",
+            "CODE_POSTAL",
+            "COORDONNEES_GPS",
+            "LOCATION",
+        },
+        "bg": "#d1fae5",
+        "border": "#10b981",
+        "text": "#065f46",
+        "label": "🟢 Contact",
     },
     "Finances": {
         "types": {"IBAN", "CARTE_BANCAIRE", "REMUNERATION", "COMPTE_BANCAIRE"},
-        "bg": "#f3e8ff", "border": "#a855f7", "text": "#6b21a8", "label": "🟣 Finances",
+        "bg": "#f3e8ff",
+        "border": "#a855f7",
+        "text": "#6b21a8",
+        "label": "🟣 Finances",
     },
     "Officiel": {
-        "types": {"SECURITE_SOCIALE", "PASSEPORT", "CARTE_IDENTITE", "PERMIS_CONDUIRE", "PLAQUE_IMMATRICULATION", "INTERNAL_ID"},
-        "bg": "#fee2e2", "border": "#ef4444", "text": "#991b1b", "label": "🔴 Identifiants",
+        "types": {
+            "SECURITE_SOCIALE",
+            "PASSEPORT",
+            "CARTE_IDENTITE",
+            "PERMIS_CONDUIRE",
+            "PLAQUE_IMMATRICULATION",
+            "INTERNAL_ID",
+        },
+        "bg": "#fee2e2",
+        "border": "#ef4444",
+        "text": "#991b1b",
+        "label": "🔴 Identifiants",
     },
     "Professionnel": {
         "types": {"ENTREPRISE", "POSTE", "NUMERO_ETUDIANT"},
-        "bg": "#fef3c7", "border": "#f59e0b", "text": "#92400e", "label": "🟡 Emploi / Études",
+        "bg": "#fef3c7",
+        "border": "#f59e0b",
+        "text": "#92400e",
+        "label": "🟡 Emploi / Études",
     },
     "Systeme": {
         "types": {"ADRESSE_IP", "IDENTIFIANT_CONNEXION"},
-        "bg": "#f1f5f9", "border": "#64748b", "text": "#334155", "label": "⚪ Système",
+        "bg": "#f1f5f9",
+        "border": "#64748b",
+        "text": "#334155",
+        "label": "⚪ Système",
     },
 }
 
 # Configuration des styles par niveau de confiance
 CONFIDENCE_STYLES = {
     "certain": {
-        "min": 0.95, "max": 1.01,
-        "bg": "#dcfce7", "border": "#22c55e", "text": "#15803d",
+        "min": 0.95,
+        "max": 1.01,
+        "bg": "#dcfce7",
+        "border": "#22c55e",
+        "text": "#15803d",
         "badge": "🟢 Certain (95–100%)",
     },
     "contextuel": {
-        "min": 0.80, "max": 0.95,
-        "bg": "#e0e7ff", "border": "#6366f1", "text": "#3730a3",
+        "min": 0.80,
+        "max": 0.95,
+        "bg": "#e0e7ff",
+        "border": "#6366f1",
+        "text": "#3730a3",
         "badge": "🔵 IA Contextuel (80–94%)",
     },
     "precaution": {
-        "min": 0.0, "max": 0.80,
-        "bg": "#ffedd5", "border": "#f97316", "text": "#9a3412",
+        "min": 0.0,
+        "max": 0.80,
+        "bg": "#ffedd5",
+        "border": "#f97316",
+        "text": "#9a3412",
         "badge": "🟠 Précaution (<80%)",
     },
 }
@@ -100,7 +173,9 @@ def resolve_entity_style(pii_type: str, confidence: float, mode: str) -> tuple[d
             return CONFIDENCE_STYLES["precaution"], f"[{conf_pct}]"
 
 
-def build_bimodal_highlighted_html(source_text: str, entities: list[dict], color_mode: str = "thematic") -> str:
+def build_bimodal_highlighted_html(
+    source_text: str, entities: list[dict], color_mode: str = "thematic"
+) -> str:
     """Construit le document HTML sécurisé avec surlignage bimodal sans chevauchement."""
     if not entities:
         return (
@@ -132,8 +207,8 @@ def build_bimodal_highlighted_html(source_text: str, entities: list[dict], color
         chunk = html.escape(source_text[deb:fin])
         tooltip = f"Type: {pii_type} | Confiance: {conf_val * 100:.0f}% | Détecteur: {detector}"
         badge_html = (
-            f"<mark style='background-color: {style["bg"]}; color: {style["text"]}; "
-            f"border: 1px solid {style["border"]}; border-radius: 4px; padding: 2px 5px; margin: 0 1px;' "
+            f"<mark style='background-color: {style['bg']}; color: {style['text']}; "
+            f"border: 1px solid {style['border']}; border-radius: 4px; padding: 2px 5px; margin: 0 1px;' "
             f"title='{tooltip}'>"
             f"<strong>{chunk}</strong> "
             f"<span style='font-size: 0.72em; opacity: 0.85; padding-left: 2px;'>{tag}</span>"
@@ -149,6 +224,7 @@ def build_bimodal_highlighted_html(source_text: str, entities: list[dict], color
         f"font-size: 0.92rem; line-height: 1.6; max-height: 350px; overflow-y: auto; padding: 12px; "
         f"border: 1px solid #cbd5e1; border-radius: 8px; background-color: #f8fafc;'>{body}</div>"
     )
+
 
 # Layout en 2 colonnes : Saisie & Parametres
 col_input, col_options = st.columns([3, 2])
@@ -210,15 +286,17 @@ with col_input:
             except UnicodeDecodeError:
                 try:
                     source_text = raw_bytes.decode("cp1252")
-                    st.info("Le document a été décodé avec l'encodage Windows-1252 (Latin-1) pour préserver l'intégrité des caractères.")
+                    st.info(
+                        "Le document a été décodé avec l'encodage Windows-1252 (Latin-1) pour préserver l'intégrité des caractères."
+                    )
                 except UnicodeDecodeError:
                     source_text = raw_bytes.decode("utf-8", errors="replace")
-                    st.warning("Certains octets non décodables ont été remplacés par des caractères de substitution.")
+                    st.warning(
+                        "Certains octets non décodables ont été remplacés par des caractères de substitution."
+                    )
             document_filename = uploaded_file.name
             st.success(f"Fichier charge : `{document_filename}` ({len(source_text)} caracteres)")
-            st.text_area(
-                "Apercu du contenu importe :", value=source_text, height=200, disabled=True
-            )
+            st.text_area("Apercu du contenu importe :", value=source_text, height=200)
 
 with col_options:
     st.subheader("2. Paramètres d'anonymisation")
@@ -312,7 +390,9 @@ if submit_btn:
                 )
                 st.stop()
             else:
-                st.error(f"Erreur inattendue de l'API (HTTP {response.get('status_code')}) : {response.get('data')}")
+                st.error(
+                    f"Erreur inattendue de l'API (HTTP {response.get('status_code')}) : {response.get('data')}"
+                )
                 st.stop()
 
         # Nettoyer les clés de widgets en cache pour garantir un affichage immédiat
@@ -381,9 +461,13 @@ if "last_caviardage_result" in st.session_state:
             )
         with col_info_strat:
             if "Pseudonymisation" in active_view_mode:
-                st.caption("✨ **Mode Pseudonymisation actif :** Données synthétiques réalistes garantissant la fluidité du texte et la cohérence des identités.")
+                st.caption(
+                    "✨ **Mode Pseudonymisation actif :** Données synthétiques réalistes garantissant la fluidité du texte et la cohérence des identités."
+                )
             else:
-                st.caption("🏷️ **Mode Balises actif :** Remplacement formel par étiquettes catégorielles indexées pour un audit visuel immédiat.")
+                st.caption(
+                    "🏷️ **Mode Balises actif :** Remplacement formel par étiquettes catégorielles indexées pour un audit visuel immédiat."
+                )
 
     use_pseudonyms = "Pseudonymisation" in active_view_mode
     txt_displayed = (
@@ -419,15 +503,15 @@ if "last_caviardage_result" in st.session_state:
         if highlight_enabled and piis:
             if hl_mode == "Par thématique de PII":
                 legend_items = " • ".join(
-                    f"<span style='background-color: {s["bg"]}; color: {s["text"]}; border: 1px solid {s["border"]}; "
-                    f"border-radius: 4px; padding: 1px 6px; font-weight: 500; font-size: 0.8rem;'>{s["label"]}</span>"
+                    f"<span style='background-color: {s['bg']}; color: {s['text']}; border: 1px solid {s['border']}; "
+                    f"border-radius: 4px; padding: 1px 6px; font-weight: 500; font-size: 0.8rem;'>{s['label']}</span>"
                     for s in THEMATIC_STYLES.values()
                 )
                 st.caption(f"**Légende thématique :** {legend_items}", unsafe_allow_html=True)
             else:
                 legend_items = " • ".join(
-                    f"<span style='background-color: {s["bg"]}; color: {s["text"]}; border: 1px solid {s["border"]}; "
-                    f"border-radius: 4px; padding: 1px 6px; font-weight: 500; font-size: 0.8rem;'>{s["badge"]}</span>"
+                    f"<span style='background-color: {s['bg']}; color: {s['text']}; border: 1px solid {s['border']}; "
+                    f"border-radius: 4px; padding: 1px 6px; font-weight: 500; font-size: 0.8rem;'>{s['badge']}</span>"
                     for s in CONFIDENCE_STYLES.values()
                 )
                 st.caption(f"**Légende de confiance :** {legend_items}", unsafe_allow_html=True)
@@ -437,12 +521,12 @@ if "last_caviardage_result" in st.session_state:
             st.markdown("**Texte d'origine :**")
             if highlight_enabled and piis:
                 mode_key = "thematic" if hl_mode == "Par thématique de PII" else "confidence"
-                html_highlighted = build_bimodal_highlighted_html(res_source_text, piis, color_mode=mode_key)
+                html_highlighted = build_bimodal_highlighted_html(
+                    res_source_text, piis, color_mode=mode_key
+                )
                 st.markdown(html_highlighted, unsafe_allow_html=True)
             else:
-                st.text_area(
-                    "Texte d'origine", value=res_source_text, height=350, disabled=True, key="orig_res"
-                )
+                st.text_area("Texte d'origine", value=res_source_text, height=350, key="orig_res")
         with col_redacted:
             strategy_label = "Pseudonymes" if use_pseudonyms else "Balises"
             st.markdown(f"**Texte caviardé ({strategy_label}) :**")
@@ -453,7 +537,6 @@ if "last_caviardage_result" in st.session_state:
                 value=txt_displayed,
                 height=350,
                 key=active_key,
-                disabled=True,
             )
 
     with tab_pii:
@@ -461,7 +544,9 @@ if "last_caviardage_result" in st.session_state:
         st.markdown(f"**Nombre d'entités sensibles identifiées :** `{len(piis)}`")
 
         # --- Encadré pédagogique explicatif sur l'indice de confiance ---
-        with st.expander("ℹ️ Comprendre l'indice de confiance et les choix d'anonymisation", expanded=False):
+        with st.expander(
+            "ℹ️ Comprendre l'indice de confiance et les choix d'anonymisation", expanded=False
+        ):
             st.markdown(
                 """
                 **L'indice de confiance (70% à 100%)** reflète le niveau de certitude du système dans l'identification d'une donnée personnelle (PII).
@@ -501,7 +586,9 @@ if "last_caviardage_result" in st.session_state:
         )
         output_filename = f"caviarde_{res_filename}"
         if res_degraded:
-            st.warning("⚠️ **Mode dégradé détecté :** le caviardage est incomplet et ne protège pas toutes les PII.")
+            st.warning(
+                "⚠️ **Mode dégradé détecté :** le caviardage est incomplet et ne protège pas toutes les PII."
+            )
             confirm_download = st.checkbox(
                 "Je confirme avoir conscience que ce document est incomplet et peut contenir des PII résiduelles.",
                 key="confirm_degraded_download",
@@ -515,7 +602,9 @@ if "last_caviardage_result" in st.session_state:
                     type="primary",
                 )
             else:
-                st.info("Cochez la case de confirmation ci-dessus pour débloquer le téléchargement.")
+                st.info(
+                    "Cochez la case de confirmation ci-dessus pour débloquer le téléchargement."
+                )
         else:
             st.download_button(
                 label=f"Télécharger {output_filename}",
