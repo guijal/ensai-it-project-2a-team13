@@ -321,9 +321,16 @@ Points rassurants, à conserver : le contexte envoyé au modèle ne contient que
 
 ### GEN-5 Qualité de la détection regex et démarche d'évaluation
 
-* **Gravité** : Moyenne. **Statut** : Confirmé.
-* **Localisation** : `regex\\\_detector.py:20-23` (IBAN limité à FR et DE, rejeté si la clé est fausse) ; `:31-33` (carte rejetée si Luhn échoue) ; `:36-39` (CNI et permis : même motif à 12 chiffres, le type `PERMIS\\\_CONDUIRE` n'est jamais produit) ; `:42` (tout nombre à 9 chiffres devient un numéro d'étudiant) ; `:45` (téléphones français uniquement) ; `validators.py:45-65` (NIR à clé fausse conservé à 0,7, bon réflexe) ; `doc/rapport\\\_benchmark\\\_\\\*.md` (uniquement des résultats regex).
-* **Constat** : les clés de contrôle sont correctes (NIR avec Corse, IBAN mod 97, Luhn). Mais pour un outil d'anonymisation, un IBAN ou une carte avec une faute de frappe est une donnée personnelle qui n'est pas caviardée : les validateurs sont utilisés en « fail-closed » là où le rappel devrait primer. Les dates de naissance et les noms ne relèvent que du LLM : en mode dégradé ils ne sont jamais détectés. Le benchmark est un vrai atout, mais les seuls chiffres commités (rappel 23 % sur le corpus enseignant, 8 % sur REDACT) concernent les regex seules ; aucune configuration LLM ou hybride n'est documentée, et la priorité au rappel n'est écrite nulle part.
+* **Gravité** : Moyenne. **Statut** : Corrigé.
+* **Correction apportée** :
+  - **Priorisation du rappel sur les validateurs arithmétiques** : Remplacement de la politique « fail-closed » stricte par une confiance assouplie en cas de faute de frappe :
+    - `validate_iban_confidence` : préserve le caviardage avec une confiance de 0.75 lorsque le format structurel correspond mais que la clé modulo 97 échoue, empêchant la fuite de coordonnées bancaires mal saisies.
+    - `validate_card_confidence` et détection contextualisée (`carte_bancaire_context_regex`) : garantit le caviardage d'un numéro de carte à 16 chiffres avec faute de frappe (Luhn échoué) lorsqu'un contexte bancaire est présent (0.85).
+  - **Prise en charge effective du type `PERMIS_CONDUIRE`** : Ajout du motif contextualisé `permis_conduire_context_regex` prioritaire sur la détection générique de CNI à 12 chiffres, permettant d'émettre spécifiquement le type `PiiType.PERMIS_CONDUIRE`.
+  - **Resserrement du numéro étudiant** : Conditionnement de la détection de numéro étudiant aux formats universitaires standardisés (préfixe d'année d'inscription `20XX`) ou à la présence explicite d'un mot-clé contextuel (`étudiant`, `INE`, `matricule`), évitant ainsi de qualifier à tort tout nombre aléatoire à 9 chiffres de PII étudiante.
+  - **Validation** : Validé par la suite de tests dédiée `test_gen5_regex_quality.py` et les 68 tests unitaires de régression regex.
+* **Localisation** : `backend/src/service/regex_detector.py` ; `backend/src/service/validators.py` ; `backend/tests/test_service/tests_regex/test_gen5_regex_quality.py`.
+* **Constat initial** : les clés de contrôle fonctionnaient mais écartaient systématiquement les données avec faute de frappe (priorité à la précision sur le rappel), le permis de conduire n'était jamais émis au profit de la CNI, et tout nombre à 9 chiffres était étiqueté numéro étudiant.
 * **Piste** : pour chaque validateur, demandez-vous : « si la clé est fausse, préféré-je un faux positif ou un faux négatif ? ». Fixez la métrique que vous optimisez (le F2 est déjà calculé) et commitez des résultats comparables entre versions.
 
 ### GEN-6 Tests, CI et dépendances

@@ -95,6 +95,22 @@ class Validators:
             return False
 
     @staticmethod
+    def validate_iban_confidence(value: str) -> float | None:
+        """
+        Évalue la confiance d'un candidat IBAN en priorisant le rappel pour le caviardage (GEN-5) :
+        - 1.0 si la structure et le modulo 97 sont exacts.
+        - 0.75 si le format correspond mais qu'une faute de frappe a altéré la clé (ne pas laisser fuiter).
+        """
+        clean = re.sub(r"\s+", "", value).strip().upper()
+        if len(clean) < 15 or len(clean) > 34:
+            return None
+        if not clean[:2].isalpha() or not clean[2:4].isdigit():
+            return None
+        if Validators.is_valid_iban(value):
+            return 1.0
+        return 0.75
+
+    @staticmethod
     def is_valid_luhn(value: str) -> bool:
         """
         Valide un numéro de carte bancaire avec la formule de Luhn.
@@ -115,3 +131,17 @@ class Validators:
             total += n
 
         return total % 10 == 0
+
+    @staticmethod
+    def validate_card_confidence(value: str) -> float | None:
+        """
+        Évalue la confiance d'une carte bancaire en priorisant le rappel pour le caviardage (GEN-5) :
+        - 1.0 si l'algorithme de Luhn est arithmétiquement exact.
+        - 0.75 si le bloc de 16 chiffres est plausible mais que la somme de Luhn échoue (faute de frappe).
+        """
+        clean = re.sub(r"[\s-]", "", value).strip()
+        if not clean.isdigit() or len(clean) < 13 or len(clean) > 19:
+            return None
+        if Validators.is_valid_luhn(value):
+            return 1.0
+        return 0.75

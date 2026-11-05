@@ -27,19 +27,24 @@ securite_sociale_regex = re.compile(
     r"\b[12](?:[ -]?\d{2}){2}(?:[ -]?(?:\d{2}|2[ABab]))(?:[ -]?\d{3}){2}[ -]?\d{2}\b"
 )
 
-# 4. Carte bancaire (16 chiffres par blocs de 4 ou continus)
+# 4. Carte bancaire (16 chiffres par blocs de 4 ou continus, et motif avec contexte pour tolérer les fautes de frappe, GEN-5)
 carte_bancaire_regex = re.compile(
     r"(?<!\d)(?<!\d{4}[ -])\d{4}(?:[ -]?\d{4}){3}(?![ -]?\d{4})(?!\d)"
+)
+carte_bancaire_context_regex = re.compile(
+    r"(?i)\b(?:carte(?:\s+bancaire|\s+bleue)?|cb|visa|mastercard|paiement|règlement)\s*[:#\s]?\s*(\d{4}(?:[ -]?\d{4}){3})\b"
 )
 
 # 5. Carte nationale d'identité (CNI française, 12 chiffres)
 carte_identite_regex = re.compile(r"\b\d{12}\b")
 
-# 6. Permis de conduire (format français, 12 chiffres)
+# 6. Permis de conduire (format français, 12 chiffres avec ou sans contexte explicite, GEN-5)
 permis_conduire_regex = re.compile(r"\b\d{12}\b")
+permis_conduire_context_regex = re.compile(r"(?i)\b(?:permis(?:\s+de\s+conduire)?\s*[:#\s]?\s*)(\d{12})\b")
 
-# 7. Numéro d'étudiant (9 chiffres)
-numero_etudiant_regex = re.compile(r"(?<!\d)\d{9}(?!\d)")
+# 7. Numéro d'étudiant / INE (9 chiffres consécutifs préfixés par 20XX ou précédés d'un contexte explicite, GEN-5)
+numero_etudiant_regex = re.compile(r"(?<!\d)(?:20\d{7})(?!\d)")
+numero_etudiant_context_regex = re.compile(r"(?i)\b(?:(?:n°\s*|num(?:éro)?\s*)?(?:étudiant|etudiant|ine|matricule)\s*[:#\s-]?\s*)(\d{8,11}[A-Za-z]?)\b")
 
 # 8. Téléphone (standards français avec ou sans espaces, indicatif +33 / 0033 ou 0)
 _telephone_pattern = r"(?<!\w)(?:(?:\+|00)33[\s.-]?|0)[1-9](?:[\s.-]?\d{2}){4}(?!\d)"
@@ -94,7 +99,7 @@ class RegexDetector(PiiDetector):
                 PiiType.IBAN,
                 iban_regex,
                 confidence=1.0,
-                validator=Validators.is_valid_iban,
+                validator=Validators.validate_iban_confidence,
             ),
             RegexPattern(
                 PiiType.SECURITE_SOCIALE,
@@ -102,6 +107,13 @@ class RegexDetector(PiiDetector):
                 confidence=1.0,
                 validator=Validators.validate_nir_confidence,
             ),
+            # Carte bancaire contextualisée (tolérante aux fautes de frappe pour maximiser le rappel, GEN-5)
+            RegexPattern(
+                PiiType.CARTE_BANCAIRE,
+                carte_bancaire_context_regex,
+                confidence=0.85,
+            ),
+            # Carte bancaire isolée validée par Luhn
             RegexPattern(
                 PiiType.CARTE_BANCAIRE,
                 carte_bancaire_regex,
@@ -113,8 +125,12 @@ class RegexDetector(PiiDetector):
             RegexPattern(PiiType.PLAQUE_IMMATRICULATION, plaque_immatriculation_regex, confidence=1.0),
             RegexPattern(PiiType.ADRESSE_IP, adresse_ip_regex, confidence=1.0),
             RegexPattern(PiiType.COORDONNEES_GPS, coordonnees_gps_regex, confidence=1.0),
+            # Permis de conduire contextualisé prioritaire sur la simple CNI 12 chiffres (GEN-5)
+            RegexPattern(PiiType.PERMIS_CONDUIRE, permis_conduire_context_regex, confidence=0.95),
+            # Numéro étudiant contextualisé ou format standard 20XX
+            RegexPattern(PiiType.NUMERO_ETUDIANT, numero_etudiant_context_regex, confidence=0.95),
             RegexPattern(PiiType.NUMERO_ETUDIANT, numero_etudiant_regex, confidence=0.9),
-            # Les 12 chiffres sans contexte : CARTE_IDENTITE ou PERMIS_CONDUIRE
+            # Les 12 chiffres sans contexte : CARTE_IDENTITE
             RegexPattern(PiiType.CARTE_IDENTITE, carte_identite_regex, confidence=0.85),
         ]
 
@@ -127,7 +143,14 @@ class RegexDetector(PiiDetector):
 
         for p in self.patterns:
             for match in p.regex.finditer(text):
-                matched_str = match.group()
+                if match.lastindex:
+                    start_pos = match.start(1)
+                    end_pos = match.end(1)
+                    matched_str = match.group(1)
+                else:
+                    start_pos = match.start()
+                    end_pos = match.end()
+                    matched_str = match.group()
                 confidence = p.confidence
 
                 # Si un validateur arithmétique ou d'intégrité est défini
@@ -142,8 +165,8 @@ class RegexDetector(PiiDetector):
                         continue
 
                 entity = PiiEntity(
-                    start=match.start(),
-                    end=match.end(),
+                    start=start_pos,
+                    end=end_pos,
                     pii_type=p.pii_type,
                     confidence=confidence,
                     detector=self.name,
