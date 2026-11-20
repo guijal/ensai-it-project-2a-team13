@@ -214,6 +214,11 @@ class UserDao:
             logger.error("Erreur lors de la mise à niveau du mot de passe : %s", e)
             raise
 
+    @log
+    def update_password(self, id_utilisateur: int, password_hash: str) -> bool:
+        """Met à jour le mot de passe (condensat PBKDF2) d'un utilisateur."""
+        return self.update_password_hash(id_utilisateur, password_hash)
+
     @staticmethod
     def _row_to_utilisateur(row: dict) -> User:
         """Convertit une ligne de résultat PostgreSQL en objet User."""

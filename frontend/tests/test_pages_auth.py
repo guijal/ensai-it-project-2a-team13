@@ -277,3 +277,44 @@ def test_auth_page_registration_requires_credentials():
         "email et le mot de passe sont obligatoires" in str(error.value) for error in at.error
     )
     mock_post.assert_not_called()
+
+
+def test_auth_page_change_password_success_and_validation():
+    """Vérifie le formulaire de modification du mot de passe en session connectée."""
+    at = AppTest.from_file(AUTH_PAGE_PATH, default_timeout=10)
+    at.session_state["access_token"] = "initial-token"
+    at.session_state["user_role"] = "utilisateur"
+    at.session_state["current_user"] = {
+        "user_id": 10,
+        "email": "user@ensai.fr",
+        "role": "utilisateur",
+    }
+    at.run()
+
+    # Les 3 champs du formulaire de changement de mot de passe
+    curr_input = next(inp for inp in at.text_input if inp.label == "Mot de passe actuel")
+    new_input = next(inp for inp in at.text_input if inp.label == "Nouveau mot de passe")
+    confirm_input = next(inp for inp in at.text_input if inp.label == "Confirmer le nouveau mot de passe")
+    submit_btn = next(b for b in at.button if b.label == "Mettre à jour le mot de passe")
+
+    # 1. Validation : mot de passe divergent
+    curr_input.input("OldPassword123!")
+    new_input.input("NewPassword456!")
+    confirm_input.input("Different456!")
+    submit_btn.click().run()
+    assert any("ne correspondent pas" in str(e.value) for e in at.error)
+
+    # 2. Validation : succès avec mise à jour du token
+    curr_input.input("OldPassword123!")
+    new_input.input("NewPassword456!")
+    confirm_input.input("NewPassword456!")
+    mock_success = {
+        "status_code": 200,
+        "data": {"message": "Mot de passe modifié avec succès.", "access_token": "brand-new-token"},
+    }
+    with patch("utils.api_client.api_client.put", return_value=mock_success):
+        submit_btn.click().run()
+
+    assert not at.exception
+    assert at.session_state["access_token"] == "brand-new-token"
+    assert any("modifié avec succès" in str(s.value) for s in at.success)

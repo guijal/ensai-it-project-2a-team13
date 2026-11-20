@@ -266,3 +266,76 @@ class UserService:
             self.revoke_user_sessions(user_id)
         return updated
 
+    @log
+    def change_password(
+        self,
+        user_id: int,
+        current_password: str,
+        new_password: str,
+        ip_address: str = "",
+        user_agent: str = "",
+    ) -> dict[str, Any]:
+        """Modifie de manière sécurisée le mot de passe d'un utilisateur (ER3-2, ER3-3).
+
+        1. Vérifie le mot de passe actuel en temps constant.
+        2. Vérifie la non-réutilisation de l'ancien mot de passe.
+        3. Hache le nouveau mot de passe avec un sel cryptographique unique et PBKDF2 (600 000 itérations).
+        4. Met à jour le condensat en base de données.
+        5. Révoque toutes les sessions existantes de l'utilisateur.
+        6. Génère un nouveau jeton de session pour l'utilisateur sur le client appelant.
+
+        Args:
+            user_id: Identifiant de l'utilisateur.
+            current_password: Mot de passe actuel fourni.
+            new_password: Nouveau mot de passe.
+            ip_address: Adresse IP du client.
+            user_agent: User-Agent du client.
+
+        Returns:
+            Dictionnaire des informations de la nouvelle session active.
+
+        Raises:
+            ValueError: Si le mot de passe actuel est erroné ou si le compte est inactif.
+        """
+        user = self.dao.get_by_id(user_id)
+        if user is None or not user.actif:
+            verify_password(current_password, _DUMMY_PBKDF2_HASH)
+            raise ValueError("Utilisateur introuvable ou compte inactif.")
+
+        if not verify_password(current_password, user.mdp_hash):
+            raise ValueError("Le mot de passe actuel est incorrect.")
+
+        if current_password == new_password:
+            raise ValueError("Le nouveau mot de passe doit être différent du mot de passe actuel.")
+
+        new_hash = hash_password(new_password)
+        updated = self.dao.update_password(user_id, new_hash)
+        if not updated:
+            raise ValueError("Échec de la mise à jour du mot de passe.")
+
+        # Révoquer l'ensemble des sessions en cours pour forcer l'invalidation sur tous les devices (ER3-2)
+        try:
+            self.session_dao.revoke_user_sessions(user_id)
+        except Exception as exc:
+            logger.warning("Échec de la révocation des sessions en base : %s", exc)
+        self.revoke_user_sessions(user_id)
+
+        # Générer un nouveau jeton frais pour l'utilisateur appelant
+        new_token = f"token_{secrets.token_urlsafe(32)}"
+        try:
+            self.session_dao.create(user.id_utilisateur, new_token, ip_address, user_agent)
+        except Exception as exc:
+            logger.warning("Impossible de persister la nouvelle session : %s", exc)
+
+        session_info = {
+            "access_token": new_token,
+            "user_id": user.id_utilisateur,
+            "email": user.email,
+            "role": user.role,
+            "prenom": user.prenom,
+            "nom": user.nom,
+            "organisation": user.organisation,
+        }
+        self.register_session(new_token, session_info)
+        return session_info
+

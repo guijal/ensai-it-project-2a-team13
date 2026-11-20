@@ -84,6 +84,38 @@ def test_full_backend_lifecycle_chain():
     user_token = user_session["access_token"]
     user_headers = {"X-Auth-Token": user_token}
 
+    # 3.1 Modification sécurisée du mot de passe utilisateur (ER3-2, ER3-3)
+    new_user_pwd_updated = "Securite2026!UpdatedPassword"
+    # Rejet si mot de passe actuel erroné
+    bad_cur_pwd = client.put(
+        "/api/v1/auth/password",
+        json={
+            "current_password": "WrongPassword123!",
+            "new_password": new_user_pwd_updated,
+            "confirm_password": new_user_pwd_updated,
+        },
+        headers=user_headers,
+    )
+    assert bad_cur_pwd.status_code == 400
+
+    # Modification réussie
+    change_pwd_res = client.put(
+        "/api/v1/auth/password",
+        json={
+            "current_password": new_user_pwd,
+            "new_password": new_user_pwd_updated,
+            "confirm_password": new_user_pwd_updated,
+        },
+        headers=user_headers,
+    )
+    assert change_pwd_res.status_code == 200
+    # L'ancien jeton est immédiatement révoqué (ER3-2)
+    assert client.get("/api/v1/config/llm", headers=user_headers).status_code == 401
+    # Le nouveau jeton devient actif pour les étapes suivantes
+    user_token = change_pwd_res.json()["access_token"]
+    user_headers = {"X-Auth-Token": user_token}
+    new_user_pwd = new_user_pwd_updated
+
     # =========================================================================
     # ÉTAPE 4 : Cycle complet de Configuration LLM (GET, POST, TEST, DELETE)
     # =========================================================================

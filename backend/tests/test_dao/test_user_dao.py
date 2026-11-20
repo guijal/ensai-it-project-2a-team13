@@ -196,6 +196,18 @@ def test_user_dao_update_derniere_connexion():
         assert dao.update_derniere_connexion(1) is True
 
 
+def test_user_dao_update_password():
+    mock_cursor = MagicMock()
+    mock_cursor.rowcount = 1
+    mock_conn = MagicMock()
+    mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
+
+    with patch("src.dao.user_dao.DBConnection") as mock_db:
+        mock_db.return_value.connection.__enter__.return_value = mock_conn
+        dao = UserDao()
+        assert dao.update_password(1, "new_hashed_password") is True
+
+
 def test_user_dao_exceptions():
     mock_conn = MagicMock()
     mock_conn.cursor.side_effect = RuntimeError("DB error")
@@ -218,3 +230,5 @@ def test_user_dao_exceptions():
             dao.update_actif(1, True)
         with pytest.raises(RuntimeError):
             dao.update_derniere_connexion(1)
+        with pytest.raises(RuntimeError):
+            dao.update_password(1, "h")

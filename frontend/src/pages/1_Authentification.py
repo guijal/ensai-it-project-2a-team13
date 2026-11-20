@@ -1,4 +1,5 @@
 import os
+import re
 
 import streamlit as st
 
@@ -58,6 +59,46 @@ if is_authenticated():
     with col2:
         st.write(f"**Organisation :** {current_user.get('organisation', 'ENSAI')}")
         st.write(f"**Identifiant :** `{current_user.get('user_id')}`")
+
+    with st.expander("🔒 Modifier mon mot de passe", expanded=False):
+        with st.form("change_password_form"):
+            curr_pwd = st.text_input("Mot de passe actuel", type="password")
+            new_pwd = st.text_input(
+                "Nouveau mot de passe",
+                type="password",
+                help="8 caractères minimum, avec au moins un chiffre et une lettre.",
+            )
+            confirm_pwd = st.text_input("Confirmer le nouveau mot de passe", type="password")
+            submitted_pwd = st.form_submit_button("Mettre à jour le mot de passe", use_container_width=True)
+
+            if submitted_pwd:
+                if not curr_pwd or not new_pwd or not confirm_pwd:
+                    st.error("Veuillez renseigner tous les champs.")
+                elif new_pwd != confirm_pwd:
+                    st.error("Le nouveau mot de passe et sa confirmation ne correspondent pas.")
+                elif len(new_pwd) < 8 or not re.search(r"\d", new_pwd) or not re.search(r"[A-Za-z]", new_pwd):
+                    st.error("Le mot de passe doit comporter au moins 8 caractères, dont une lettre et un chiffre.")
+                elif curr_pwd == new_pwd:
+                    st.error("Le nouveau mot de passe doit être différent du mot de passe actuel.")
+                else:
+                    pwd_resp = api_client.put(
+                        "/auth/password",
+                        json={
+                            "current_password": curr_pwd,
+                            "new_password": new_pwd,
+                            "confirm_password": confirm_pwd,
+                        },
+                    )
+                    if pwd_resp.get("status_code") == 200:
+                        data = pwd_resp.get("data", {})
+                        if isinstance(data, dict) and "access_token" in data:
+                            st.session_state["access_token"] = data["access_token"]
+                        st.success("Votre mot de passe a été modifié avec succès. Votre session a été sécurisée.")
+                    else:
+                        err_msg = pwd_resp.get("data")
+                        if isinstance(err_msg, dict):
+                            err_msg = err_msg.get("detail", str(err_msg))
+                        st.error(f"Échec de la modification : {err_msg or 'Erreur serveur.'}")
 
     st.markdown("---")
     c1, c2 = st.columns(2)
@@ -145,7 +186,7 @@ with tab_register:
             else:
                 logger.info("Tentative de création de compte initiée")
                 payload = {
-                    "prénom": reg_prenom,
+                    "prenom": reg_prenom,
                     "nom": reg_nom,
                     "email": reg_email,
                     "organisation": reg_org,
@@ -157,7 +198,7 @@ with tab_register:
                 else:
                     err_msg = res.get("data")
                     if isinstance(err_msg, dict):
-                        err_msg = err_msg.get("détail", str(err_msg))
+                        err_msg = err_msg.get("detail", str(err_msg))
                     st.error(
                         f"Echec de la création de compte : {err_msg or 'Erreur lors de l\'inscription.'}"
                     )

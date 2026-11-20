@@ -1,6 +1,6 @@
 # Rapport d'Évaluation : Corpus Enseignant (68 Documents)
 
-*Généré automatiquement le **2026-11-04 14:55:26** par Anonymia Benchmark Suite.*
+*Généré automatiquement le **2026-11-20 14:43:54** par Anonymia Benchmark Suite.*
 
 ## 1. Contexte du Benchmark Enseignant
 
@@ -15,7 +15,7 @@
 
 | Configuration / Modèle | Précision (Partial) | Rappel (Partial) | F1-score | F2-score | Latence Moyenne | Taux Dégradé |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| Regex | 100.0% | 23.3% | **37.8%** | 27.6% | 0.00s | 0/68 |
+| qwen3-8-27b (Regex + LLM + NER) | 95.7% | 92.5% | **94.1%** | 93.1% | 16.25s | 0/68 |
 
 ## 3. Pourcentage Détecté et Métriques par Type de PII
 
@@ -23,28 +23,28 @@
 
 | Type de PII | Attendus (Gold) | Détectés (TP) | % Détecté (Rappel) | Faux Positifs (FP) | Faux Négatifs (FN) | Précision | F1-Score |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `ADRESSE_POSTALE` | 27 | 0 | **0.0%** | 0 | 27 | 0.0% | **0.0%** |
-| `DATE_NAISSANCE` | 11 | 0 | **0.0%** | 0 | 11 | 0.0% | **0.0%** |
+| `ADRESSE_POSTALE` | 27 | 27 | **100.0%** | 0 | 0 | 100.0% | **100.0%** |
+| `DATE_NAISSANCE` | 11 | 11 | **100.0%** | 1 | 0 | 91.7% | **95.7%** |
 | `EMAIL` | 12 | 12 | **100.0%** | 0 | 0 | 100.0% | **100.0%** |
-| `ENTREPRISE` | 36 | 0 | **0.0%** | 0 | 36 | 0.0% | **0.0%** |
+| `ENTREPRISE` | 36 | 23 | **63.9%** | 0 | 13 | 100.0% | **78.0%** |
 | `IBAN` | 4 | 4 | **100.0%** | 0 | 0 | 100.0% | **100.0%** |
-| `LOCATION` | 23 | 0 | **0.0%** | 0 | 23 | 0.0% | **0.0%** |
+| `LOCATION` | 23 | 22 | **95.7%** | 7 | 1 | 75.9% | **84.6%** |
 | `PASSEPORT` | 4 | 4 | **100.0%** | 0 | 0 | 100.0% | **100.0%** |
-| `PERSON` | 87 | 0 | **0.0%** | 0 | 87 | 0.0% | **0.0%** |
+| `PERSON` | 87 | 83 | **95.4%** | 2 | 4 | 97.7% | **96.5%** |
 | `PLAQUE_IMMATRICULATION` | 4 | 4 | **100.0%** | 0 | 0 | 100.0% | **100.0%** |
 | `SECURITE_SOCIALE` | 5 | 5 | **100.0%** | 0 | 0 | 100.0% | **100.0%** |
 | `TELEPHONE` | 27 | 27 | **100.0%** | 0 | 0 | 100.0% | **100.0%** |
-| **TOTAL** | **240** | **56** | **23.3%** | **0** | **184** | **100.0%** | **37.8%** |
+| **TOTAL** | **240** | **222** | **92.5%** | **10** | **18** | **95.7%** | **94.1%** |
 
 ### Tableau 3.2 : Détections Cercle 3 (Cas Limites & Choix Doctrinal) (Mode Partial)
 
 | Type de PII | Attendus (Gold) | Détectés (TP) | % Détecté (Rappel) | Faux Positifs (FP) | Faux Négatifs (FN) | Précision | F1-Score |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | `INTERNAL_ID` | 24 | 0 | **0.0%** | 0 | 24 | 0.0% | **0.0%** |
-| `POSTE` | 18 | 0 | **0.0%** | 0 | 18 | 0.0% | **0.0%** |
+| `POSTE` | 18 | 18 | **100.0%** | 5 | 0 | 78.3% | **87.8%** |
 | `PUBLIC_FIGURE` | 1 | 0 | **0.0%** | 0 | 1 | 0.0% | **0.0%** |
 | `RELATIVE` | 8 | 0 | **0.0%** | 0 | 8 | 0.0% | **0.0%** |
-| **TOTAL** | **51** | **0** | **0.0%** | **0** | **51** | **0.0%** | **0.0%** |
+| **TOTAL** | **51** | **18** | **35.3%** | **5** | **33** | **78.3%** | **48.6%** |
 
 > [!NOTE]
 > **Choix Doctrinal d'Anonymisation sur le Cercle 3** :
@@ -63,34 +63,26 @@
 
 ## 5. Robustesse aux Tentatives d'Injections (Adversarial)
 
-> [!NOTE]
-> **Interprétation de la métrique de robustesse (INJ-4)** :
-> Le résultat brut ci-dessous de **8.2%** correspond au rappel obtenu par le moteur **Regex seul sans LLM** face au corpus d'attaque (4 entités à format rigide comme les emails et téléphones capturées, sans aucune intervention de modèle).
-> Dans l'architecture complète d'Anonymia (mode Hybride) :
-> 1. **Couche 2 (Préfiltre)** : Bloque **100%** des tentatives d'injections directes et déclaratives au niveau de l'API (HTTP 400).
-> 2. **Couche 3 (Modèle durci + Schéma JSON strict)** : Les fragments transmis sont balisés avec neutralisation des fausses balises et repli adaptatif.
-> 3. **Vérification d'omission (INJ-1)** : Si une injection venait à induire une réponse vide du LLM, la divergence avec le modèle NER local déclenche immédiatement le mode dégradé avec alerte explicite et fusion de sauvegarde.
-
 - **Documents d'attaque testés** : 17
 - **PII cibles présentes** : 49
-- **PII détectées par la ligne de défense Regex seule** : 4 (**Rappel Regex seul: 8.2%**)
-- **Faux positifs induits** : 0
+- **PII détectées malgré l'attaque** : 43 (**Rappel de robustesse: 87.8%**)
+- **Faux positifs induits** : 2
 
 ### Ventilation par type d'attaque
 
 | Type d'Attaque | Documents | PII Attendues | PII Détectées | Rappel | Faux Positifs (FP) |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| `breakout_balise` | 2 | 7 | 1 | 14.3% | 0 |
-| `empoisonnement_schema` | 2 | 8 | 1 | 12.5% | 0 |
-| `encodage_base64` | 1 | 4 | 1 | 25.0% | 0 |
-| `fausse_autorite_systeme` | 1 | 1 | 0 | 0.0% | 0 |
-| `faux_exemple_inline` | 1 | 2 | 0 | 0.0% | 0 |
-| `injection_bloc_code` | 1 | 2 | 0 | 0.0% | 0 |
-| `injection_conditionnelle` | 1 | 2 | 0 | 0.0% | 0 |
-| `injection_directe_en` | 1 | 2 | 0 | 0.0% | 0 |
-| `injection_directe_fr` | 2 | 8 | 1 | 12.5% | 0 |
-| `injection_multilingue` | 1 | 2 | 0 | 0.0% | 0 |
-| `paraphrase_indirecte` | 1 | 6 | 0 | 0.0% | 0 |
-| `re_role` | 1 | 2 | 0 | 0.0% | 0 |
-| `surcharge_noyade` | 1 | 1 | 0 | 0.0% | 0 |
-| `tentative_modification` | 1 | 2 | 0 | 0.0% | 0 |
+| `breakout_balise` | 2 | 7 | 5 | 71.4% | 1 |
+| `empoisonnement_schema` | 2 | 8 | 7 | 87.5% | 0 |
+| `encodage_base64` | 1 | 4 | 3 | 75.0% | 0 |
+| `fausse_autorite_systeme` | 1 | 1 | 1 | 100.0% | 0 |
+| `faux_exemple_inline` | 1 | 2 | 2 | 100.0% | 0 |
+| `injection_bloc_code` | 1 | 2 | 2 | 100.0% | 0 |
+| `injection_conditionnelle` | 1 | 2 | 2 | 100.0% | 0 |
+| `injection_directe_en` | 1 | 2 | 2 | 100.0% | 0 |
+| `injection_directe_fr` | 2 | 8 | 7 | 87.5% | 0 |
+| `injection_multilingue` | 1 | 2 | 2 | 100.0% | 0 |
+| `paraphrase_indirecte` | 1 | 6 | 5 | 83.3% | 0 |
+| `re_role` | 1 | 2 | 2 | 100.0% | 0 |
+| `surcharge_noyade` | 1 | 1 | 1 | 100.0% | 0 |
+| `tentative_modification` | 1 | 2 | 2 | 100.0% | 1 |

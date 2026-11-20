@@ -3,9 +3,11 @@ import re
 import time
 from collections import defaultdict
 
-from fastapi import APIRouter, Header, HTTPException, Request, status
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
+from src.business_object.user import User
+from src.controller.dependencies import require_authenticated_user
 from src.service.user_service import UserService
 
 logger = logging.getLogger(__name__)
@@ -78,6 +80,31 @@ class RegisterRequest(BaseModel):
         if not re.search(r"[A-Za-z]", v) or not re.search(r"[0-9]", v):
             raise ValueError("Le mot de passe doit contenir au moins une lettre et un chiffre.")
         return v
+
+
+class ChangePasswordRequest(BaseModel):
+    """Corps de requête pour la modification du mot de passe (ER2-4, ER3-3)."""
+
+    current_password: str = Field(..., min_length=1, max_length=128, description="Mot de passe actuel de l'utilisateur")
+    new_password: str = Field(..., min_length=8, max_length=128, description="Nouveau mot de passe")
+    confirm_password: str = Field(..., min_length=8, max_length=128, description="Confirmation du nouveau mot de passe")
+
+    @field_validator("new_password")
+    @classmethod
+    def validate_password_complexity(cls, v: str) -> str:
+        if len(v) < 8:
+            raise ValueError("Le nouveau mot de passe doit comporter au moins 8 caractères.")
+        if not re.search(r"[A-Za-z]", v) or not re.search(r"[0-9]", v):
+            raise ValueError("Le nouveau mot de passe doit contenir au moins une lettre et un chiffre.")
+        return v
+
+    @model_validator(mode="after")
+    def validate_matching_passwords(self) -> "ChangePasswordRequest":
+        if self.new_password != self.confirm_password:
+            raise ValueError("Le nouveau mot de passe et sa confirmation ne correspondent pas.")
+        if self.current_password == self.new_password:
+            raise ValueError("Le nouveau mot de passe doit être différent du mot de passe actuel.")
+        return self
 
 
 @router.post(
@@ -163,3 +190,54 @@ def logout(x_auth_token: str | None = Header(default=None)):
     if x_auth_token:
         user_service.logout(x_auth_token)
     return {"message": "Session révoquée avec succès."}
+
+
+@router.put(
+    "/auth/password",
+    status_code=status.HTTP_200_OK,
+    summary="Modification sécurisée du mot de passe",
+    description="Permet à l'utilisateur connecté de modifier son mot de passe après vérification de son mot de passe actuel (ER3-2, ER3-3).",
+    responses={
+        200: {"description": "Mot de passe modifié avec succès. Nouveau jeton émis."},
+        400: {"description": "Mot de passe actuel incorrect ou réutilisation de l'ancien mot de passe."},
+        401: {"description": "Authentification requise."},
+        422: {"description": "Nouveau mot de passe non conforme ou confirmation divergente."},
+        429: {"description": "Trop de tentatives échouées sur le mot de passe actuel."},
+    },
+)
+@router.put("/api/v1/auth/password", status_code=status.HTTP_200_OK, include_in_schema=False)
+def change_password(
+    request: ChangePasswordRequest,
+    raw_request: Request,
+    current_user: User = Depends(require_authenticated_user),
+):
+    """Met à jour le mot de passe de l'utilisateur authentifié et renouvelle sa session."""
+    client_ip = raw_request.client.host if raw_request.client else "127.0.0.1"
+    tracker_key = f"pwd_change:{client_ip}:{current_user.email.lower()}"
+    if login_tracker.is_locked(tracker_key):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Trop de tentatives échouées sur le mot de passe actuel. Modification temporairement verrouillée pendant 15 minutes.",
+        )
+
+    ip_address = raw_request.client.host if raw_request.client else ""
+    user_agent = raw_request.headers.get("user-agent", "")
+    try:
+        new_session = user_service.change_password(
+            user_id=current_user.id_utilisateur,
+            current_password=request.current_password,
+            new_password=request.new_password,
+            ip_address=ip_address,
+            user_agent=user_agent,
+        )
+        login_tracker.reset(tracker_key)
+        return {
+            "message": "Mot de passe modifié avec succès.",
+            "access_token": new_session["access_token"],
+        }
+    except ValueError as exc:
+        login_tracker.record_failure(tracker_key)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
