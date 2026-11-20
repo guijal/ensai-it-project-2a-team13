@@ -11,7 +11,7 @@ def test_configured_postgres_failure_does_not_fall_back_to_sqlite(monkeypatch):
     DBConnection.reset_instance()
     monkeypatch.setenv("POSTGRES_HOST", "unreachable-postgres")
 
-    with patch("src.dao.db_connection.psycopg2.connect", side_effect=psycopg2.OperationalError):
+    with patch("src.dao.db_connection.ThreadedConnectionPool", side_effect=psycopg2.OperationalError):
         with patch("src.dao.db_connection.SQLiteConnectionAdapter") as sqlite_adapter:
             with pytest.raises(psycopg2.OperationalError):
                 DBConnection()

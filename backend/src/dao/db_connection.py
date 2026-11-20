@@ -89,8 +89,8 @@ class DBConnection(metaclass=Singleton):
         if instance is not None and hasattr(instance, "_DBConnection__pg_pool") and instance._DBConnection__pg_pool:
             try:
                 instance._DBConnection__pg_pool.closeall()
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("Erreur lors de la fermeture du pool PostgreSQL : %s", exc)
         Singleton._instances.pop(cls, None)
 
     @property

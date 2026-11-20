@@ -82,7 +82,7 @@ def test_detection_service_with_user_id():
     assert cfg["is_custom"] is True
     assert cfg["model"] == "custom-mistral"
     assert cfg["has_api_key"] is True
-    assert cfg["api_key_masked"] == "sec...oken"
+    assert cfg["api_key_masked"] == "...oken"
 
     # Reset configuration
     service.reset_llm_config(user_id=10)

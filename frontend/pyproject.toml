@@ -1,8 +1,14 @@
 [project]
-name = "project_name_front"
-version = "0.1.0"
-description = "User interface template for the ENSAI 2nd year IT project"
-authors = [{ name = "Lastname Firstname" }, { name = "Author2" }]
+name = "anonymia-frontend"
+version = "1.0.0"
+description = "Interface utilisateur Streamlit pour le caviardage souverain de PII (ENSAI 2A - Équipe 13)"
+authors = [
+    { name = "Maxime Bounéa", email = "maxime.bounea@ensai.fr" },
+    { name = "Elouan Dumas", email = "elouan.dumas@ensai.fr" },
+    { name = "Guilhem Jalras", email = "guilhem.jalras@ensai.fr" },
+    { name = "Pablo Morier", email = "pablo.morier@ensai.fr" },
+    { name = "Édouard Vigneron", email = "edouard.vigneron@ensai.fr" },
+]
 requires-python = ">=3.13"
 
 dependencies = ["pandas", "python-dotenv", "PyYAML", "requests", "streamlit"]

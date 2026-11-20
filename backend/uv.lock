@@ -21,6 +21,62 @@ wheels = [
 ]
 
 [[package]]
+name = "anonymia-backend"
+version = "1.0.0"
+source = { editable = "." }
+dependencies = [
+    { name = "cryptography" },
+    { name = "email-validator" },
+    { name = "fastapi" },
+    { name = "inquirerpy" },
+    { name = "psycopg2-binary" },
+    { name = "pydantic", extra = ["email"] },
+    { name = "python-dotenv" },
+    { name = "pyyaml" },
+    { name = "regex" },
+    { name = "requests" },
+    { name = "uvicorn" },
+]
+
+[package.optional-dependencies]
+dev = [
+    { name = "bandit" },
+    { name = "coverage" },
+    { name = "httpx" },
+    { name = "pylint" },
+    { name = "pytest" },
+    { name = "ruff" },
+]
+ner = [
+    { name = "fr-core-news-lg" },
+    { name = "spacy" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "bandit", marker = "extra == 'dev'" },
+    { name = "coverage", marker = "extra == 'dev'" },
+    { name = "cryptography", specifier = ">=50.0.2" },
+    { name = "email-validator", specifier = ">=2.3.0" },
+    { name = "fastapi" },
+    { name = "fr-core-news-lg", marker = "extra == 'ner'", url = "https://github.com/explosion/spacy-models/releases/download/fr_core_news_lg-3.8.0/fr_core_news_lg-3.8.0-py3-none-any.whl" },
+    { name = "httpx", marker = "extra == 'dev'" },
+    { name = "inquirerpy" },
+    { name = "psycopg2-binary" },
+    { name = "pydantic", extras = ["email"] },
+    { name = "pylint", marker = "extra == 'dev'" },
+    { name = "pytest", marker = "extra == 'dev'" },
+    { name = "python-dotenv" },
+    { name = "pyyaml" },
+    { name = "regex" },
+    { name = "requests" },
+    { name = "ruff", marker = "extra == 'dev'" },
+    { name = "spacy", marker = "extra == 'ner'", specifier = ">=3.8,<3.9" },
+    { name = "uvicorn" },
+]
+provides-extras = ["dev", "ner"]
+
+[[package]]
 name = "anyio"
 version = "4.13.0"
 source = { registry = "https://pypi.org/simple" }
@@ -943,62 +999,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/66/ec/91acb34e0c1eae3962325300055221ba5b3ba382ef38ac7203dd216e1a63/preshed-3.0.15-cp315-cp315t-win_amd64.whl", hash = "sha256:7e2e3b5e17b4f96cf2876a594549564d827b3033452c90b5a071a39a7f9562b2", size = 142353, upload-time = "2026-10-25T23:03:38.945Z" },
     { url = "https://files.pythonhosted.org/packages/a0/63/2fae2bb19b26fcb9d346e663a6fc90189b60ccbc8ccc89e110167554233d/preshed-3.0.15-cp315-cp315t-win_arm64.whl", hash = "sha256:2e519ef8b8e979eab40d18cee7a57343c9b80a1477f17f5a326f8e6ec8a350e2", size = 133133, upload-time = "2026-10-25T23:03:40.178Z" },
 ]
-
-[[package]]
-name = "project-name-back"
-version = "0.1.0"
-source = { editable = "." }
-dependencies = [
-    { name = "cryptography" },
-    { name = "email-validator" },
-    { name = "fastapi" },
-    { name = "inquirerpy" },
-    { name = "psycopg2-binary" },
-    { name = "pydantic", extra = ["email"] },
-    { name = "python-dotenv" },
-    { name = "pyyaml" },
-    { name = "regex" },
-    { name = "requests" },
-    { name = "uvicorn" },
-]
-
-[package.optional-dependencies]
-dev = [
-    { name = "bandit" },
-    { name = "coverage" },
-    { name = "httpx" },
-    { name = "pylint" },
-    { name = "pytest" },
-    { name = "ruff" },
-]
-ner = [
-    { name = "fr-core-news-lg" },
-    { name = "spacy" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "bandit", marker = "extra == 'dev'" },
-    { name = "coverage", marker = "extra == 'dev'" },
-    { name = "cryptography", specifier = ">=50.0.2" },
-    { name = "email-validator", specifier = ">=2.3.0" },
-    { name = "fastapi" },
-    { name = "fr-core-news-lg", marker = "extra == 'ner'", url = "https://github.com/explosion/spacy-models/releases/download/fr_core_news_lg-3.8.0/fr_core_news_lg-3.8.0-py3-none-any.whl" },
-    { name = "httpx", marker = "extra == 'dev'" },
-    { name = "inquirerpy" },
-    { name = "psycopg2-binary" },
-    { name = "pydantic", extras = ["email"] },
-    { name = "pylint", marker = "extra == 'dev'" },
-    { name = "pytest", marker = "extra == 'dev'" },
-    { name = "python-dotenv" },
-    { name = "pyyaml" },
-    { name = "regex" },
-    { name = "requests" },
-    { name = "ruff", marker = "extra == 'dev'" },
-    { name = "spacy", marker = "extra == 'ner'", specifier = ">=3.8,<3.9" },
-    { name = "uvicorn" },
-]
-provides-extras = ["dev", "ner"]
 
 [[package]]
 name = "prompt-toolkit"

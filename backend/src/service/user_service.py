@@ -84,8 +84,8 @@ class UserService:
                             cls._sessions.pop(token, None)
                             return None
                         sess["role"] = user.role
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.debug("Impossible d'actualiser le rôle de session : %s", exc)
             return sess
 
         try:

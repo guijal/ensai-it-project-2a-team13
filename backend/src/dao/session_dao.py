@@ -1,10 +1,13 @@
 """Persistence for revocable user sessions."""
 
 import hashlib
+import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 
 from src.dao.db_connection import DBConnection
+
+logger = logging.getLogger(__name__)
 
 
 class SessionDao:
@@ -33,8 +36,8 @@ class SessionDao:
                             )"""
                         )
                 SessionDao._schema_initialized = True
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("Initialisation du schéma de session utilisateur ignorée : %s", exc)
 
     @staticmethod
     def _hash(token: str) -> str:
