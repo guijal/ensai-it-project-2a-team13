@@ -5,8 +5,7 @@ calcule Precision, Recall, F1, F2 (micro et par type)
 et fournit les analyses stratifiées (sensitivity_tier, disclosure_form).
 """
 from collections import defaultdict
-from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set
 
 from benchmarks.adapters.base_adapter import BenchmarkDocument, BenchmarkEntity
 

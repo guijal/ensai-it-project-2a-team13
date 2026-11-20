@@ -34,7 +34,7 @@ sys.path.insert(0, str(BACKEND_DIR))
 
 from benchmarks.adapters.base_adapter import BenchmarkDocument, BenchmarkEntity
 from benchmarks.adapters.prof_adapter import ProfCorpusAdapter
-from benchmarks.scorer import BenchmarkScorer, compute_metrics
+from benchmarks.scorer import BenchmarkScorer
 from benchmarks.markdown_reporter import generate_prof_markdown_report, C12_TYPES, C3_TYPES
 import dotenv
 import os

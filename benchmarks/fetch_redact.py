@@ -9,7 +9,6 @@ Usage:
 import argparse
 import hashlib
 import logging
-import os
 import shutil
 import subprocess
 import sys
@@ -86,20 +85,10 @@ def download_with_git_lfs(target_key: str) -> bool:
     with tempfile.TemporaryDirectory() as tmp_dir:
         tmp_path = Path(tmp_dir)
 
-        # 1. Cloner les métadonnées Git sans les blobs de données
-        clone_cmd = [
-            "git",
-            "clone",
-            "--filter=blob:none",
-            "--no-checkout",
-            REDACT_REPO_URL,
-            str(tmp_path / "repo"),
-        ]
-
-        # Alternative plus simple et robuste : clone standard
+        # 1. Cloner le dépôt REDACT (clone léger profondeur 1)
         try:
             logger.info("Connexion au dépôt GitHub de REDACT...")
-            res_clone = subprocess.run(
+            subprocess.run(
                 ["git", "clone", "--depth", "1", REDACT_REPO_URL, str(tmp_path / "repo")],
                 capture_output=True,
                 text=True,

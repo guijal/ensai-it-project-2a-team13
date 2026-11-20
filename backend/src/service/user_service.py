@@ -266,6 +266,3 @@ class UserService:
             self.revoke_user_sessions(user_id)
         return updated
 
-
-# Alias
-UtilisateurService = UserService

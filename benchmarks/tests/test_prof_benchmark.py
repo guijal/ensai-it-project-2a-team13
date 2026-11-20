@@ -10,7 +10,6 @@ from benchmarks.scorer import BenchmarkScorer
 from benchmarks.run_prof_benchmark import (
     analyze_negative_documents,
     analyze_adversarial_robustness,
-    run_anonymia_detection,
 )
 
 

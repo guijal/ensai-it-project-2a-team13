@@ -230,6 +230,3 @@ class UserDao:
             derniere_connexion=row.get("derniere_connexion"),
         )
 
-
-# Alias
-UtilisateurDao = UserDao
