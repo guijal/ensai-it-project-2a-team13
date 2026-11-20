@@ -111,8 +111,29 @@ def test_full_backend_lifecycle_chain():
     assert change_pwd_res.status_code == 200
     # L'ancien jeton est immédiatement révoqué (ER3-2)
     assert client.get("/api/v1/config/llm", headers=user_headers).status_code == 401
-    # Le nouveau jeton devient actif pour les étapes suivantes
     user_token = change_pwd_res.json()["access_token"]
+    user_headers = {"X-Auth-Token": user_token}
+
+    # 3.2 Déconnexion explicite
+    logout_user_res = client.post("/api/v1/auth/logout", headers=user_headers)
+    assert logout_user_res.status_code == 200
+
+    # 3.3 Tentative de connexion avec l'ANCIEN mot de passe -> Rejet 401 strict
+    failed_old_pwd_login = client.post(
+        "/api/v1/auth/login",
+        json={"email": new_user_email, "password": new_user_pwd},
+    )
+    assert failed_old_pwd_login.status_code == 401
+
+    # 3.4 Connexion réussie avec le NOUVEAU mot de passe
+    relogin_user_res = client.post(
+        "/api/v1/auth/login",
+        json={"email": new_user_email, "password": new_user_pwd_updated},
+    )
+    assert relogin_user_res.status_code == 200
+    user_session = relogin_user_res.json()
+    assert user_session["email"] == new_user_email
+    user_token = user_session["access_token"]
     user_headers = {"X-Auth-Token": user_token}
     new_user_pwd = new_user_pwd_updated
 
