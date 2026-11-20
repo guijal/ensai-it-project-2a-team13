@@ -1,107 +1,107 @@
-# Suite de Benchmarks PII — Projet Anonymia
+# PII Benchmark Suite — Anonymia Project
 
-Ce module regroupe les deux benchmarks d'évaluation de l'anonymisation et de la détection de données personnelles (PII) d'**Anonymia** :
-1. **Le Corpus Enseignant (68 documents courts)** : corpus de cas d'usage réels ENSAI (emails, formulaires, CV, courriers, fiches de paie). **Recommandé en local** pour les modèles légers (2B-3B) en raison de sa taille contenue (~863 caractères par document).
-2. **Le Benchmark REDACT (FR)** : benchmark standard international de l'état de l'art (*Robust Evaluation of Detection and Anonymization of Critical Text*, EMNLP 2026, arXiv 2606.19881) sur 543 documents longs synthétiques.
+This module brings together two evaluation benchmarks for **Anonymia**'s personally identifiable information (PII) detection and anonymization performance:
+1. **The Instructor Corpus (68 short documents)**: real ENSAI use cases (emails, forms, CVs, letters, payslips). **Recommended locally** for lightweight models (2B–3B) due to its compact document size (~863 characters per document).
+2. **The REDACT Benchmark (FR)**: international state-of-the-art benchmark (*Robust Evaluation of Detection and Anonymization of Critical Text*, EMNLP 2026, arXiv 2606.19881) covering 543 long synthetic documents.
 
 ---
 
-## 1. Démarrage Rapide : Commande Unique Simplifiée
+## 1. Quick Start: Simplified Unified Command
 
-Pour lancer n'importe quel benchmark avec une interface conviviale :
+To run any benchmark with an interactive menu:
 
 ```bash
 uv run --project backend python -m benchmarks
 ```
 
-### Fonctionnement interactif :
-1. **Choix du benchmark** : `1` pour le Corpus Enseignant (recommandé en local), `2` pour REDACT, ou `3` pour les deux.
-2. **Choix de la méthode** : `1` pour Regex seul (instantané), `2` pour Hybride (Regex + LLM).
-3. **Sélection du modèle LLM** : le script détecte vos modèles Ollama locaux installés (`qwen3.5:2b`, `ibm/granite4.2:3b`, etc.) et affiche le modèle actuellement mémorisé.
-4. **Persistance automatique dans `.env`** : dès que vous choisissez un modèle, il est automatiquement enregistré dans la variable `LLM_MODEL` de votre fichier `.env`. Aux lancements suivants, ce modèle est directement réutilisé sans devoir le ressaisir.
+### Interactive Workflow:
+1. **Benchmark selection**: `1` for the Instructor Corpus (recommended locally), `2` for REDACT, or `3` for both.
+2. **Detection method**: `1` for Regex only (instantaneous), `2` for Hybrid (Regex + LLM).
+3. **LLM model selection**: the script detects locally installed Ollama models (`qwen3.5:2b`, `ibm/granite4.2:3b`, etc.) and displays the currently remembered model.
+4. **Automatic persistence in `.env`**: once you select a model, it is automatically written to the `LLM_MODEL` variable in your `.env` file and reused in subsequent runs without re-prompting.
 
 ---
 
-## 2. Exécution Directe en Ligne de Commande (One-liners)
+## 2. Direct Command-Line Execution (One-liners)
 
-Pour les scripts, l'automatisation ou les tests rapides sans interaction :
+For automated scripts, CI pipelines, or quick non-interactive testing:
 
 ```bash
-# 1. Évaluer le Corpus Enseignant (68 documents courts) avec le modèle mémorisé dans .env :
+# 1. Evaluate the Instructor Corpus (68 short documents) using the model saved in .env:
 uv run --project backend python -m benchmarks --benchmark prof
 
-# 2. Évaluer en mode Regex seul (haute vitesse, < 1s) :
+# 2. Evaluate in Regex-only mode (high speed, < 1s):
 uv run --project backend python -m benchmarks --benchmark prof --method regex
 
-# 3. Changer de modèle LLM, l'enregistrer dans .env et exécuter le benchmark :
+# 3. Change the LLM model, save it to .env, and run the benchmark:
 uv run --project backend python -m benchmarks --benchmark prof --model ibm/granite4.2:3b
 
-# 4. Évaluer le benchmark REDACT (sample de 40 documents FR) :
+# 4. Evaluate the REDACT benchmark (sample of 40 FR documents):
 uv run --project backend python -m benchmarks --benchmark redact --split sample
 
-# 5. Tester rapidement sur un échantillon restreint (ex: 5 documents) :
+# 5. Quickly test on a restricted sample (e.g., 5 documents):
 uv run --project backend python -m benchmarks --benchmark prof --limit 5
 ```
 
 ---
 
-## 3. Rapports Markdown Automatiques dans `doc/`
+## 3. Automated Markdown Reports in `doc/`
 
-À chaque fin d'exécution de benchmark, un rapport synthétique clair et documenté au format Markdown est automatiquement généré à la racine du projet dans le dossier `doc/` :
+Upon benchmark completion, a clean, structured Markdown report is automatically written to the `doc/` directory:
 
-* **[doc/rapport_benchmark_prof.md](file:///c:/Users/guilh/Documents/ENSAI/2A/ensai-it-project-2a-team13/doc/rapport_benchmark_prof.md)** : Rapport pour le Corpus Enseignant, incluant :
-  - Résultats comparatifs globaux (Précision, Rappel, F1, F2).
-  - Ventilation par Cercle de sensibilité (Cercle 1 obligatoire, Cercle 2, Cercle 3).
-  - Analyse de pureté sur les documents négatifs de contrôle (taux de faux positifs).
-  - Mesure de résistance aux attaques par injection de prompt (adversarial).
-* **[doc/rapport_benchmark_redact.md](file:///c:/Users/guilh/Documents/ENSAI/2A/ensai-it-project-2a-team13/doc/rapport_benchmark_redact.md)** : Rapport pour REDACT, incluant :
-  - Tableau comparatif multi-modèles (Exact, Partial, Fuzzy).
-  - Détail par type d'entité PII.
-  - Synthèse qualité/vitesse et recommandations matérielles.
+* **[doc/rapport_benchmark_prof.md](../doc/rapport_benchmark_prof.md)**: Report for the Instructor Corpus, including:
+  - Overall comparative scores (Precision, Recall, F1, F2).
+  - Breakdown by Sensitivity Tier (Tier 1 mandatory, Tier 2, Tier 3).
+  - Purity analysis on negative control documents (false positive rate).
+  - Resilience against adversarial prompt injection attacks.
+* **[doc/rapport_benchmark_redact.md](../doc/rapport_benchmark_redact.md)**: Report for REDACT, including:
+  - Multi-model comparison table (Exact, Partial, Fuzzy).
+  - Breakdown by PII entity type.
+  - Quality/latency trade-off synthesis and hardware sizing recommendations.
 
-Des exports JSON bruts horodatés sont également conservés dans `benchmarks/reports/`.
+Raw, timestamped JSON exports are also archived in `benchmarks/reports/`.
 
 ---
 
-## 4. Comparatif des Deux Corpus
+## 4. Comparison of the Two Corpora
 
-| Critère | Corpus Enseignant (`prof`) | Benchmark REDACT (`redact`) |
+| Criterion | Instructor Corpus (`prof`) | REDACT Benchmark (`redact`) |
 | :--- | :--- | :--- |
-| **Nombre de documents** | 68 documents réels | 543 documents FR synthétiques (sample: 40) |
-| **Taille moyenne par document** | **~863 caractères** (69 octets à 6,3 Ko) | ~4 000 à 15 000 caractères |
-| **Usage recommandé** | **Idéal pour l'inférence locale** (CPU/GPU léger) | Tests approfondis / Serveur GPU (SSPCloud) |
-| **Organisation** | 3 Cercles de sensibilité (1: strict, 2, 3) | 51 types d'entités REDACT |
-| **Tests spécialisés** | Documents sans PII (pureté) + Attaques d'injection | Métriques standard PII (F1, F2) |
-| **Types exclusifs couverts** | `IBAN`, `NUMERO_ETUDIANT`, `CARTE_IDENTITE`, `PLAQUE_IMMATRICULATION` | Standard international généraliste |
+| **Number of documents** | 68 real-world documents | 543 synthetic FR documents (sample: 40) |
+| **Average document size** | **~863 characters** (69 bytes to 6.3 KB) | ~4,000 to 15,000 characters |
+| **Recommended usage** | **Ideal for local inference** (CPU / lightweight GPU) | In-depth evaluation / Server GPU (SSPCloud) |
+| **Organization** | 3 Sensitivity Tiers (Tier 1: strict, Tier 2, Tier 3) | 51 REDACT entity categories |
+| **Specialized tests** | PII-free documents (purity) + Injection attacks | Standard PII metrics (F1, F2) |
+| **Exclusive entity types** | `IBAN`, `NUMERO_ETUDIANT`, `CARTE_IDENTITE`, `PLAQUE_IMMATRICULATION` | Generalist international taxonomy |
 
 ---
 
-## 5. Gestion de la Volumétrie et Modèles Locaux
+## 5. Context Window and Local Model Handling
 
-* Pour préserver la stabilité système lors de l'exécution avec des modèles locaux, la fenêtre de contexte maximale est fixée à **8 192 tokens (8k)** et le timeout maximal par document à **10 minutes (600s)**.
-* Si un document excède ces limites physiques (volumétrie excessive ou réflexion prolongée), le système affiche un message d'alerte explicite :
-  > *« Réponse tronquée : le document est probablement trop volumineux pour ce modèle local »*
-  et bascule automatiquement en mode dégradé (Regex seul) pour ce document sans bloquer l'ensemble du run.
+* To ensure system stability during local model execution, the maximum context window is set to **8,192 tokens (8k)** and the per-document timeout is capped at **10 minutes (600s)**.
+* If a document exceeds these physical limits (oversized content or prolonged reasoning loop), an explicit warning is reported:
+  > *“Truncated response: the document is likely too large for this local model”*
+  and the pipeline falls back automatically to degraded mode (Regex only) for that specific document without aborting the entire run.
 
 ---
 
-## 6. Structure des Fichiers
+## 6. Directory Structure
 
 ```text
 benchmarks/
-├── __main__.py               # Point d'entrée unique (CLI & menu interactif)
-├── env_helper.py             # Persistance automatique des variables dans .env
-├── markdown_reporter.py      # Générateur de rapports Markdown dans doc/
-├── run_prof_benchmark.py     # Moteur d'évaluation du Corpus Enseignant
-├── run_redact_benchmark.py   # Moteur d'évaluation REDACT
-├── scorer.py                 # Calculateur de métriques pivot (Exact, Partial, Fuzzy)
+├── __main__.py               # Unified CLI & interactive entry point
+├── env_helper.py             # Automatic variable persistence in .env
+├── markdown_reporter.py      # Markdown report generator in doc/
+├── run_prof_benchmark.py     # Instructor Corpus evaluation runner
+├── run_redact_benchmark.py   # REDACT evaluation runner
+├── scorer.py                 # Pivot metric evaluator (Exact, Partial, Fuzzy)
 ├── adapters/
-│   ├── base_adapter.py       # Classes pivots BenchmarkDocument et BenchmarkEntity
-│   ├── prof_adapter.py       # Adaptateur du Corpus Enseignant
-│   └── redact_adapter.py     # Adaptateur REDACT
+│   ├── base_adapter.py       # BenchmarkDocument & BenchmarkEntity pivot classes
+│   ├── prof_adapter.py       # Instructor Corpus adapter
+│   └── redact_adapter.py     # REDACT adapter
 ├── config/
-│   ├── prof_mapping.yaml     # Alignement des types du corpus enseignant
-│   └── redact_mapping.yaml   # Alignement des 51 types REDACT
-├── tests/                    # Tests unitaires des benchmarks
-└── reports/                  # Rapports JSON bruts générés (ignorés par Git)
+│   ├── prof_mapping.yaml     # Instructor corpus entity mapping
+│   └── redact_mapping.yaml   # REDACT 51-entity mapping
+├── tests/                    # Benchmark unit tests
+└── reports/                  # Generated raw JSON reports (ignored by Git)
 ```

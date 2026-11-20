@@ -1,10 +1,10 @@
-# Frontend — Interface graphique Anonymia
+# Frontend — Anonymia Graphical Interface
 
-Interface web construite avec [Streamlit](https://streamlit.io/) pour l'application **Anonymia**, dediee a l'anonymisation et au caviardage de donnees personnelles (PII). Elle consomme exclusivement l'API REST FastAPI du backend.
+Web user interface built with [Streamlit](https://streamlit.io/) for the **Anonymia** application, dedicated to personal identifiable information (PII) anonymization and redaction. It exclusively communicates with the FastAPI backend REST API.
 
-## Lancement
+## Running the Frontend
 
-Depuis la racine du projet :
+From the repository root:
 
 ```bash
 uv sync --project frontend --all-extras
@@ -12,54 +12,54 @@ cd frontend
 uv run --project . streamlit run src/app.py
 ```
 
-L'interface sera accessible sur [http://localhost:8000](http://localhost:8000).
+The web interface will be accessible at [http://localhost:8501](http://localhost:8501) (or [http://localhost:8000](http://localhost:8000) depending on port configuration).
 
 ---
 
-## Architecture de l'application
+## Application Architecture
 
-| Element | Role |
+| Component | Role |
 | --- | --- |
-| `src/app.py` | Tableau de bord d'accueil, statut des services et navigation rapide |
-| `src/pages/1_Authentification.py` | Connexion, inscription et selection de profils de test (RBAC) |
-| `src/pages/2_Caviardage.py` | Saisie/upload `.txt`, choix de detection (Regex / Hybride LLM), strategie (Balises / Pseudonymes), alertes anti-injection, previsualisation et telechargement |
-| `src/pages/3_Historique_Audit.py` | Tracabilite et registre d'audit sans texte brut (acces superviseurs et administrateurs) |
-| `src/pages/4_Administration.py` | Gestion des comptes (desactivation logique `actif = false`), habilitations et sessions actives |
-| `src/pages/5_Configuration.py` | Parametrage du fournisseur LLM souverain (Ollama en local ou API SSPCloud) et mesure de latence |
-| `src/utils/api_client.py` | Client HTTP centralise (gestion des en-tetes, token `X-Auth-Token` et timeouts) |
-| `src/utils/auth_guard.py` | Controle d'acces par role (`check_authentication`), sessions et barre laterale dynamique |
-| `src/utils/log_init.py` | Journalisation rotative dediee par page |
-| `src/utils/env_variables.py` | Chargement des variables d'environnement (`BACKEND_URL`, `BACKEND_TIMEOUT`) |
+| `src/app.py` | Home dashboard, backend service connectivity status, and quick navigation |
+| `src/pages/1_Authentification.py` | Login, account creation, password change, and test demo profiles (RBAC) |
+| `src/pages/2_Caviardage.py` | Direct input or `.txt` upload, detection engine selection (Regex / Hybrid LLM / Direct LLM without PII), redaction strategy (Masking / Pseudonymization), prompt injection alerts, preview, and download |
+| `src/pages/3_Historique_Audit.py` | Traceability and audit log without raw text or PII (accessible to supervisors and administrators) |
+| `src/pages/4_Administration.py` | Account management (soft-delete `actif = false`), role permissions, and active sessions |
+| `src/pages/5_Configuration.py` | Sovereign LLM provider setup (local Ollama or SSPCloud API) with latency measurement |
+| `src/utils/api_client.py` | Centralized HTTP client (header management, `X-Auth-Token` handling, and timeouts) |
+| `src/utils/auth_guard.py` | Role-based access control (`check_authentication`), session state, and dynamic sidebar |
+| `src/utils/log_init.py` | Dedicated rotating file logger per page |
+| `src/utils/env_variables.py` | Environment variable loader (`BACKEND_URL`, `BACKEND_TIMEOUT`) |
 
 > [!IMPORTANT]
-> Conformement aux principes de confidentialite d'Anonymia, le frontend ne communique **jamais directement avec la base de donnees** et ne conserve aucun texte brut ni PII en clair.
+> In accordance with Anonymia's privacy-by-design principles, the frontend **never communicates directly with the database** and retains no plaintext or unmasked PII in its state.
 
 ---
 
-## Gestion des roles et controle d'acces (RBAC)
+## Role Management and Access Control (RBAC)
 
-L'application distingue quatre niveaux d'acces :
-1. **Visiteur non-connecte :** Acces a la page d'accueil et d'authentification.
-2. **Utilisateur standard :** Acces au caviardage de documents textuels.
-3. **Superviseur :** Droits utilisateur + consultation de l'historique d'audit et des metadonnees anonymisees.
-4. **Administrateur :** Droits superviseur + gestion des comptes, habilitations et configuration des modeles.
-
----
-
-## Dispositif de securite en 3 couches (Cote Frontend)
-
-- **Alerte Rouge Anti-Injection :** Si un document soumis contient une tentative d'injection de prompt (*Prompt Injection*), une alerte visuelle rouge s'affiche et le traitement est intercepte.
-- **Mode Degrade (Alerte Orange) :** En cas d'indisponibilite ou de depassement du timeout LLM, l'interface notifie l'utilisateur de la bascule automatique sur le detecteur Regex pour garantir la continuite de service.
+The application enforces four tiers of access:
+1. **Unauthenticated Visitor:** Access restricted to the Home and Authentication pages.
+2. **Standard User:** Access to text document redaction and personal password change.
+3. **Supervisor:** Standard user rights + inspection of the audit trail and anonymized metadata.
+4. **Administrator:** Supervisor rights + full account management, role assignment, and model configuration.
 
 ---
 
-## Qualite et Tests
+## 3-Layer Security Mechanism (Frontend Side)
+
+- **Red Anti-Injection Alert:** If a submitted document contains a prompt injection attempt, a prominent red visual banner is displayed and processing is safely aborted.
+- **Degraded Mode (Orange Alert):** If the LLM is unavailable or times out, the interface warns the user of the automatic fallback to the Regex detector to ensure uninterrupted business continuity.
+
+---
+
+## Code Quality and Tests
 
 ```bash
-# Verification du code avec Ruff
+# Code linting and formatting check with Ruff
 uv run --project frontend ruff check frontend/src frontend/tests
 uv run --project frontend ruff format --check frontend/src frontend/tests
 
-# Execution des tests unitaires
+# Run unit tests
 uv run --project frontend pytest -c frontend/pyproject.toml frontend/tests
 ```

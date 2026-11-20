@@ -1,211 +1,187 @@
 # Backend — API
 
-API REST en couches, construite avec [FastAPI](https://fastapi.tiangolo.com/).
+Layered REST API built with [FastAPI](https://fastapi.tiangolo.com/).
 
-## Lancement
+## Running the Backend
 
-Commandes à exécuter depuis la racine du dépôt :
+Commands to execute from the repository root:
 
 ```bash
-uv sync --project backend --all-extras          # --all-extras inclut les dépendances de développement
+uv sync --project backend --all-extras          # --all-extras includes development dependencies
 uv run --project backend python backend/src/main.py
 ```
 
-La documentation interactive est ensuite disponible sur `/docs` (Swagger UI) et `/redoc` (ReDoc).
+The interactive documentation is then available at `/docs` (Swagger UI) and `/redoc` (ReDoc).
 
-Au premier lancement, appeler `GET /reset_database` pour initialiser le schéma.
+On first startup, call `GET /reset_database` to initialize the database schema.
 
-## Documentation de l'API
+## API Documentation
 
-Une documentation technique détaillée et exhaustive de l'API est disponible dans :
+Comprehensive and detailed technical documentation for the API is available at:
 👉 **[`doc/api_documentation.md`](../doc/api_documentation.md)**
 
-Elle détaille :
-* Les spécifications de l'ensemble des endpoints (`/api/v1/sanitize`, `/api/v1/config/llm`, `/health`, etc.).
-* Les formats précis des requêtes et réponses JSON avec exemples concrets.
-* Le catalogue des types de PII gérés (expressions régulières et modèles LLM souverains).
-* Le système de sécurité anti-injection de prompt (Couche 2) et la gestion automatique du mode dégradé.
-* Des exemples d'intégration prêts à l'emploi en `curl`, Python (`requests`, `httpx`).
-
-Au premier lancement, appeler `GET /reset_database` pour initialiser le schéma.
+It details:
+* Specifications for all endpoints (`/api/v1/sanitize`, `/api/v1/config/llm`, `/health`, etc.).
+* Exact JSON request and response formats with real-world examples.
+* The full catalog of supported PII types (regular expressions and sovereign LLMs).
+* The 3-layer prompt injection defense system and automated degraded mode fallback.
+* Ready-to-use integration code examples in `curl` and Python (`requests`, `httpx`).
 
 ## Architecture
 
-Architecture **en couches**, pour séparer les responsabilités :
+**Layered architecture** separating concerns across decoupled modules:
 
-| Couche | Répertoire | Modules principaux (anglais / canonique) | Rôle |
+| Layer | Directory | Main Modules | Role |
 | --- | --- | --- | --- |
-| Contrôleur | `src/controller/` | `redaction_controller.py`, `auth_controller.py`, `admin_controller.py` | Reçoit les requêtes HTTP, valide, renvoie les codes de retour |
-| Service | `src/service/` | `redaction_service.py`, `detection_service.py`, `regex_detector.py`, `user_service.py`, `audit_service.py` | Logique métier — ne connaît ni HTTP ni SQL |
-| DAO | `src/dao/` | `db_connection.py`, `sqlite_adapter.py`, `user_dao.py`, `audit_log_dao.py`, `db_metadata_dao.py` | Accès aux données, transactions, requêtes SQL |
-| Objet métier | `src/business_object/` | `user.py`, `document.py`, `pii_entity.py`, `pii_type.py`, `audit_log.py` | Entités du domaine, sans dépendance technique |
-| Schémas API | `src/controller/` | Modèles Pydantic (`SanitizeRequest`, `LoginRequest`, etc.) | Contrat d'échange typé avec le frontend |
+| Controller | `src/controller/` | `redaction_controller.py`, `auth_controller.py`, `admin_controller.py` | Handles HTTP requests, input validation, and HTTP response codes |
+| Service | `src/service/` | `redaction_service.py`, `detection_service.py`, `regex_detector.py`, `user_service.py`, `audit_service.py` | Business logic — completely decoupled from HTTP and SQL |
+| DAO | `src/dao/` | `db_connection.py`, `sqlite_adapter.py`, `user_dao.py`, `audit_log_dao.py`, `db_metadata_dao.py` | Data access, transaction management, hand-crafted SQL queries |
+| Business Object | `src/business_object/` | `user.py`, `document.py`, `pii_entity.py`, `pii_type.py`, `audit_log.py` | Domain entities, free from external technical dependencies |
+| API Schemas | `src/schema/` / `src/controller/` | Pydantic models (`SanitizeRequest`, `LoginRequest`, etc.) | Typed data-transfer contract with the frontend |
 
-Le sens des dépendances est toujours le même. Une couche n'appelle jamais celle du dessus.
+The dependency flow is strictly unidirectional: `controller` → `service` → `dao`. A lower layer never calls the layer above it.
 
 ```mermaid
 sequenceDiagram
     participant Client
-    participant Router as main (routeur)
+    participant Router as main (router)
     participant Controller
     participant Service
     participant DAO
-    participant DB as PostgreSQL
+    participant DB as PostgreSQL / SQLite
 
-    Client->>Router: GET /ressource/1
-    Router->>Controller: route correspondante
-    Controller->>Service: appel métier
-    Service->>DAO: lecture
+    Client->>Router: GET /resource/1
+    Router->>Controller: matched route
+    Controller->>Service: business service call
+    Service->>DAO: read request
     DAO->>DB: SELECT ...
-    DB-->>DAO: ligne (ou rien)
-    DAO-->>Service: objet métier (ou None)
-    Service-->>Controller: objet métier (ou None)
-    Controller-->>Client: 200 OK + JSON, ou 404
+    DB-->>DAO: row (or empty)
+    DAO-->>Service: domain object (or None)
+    Service-->>Controller: domain object (or None)
+    Controller-->>Client: 200 OK + JSON, or 404
 ```
 
-## Base de données & Persistance
+## Database & Persistence
 
-L'application supporte une architecture de persistance double gérée de manière transparente par [`DBConnection`](src/dao/db_connection.py) :
+The application supports a dual-persistence architecture handled transparently by [`DBConnection`](src/dao/db_connection.py):
 
-1. **PostgreSQL (Mode Production / Conteneurisé) :**
-   - Sélectionné automatiquement lorsque la variable d'environnement `POSTGRES_HOST` est configurée et joignable.
-   - Utilisé par défaut dans la configuration Docker (`docker compose up -d`).
-   - Configuration via `.env` : `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DATABASE`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_SCHEMA`.
-2. **SQLite (Mode Autonome / Développement local sans Docker) :**
-   - Si `POSTGRES_HOST` est vide ou si PostgreSQL est inaccessible, l'application bascule silencieusement sur un fichier SQLite local (`data/anonymia.db`).
-   - Ce fichier est initialisé et alimenté automatiquement sans aucune configuration requise (il est exclu du versionnement Git).
-   - Un adaptateur transparent (`SQLiteConnectionAdapter`) permet aux requêtes SQL rédigées pour PostgreSQL de s'exécuter à l'identique.
+1. **PostgreSQL (Production / Containerized Mode):**
+   - Automatically selected when the `POSTGRES_HOST` environment variable is defined and reachable.
+   - Used by default in the Docker configuration (`docker compose up -d`).
+   - Configured via `.env`: `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DATABASE`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_SCHEMA`.
+2. **SQLite (Autonomous / Local Development Mode without Docker):**
+   - If `POSTGRES_HOST` is unset or PostgreSQL is unreachable, the application silently falls back to a local SQLite database (`data/anonymia.db`).
+   - This file is automatically created, initialized, and populated without manual setup (excluded from Git tracking).
+   - A transparent adapter (`SQLiteConnectionAdapter`) ensures PostgreSQL SQL dialect statements execute identically on SQLite.
 
-### Initialisation et réinitialisation de la base
-Pour réinitialiser le schéma et injecter le jeu de données d'exemple :
-- Via l'API : appel HTTP `GET /reset_database`
-- Les scripts SQL sources sont situés dans le dossier `data/` :
-  - `data/init_db.sql` : création idempotente des tables `utilisateur` et `audit_log`.
-  - `data/pop_db.sql` : comptes utilisateurs initiaux et données de démonstration.
-  - `data/pop_db_test.sql` : jeu de données léger dédié aux tests.
+### Database Initialization and Reset
+To reset the schema and seed sample demonstration data:
+- Via the API: call `GET /reset_database`
+- Source SQL scripts are located in the `data/` directory:
+  - `data/init_db.sql`: idempotent creation of the `utilisateur` and `audit_log` tables.
+  - `data/pop_db.sql`: initial user accounts and demonstration data.
+  - `data/pop_db_test.sql`: lightweight dataset dedicated to unit and integration testing.
 
-## Détection par modèle de langage
+## LLM-Based Detection
 
-Le paquet `service/llm/` détecte les données sans format fixe (noms, prénoms, adresses, villes,
-fonctions, employeurs…) et le durcit contre l'injection de prompt (F5) :
+The `service/llm/` package detects entities without fixed formats (names, addresses, cities, job titles, employers…) and hardens the pipeline against prompt injection attacks:
 
-| Classe | Fichier | Rôle |
+| Class | File | Role |
 | --- | --- | --- |
-| `LlmDetector` | `llm_detector.py` | Implémente `PiiDetector` : appelle le modèle et positionne ses réponses |
-| `LlmClient` | `llm_client.py` | Client HTTP compatible OpenAI (Ollama ou SSPCloud) |
-| `SystemPrompt` | `system_prompt.py` | Prompt système strict et schéma JSON imposé à la réponse |
-| `InjectionPrefilter` | `injection_prefilter.py` | Repère les motifs d'injection connus |
-| `OutputValidator` | `output_validator.py` | Rejette les entités incohérentes avec le document |
+| `LlmDetector` | `llm_detector.py` | Implements `PiiDetector`: calls the model and locates detected spans in the source text |
+| `LlmClient` | `llm_client.py` | OpenAI-compatible HTTP client (Ollama or SSPCloud API) |
+| `SystemPrompt` | `system_prompt.py` | Strict system prompt enforcing a constrained JSON output schema |
+| `InjectionPrefilter` | `injection_prefilter.py` | Detects known prompt injection signatures and evasion patterns |
+| `OutputValidator` | `output_validator.py` | Rejects hallucinated entities inconsistent with the source text |
+| `LlmDirectRedactor` | `llm_direct_redactor.py` | Performs direct single-pass document redaction without intermediate PII extraction (FO2) |
 
-Le modèle ne donne jamais de positions : il cite le texte, et le détecteur retrouve ces citations
-dans le document. Une citation introuvable est une invention et elle est rejetée.
+The LLM never generates character offsets directly: it quotes exact substrings from the document, and the detector maps those quotes back to their precise coordinates. Any unmatched quote is treated as a hallucination and rejected.
 
-`detect()` est synchrone, comme l'interface `PiiDetector`. La couche service l'exécute dans un
-fil d'exécution, ce qui laisse la boucle d'événements libre et permet de lancer les détecteurs en
-parallèle :
+`detect()` is synchronous, conforming to the `PiiDetector` interface. The service layer executes it in a worker thread, keeping the async event loop responsive and allowing parallel execution:
 
 ```python
-await asyncio.gather(*(asyncio.to_thread(d.detect, text) for d in detecteurs))
+await asyncio.gather(*(asyncio.to_thread(d.detect, text) for d in detectors))
 ```
 
-Si le modèle est injoignable, `is_available()` renvoie `False` et `detect()` lève une `LlmError`,
-jamais une liste vide : la couche service poursuit alors avec les expressions régulières seules.
+If the LLM endpoint is unreachable, `is_available()` returns `False` and `detect()` raises an `LlmError` rather than returning an empty list: the service layer then seamlessly continues with regular expression detectors alone.
 
-**Configuration** : variables `LLM_*` de `.env` (voir `.env.example`). Sans configuration, le
-détecteur vise Ollama en local :
+**Configuration**: `LLM_*` variables in `.env` (see `.env.example`). With default configuration, the detector targets a local Ollama instance:
 
 ```bash
-ollama pull gemma4:e4b      # puis ollama serve si le service n'est pas déjà lancé
+ollama pull gemma4:e4b      # then ollama serve if the daemon is not running
 ```
 
-**Tests** : les tests unitaires utilisent un faux client et ne demandent aucun modèle. Les
-scénarios sur modèle réel sont désactivés par défaut ; pour les lancer :
+**Testing**: Unit tests mock the LLM client and require no running model. Real-model live integration tests are disabled by default; to run them:
 
 ```bash
 LLM_LIVE_TESTS=1 uv run --project backend pytest backend/tests/test_service/tests_llm
 ```
 
-## Détection par reconnaissance d'entités nommées (FO1)
+## Named Entity Recognition Detection (NER - FO1)
 
-`service/ner_detector.py` est le troisième détecteur de l'interface `PiiDetector`. Il s'appuie sur
-le modèle spaCy `fr_core_news_lg`, qui tourne en local, sans service extérieur, en quelques
-millisecondes par document. Il donne directement des positions exactes, là où le LLM cite du texte
-qu'il faut retrouver.
+`service/ner_detector.py` is the third detector implementing the `PiiDetector` interface. It relies on spaCy's `fr_core_news_lg` model, running locally without external services in just a few milliseconds per document. It provides exact character spans directly.
 
-Le modèle ne connaît que quatre étiquettes, que le détecteur convertit en types de l'application :
+The model uses four standard entity tags, which the detector maps to the application's PII types:
 
-| Étiquette | Types produits | Règle |
+| Tag | Generated PII Types | Rule |
 | --- | --- | --- |
-| `PER` | `PRENOM`, `NOM` | Découpage comme le LLM (« Jean Dupont » donne deux entités) ; nom en capitales et particules reconnus (« DUPONT Jean », « de La Fontaine ») ; civilités, titres et formules de politesse écartés |
-| `LOC` | `VILLE`, `ADRESSE_POSTALE` | Adresse pour une voie ou un lieu qui suit un code postal ; numéro, voie, code postal et commune contigus réunis |
-| `ORG` | `ENTREPRISE`, `ASSOCIATION` | Association quand le nom ou les mots qui le précèdent le disent (« l'association… », « le club… ») |
-| `MISC` | `ASSOCIATION` | Retenu seulement pour le nom d'une association |
+| `PER` | `PRENOM`, `NOM` | Tokenized into given and family names; handles uppercase surnames and particles (`DUPONT Jean`, `de La Fontaine`); filters out honorifics and courtesy formulas |
+| `LOC` | `VILLE`, `ADRESSE_POSTALE` | Identifies street addresses following postal codes; merges contiguous street numbers, thoroughfares, postal codes, and city names |
+| `ORG` | `ENTREPRISE`, `ASSOCIATION` | Tagged as association when preceding keywords indicate it (`l'association…`, `le club…`) |
+| `MISC` | `ASSOCIATION` | Retained exclusively for association and non-profit names |
 
-Le modèle ne donne pas de probabilité par entité : la confiance est sa précision mesurée sur
-l'étiquette, lue dans ses métadonnées (0,91 pour `PER`, 0,84 pour `LOC`, 0,79 pour `ORG`). Les
-entités passent ensuite par le même `OutputValidator` que celles du LLM.
+The NER model does not output per-entity probabilities: confidence is derived from its benchmark precision per label (0.91 for `PER`, 0.84 for `LOC`, 0.79 for `ORG`). Entities are then validated through the same `OutputValidator` applied to LLM outputs.
 
-`DetectionService` ne s'en sert que si on lui fournit le détecteur, ce que fait
-`redaction_controller.py`. La méthode `hybrid` lance alors les trois détecteurs : le NER complète
-le LLM et le relaie quand celui-ci est indisponible. La méthode `ner` lance les regex et le NER,
-sans appeler le LLM. Sans le modèle, `is_available()` renvoie `False` : en `hybrid`, la détection
-continue sans le NER et sans mode dégradé ; en `ner`, elle passe en mode dégradé, avec les regex
-seules.
+`DetectionService` only invokes NER if provided with the detector instance, as configured in `redaction_controller.py`. The `hybrid` method runs all three detectors: NER complements the LLM and acts as a relay if the LLM is unavailable. The `ner` method runs regex and NER without calling the LLM. If the model is not loaded, `is_available()` returns `False`: under `hybrid`, detection proceeds without NER; under `ner`, it falls back to degraded mode using regexes alone.
 
-**Installation** : spaCy et le modèle (570 Mo) forment l'extra `ner` du backend, compris dans
-`--all-extras`. Le modèle est chargé à la première détection, en trois secondes environ :
+**Installation**: spaCy and the model (~570 MB) are packaged in the backend `ner` extra, included in `--all-extras`. The model loads lazily upon first detection:
 
 ```bash
-uv sync --project backend --all-extras      # ou --extra dev pour se passer du NER
+uv sync --project backend --all-extras      # or --extra dev to omit NER
 ```
 
-**Tests** : les tests unitaires utilisent un faux pipeline spaCy et ne demandent ni spaCy ni le
-modèle. Les scénarios sur le vrai modèle sont désactivés par défaut ; pour les lancer :
+**Testing**: Unit tests mock the spaCy pipeline. Scenarios testing the real model are disabled by default; to run them:
 
 ```bash
 NER_LIVE_TESTS=1 uv run --project backend pytest backend/tests/test_service/tests_ner
 ```
 
-## Fichiers de configuration
+## Configuration Files
 
-Présents à l'identique dans `backend/` et `frontend/` :
+Identical in structure across `backend/` and `frontend/`:
 
-| Fichier | Rôle |
+| File | Role |
 | --- | --- |
-| `logging_config.yml` | Configuration de la journalisation |
-| `pyproject.toml` | Métadonnées du projet et dépendances |
-| `uv.lock` | Verrouillage des versions exactes, pour des environnements reproductibles |
-| `__init__.py` | Marque un répertoire comme paquet Python |
+| `logging_config.yml` | Logging configuration and handlers |
+| `pyproject.toml` | Project metadata, build settings, and dependencies |
+| `uv.lock` | Exact dependency lockfile for deterministic builds |
+| `__init__.py` | Marks directories as Python packages |
 
-## Journalisation
+## Logging
 
-Les journaux sont écrits dans `backend/logs/`, au format défini par `logging_config.yml`.
+Logs are written to `backend/logs/` following the format configured in `logging_config.yml`.
 
-Un décorateur `@log` est disponible dans `utils/log_utils.py` : posé sur une méthode de service ou de
-DAO, il enregistre automatiquement les entrées et les sorties, ce qui facilite beaucoup le suivi du
-cheminement des données.
+A `@log` decorator is available in `utils/log_utils.py`: placed on a service or DAO method, it automatically logs entry parameters and exit values, facilitating data traceability.
 
-## Tests
+## Testing
 
-Les tests de DAO s'exécutent sur un **schéma dédié** (`project_test_dao`), peuplé depuis
-`data/pop_db_test.sql`, afin de ne jamais toucher aux données réelles.
+DAO tests run on a **dedicated isolated schema** (`project_test_dao`), seeded from `data/pop_db_test.sql`, ensuring that production or development data is never modified.
 
 ```bash
 uv run --project backend pytest -v
 uv run --project backend coverage run -m pytest
 uv run --project backend coverage report -m
-uv run --project backend coverage html          # rapport dans coverage_report/index.html
+uv run --project backend coverage html          # HTML report in coverage_report/index.html
 ```
 
-## Qualité du code
+## Code Quality
 
-Le formatage à l'enregistrement par [Ruff](https://docs.astral.sh/ruff/) est activé par défaut dans
-l'espace de travail (voir `.vscode/settings.json`). Manuellement :
+Format-on-save via [Ruff](https://docs.astral.sh/ruff/) is enabled by default in the workspace settings (see `.vscode/settings.json`). To run checks manually:
 
 ```bash
 uv run --project backend ruff format backend/
 uv run --project backend ruff check --fix backend/
-uv run --project backend bandit -r backend/src     # analyse de sécurité
+uv run --project backend bandit -r backend/src     # security vulnerability analysis
 ```
 
-Ces trois vérifications sont rejouées par l'intégration continue à chaque *push*.
+These checks are automatically validated by Continuous Integration on every *push*.
