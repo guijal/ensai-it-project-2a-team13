@@ -110,6 +110,77 @@ if is_authenticated():
             logout()
     st.stop()
 
+# Vérification du statut d'initialisation de la plateforme (Setup Wizard)
+is_system_uninitialized = False
+try:
+    setup_res = api_client.get("/api/v1/setup/status")
+    is_system_uninitialized = (
+        setup_res.get("status_code") == 200
+        and isinstance(setup_res.get("data"), dict)
+        and setup_res["data"].get("is_initialized") is False
+    )
+except Exception as exc:
+    logger.debug("Vérification statut setup impossible : %s", exc)
+
+if is_system_uninitialized:
+    st.info(
+        "👋 **Bienvenue sur Anonymia !** Aucun compte administrateur n'a encore été configuré sur cette instance. "
+        "Veuillez définir le compte administrateur principal pour initialiser la plateforme en toute sécurité."
+    )
+    with st.form("setup_wizard_form"):
+        st.subheader("Initialisation du premier compte administrateur")
+        col_s1, col_s2 = st.columns(2)
+        with col_s1:
+            adm_prenom = st.text_input("Prénom", placeholder="Jean")
+            adm_nom = st.text_input("Nom", placeholder="Dupont")
+        with col_s2:
+            adm_email = st.text_input("Adresse e-mail professionnelle (Admin)", placeholder="admin@mon-organisation.fr")
+            adm_org = st.text_input("Organisation / Administration", placeholder="ENSAI")
+
+        adm_pass = st.text_input("Mot de passe administrateur", type="password", help="8 caractères minimum, avec au moins une lettre et un chiffre.")
+        adm_pass_confirm = st.text_input("Confirmer le mot de passe", type="password")
+
+        submitted_setup = st.form_submit_button("Initialiser la plateforme & Créer l'administrateur", type="primary", use_container_width=True)
+        if submitted_setup:
+            if not adm_email or not adm_pass:
+                st.error("L'adresse e-mail et le mot de passe sont obligatoires.")
+            elif adm_pass != adm_pass_confirm:
+                st.error("Les deux mots de passe ne correspondent pas.")
+            elif len(adm_pass) < 8 or not re.search(r"\d", adm_pass) or not re.search(r"[A-Za-z]", adm_pass):
+                st.error("Le mot de passe doit comporter au moins 8 caractères, dont une lettre et un chiffre.")
+            else:
+                resp = api_client.post(
+                    "/api/v1/setup/admin",
+                    json={
+                        "email": adm_email,
+                        "password": adm_pass,
+                        "prenom": adm_prenom,
+                        "nom": adm_nom,
+                        "organisation": adm_org,
+                    },
+                )
+                if resp.get("status_code") in (200, 201) and isinstance(resp.get("data"), dict):
+                    data = resp.get("data")
+                    st.session_state.clear()
+                    st.session_state["access_token"] = data.get("access_token")
+                    st.session_state["user_role"] = "administrateur"
+                    st.session_state["current_user"] = {
+                        "user_id": data.get("user_id"),
+                        "email": data.get("email", adm_email),
+                        "role": "administrateur",
+                        "prenom": data.get("prenom", adm_prenom),
+                        "nom": data.get("nom", adm_nom),
+                        "organisation": data.get("organisation", adm_org),
+                    }
+                    st.success("Plateforme initialisée avec succès ! Vous êtes connecté en tant qu'administrateur principal.")
+                    st.rerun()
+                else:
+                    err_detail = resp.get("data")
+                    if isinstance(err_detail, dict):
+                        err_detail = err_detail.get("detail", str(err_detail))
+                    st.error(f"Échec de l'initialisation : {err_detail or 'Erreur serveur.'}")
+    st.stop()
+
 if DEMO_MODE:
     tab_login, tab_register, tab_demo = st.tabs(
         ["Connexion", "Création de compte", "Comptes de test (Démo)"]
@@ -138,13 +209,14 @@ with tab_login:
 
                 if response.get("status_code") == 200:
                     data = response.get("data", {})
+                    st.session_state.clear()
                     st.session_state["access_token"] = data.get("access_token", "token_auth")
                     st.session_state["user_role"] = data.get("role", "utilisateur")
                     st.session_state["current_user"] = {
                         "user_id": data.get("user_id", 1),
                         "email": email,
-                        "rôle": data.get("role", "utilisateur"),
-                        "prénom": data.get("prenom", "Utilisateur"),
+                        "role": data.get("role", "utilisateur"),
+                        "prenom": data.get("prenom", "Utilisateur"),
                         "nom": data.get("nom", "Anonymia"),
                         "organisation": data.get("organisation", "ENSAI"),
                     }
@@ -229,6 +301,7 @@ if DEMO_MODE:
                     )
                     if demo_resp.get("status_code") == 200 and isinstance(demo_resp.get("data"), dict):
                         d_data = demo_resp.get("data")
+                        st.session_state.clear()
                         st.session_state["access_token"] = d_data.get("access_token", "token_demo")
                         st.session_state["user_role"] = d_data.get("role", acc["role"])
                         st.session_state["current_user"] = {

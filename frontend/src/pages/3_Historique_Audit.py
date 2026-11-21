@@ -131,6 +131,7 @@ AUDIT_COLUMNS = [
     "date",
     "utilisateur",
     "statut",
+    "verdict_juge",
     "nb_pii",
     "types_pii",
     "detecteurs",

@@ -10,6 +10,26 @@ logger = logging.getLogger(__name__)
 class AuditLogDao:
     """Data Access Object pour la table audit_log."""
 
+    def __init__(self) -> None:
+        self._ensure_columns()
+
+    def _ensure_columns(self) -> None:
+        """S'assure que la colonne verdict_juge (FO3) existe dans la base sans générer de faux message d'erreur."""
+        try:
+            with DBConnection().connection as connection:
+                with connection.cursor() as cursor:
+                    try:
+                        cursor.execute("SELECT * FROM audit_log LIMIT 0")
+                        # Adapter SQLite / psycopg cursor description
+                        cur_desc = getattr(cursor, "description", None) or getattr(getattr(cursor, "_cur", None), "description", None)
+                        col_names = [d[0] for d in cur_desc] if cur_desc else []
+                        if "verdict_juge" not in col_names:
+                            cursor.execute("ALTER TABLE audit_log ADD COLUMN verdict_juge VARCHAR(100)")
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+
     def insert(self, entry: AuditLog) -> AuditLog:
         """Insère une entrée d'audit en base de données.
 
@@ -29,14 +49,14 @@ class AuditLogDao:
                             (id_utilisateur, email_utilisateur, organisation,
                              doc_hash, nom_fichier, statut, nb_pii, types_pii,
                              detecteurs, strategie, methode_detection,
-                             mode_degrade, latence_ms)
+                             mode_degrade, latence_ms, verdict_juge)
                         VALUES
                             (%(id_utilisateur)s, %(email_utilisateur)s,
                              %(organisation)s, %(doc_hash)s, %(nom_fichier)s,
                              %(statut)s, %(nb_pii)s, %(types_pii)s,
                              %(detecteurs)s, %(strategie)s,
                              %(methode_detection)s, %(mode_degrade)s,
-                             %(latence_ms)s)
+                             %(latence_ms)s, %(verdict_juge)s)
                         RETURNING id_audit, date_traitement
                         """,
                         {
@@ -53,6 +73,7 @@ class AuditLogDao:
                             "methode_detection": entry.methode_detection,
                             "mode_degrade": entry.mode_degrade,
                             "latence_ms": entry.latence_ms,
+                            "verdict_juge": entry.verdict_juge,
                         },
                     )
                     row = cursor.fetchone()
@@ -82,7 +103,8 @@ class AuditLogDao:
                         SELECT id_audit, date_traitement, email_utilisateur,
                                organisation, doc_hash, nom_fichier, statut,
                                nb_pii, types_pii, detecteurs, strategie,
-                               methode_detection, mode_degrade, latence_ms
+                               methode_detection, mode_degrade, latence_ms,
+                               verdict_juge
                           FROM audit_log
                          ORDER BY date_traitement DESC, id_audit DESC
                          LIMIT %(limit)s

@@ -125,6 +125,11 @@ class UserService:
         for tok in to_del:
             cls._sessions.pop(tok, None)
 
+    @classmethod
+    def clear_all_sessions(cls) -> None:
+        """Purger toutes les sessions actives en mémoire (utilisé lors du reset global)."""
+        cls._sessions.clear()
+
     def logout(self, token: str) -> None:
         """Révoque une session à la fois en mémoire et en base de données (ER3-2)."""
         self.revoke_session(token)
@@ -338,4 +343,62 @@ class UserService:
         }
         self.register_session(new_token, session_info)
         return session_info
+
+    def is_system_initialized(self) -> bool:
+        """Vérifie si la plateforme a déjà été initialisée avec au moins un administrateur actif."""
+        return self.dao.count_admins() > 0
+
+    def setup_admin(
+        self,
+        email: str,
+        password: str,
+        prenom: str = "",
+        nom: str = "",
+        organisation: str = "ENSAI",
+        ip_address: str = "",
+        user_agent: str = "",
+    ) -> dict[str, Any]:
+        """Crée le tout premier administrateur du système (Setup Wizard).
+
+        Verrouillage strict : lève une ValueError si un administrateur existe déjà.
+        """
+        if self.is_system_initialized():
+            raise ValueError("Le système a déjà été initialisé avec un compte administrateur.")
+
+        norm_email = email.strip().lower()
+        existing = self.dao.get_by_email(norm_email)
+        if existing:
+            raise ValueError("Cette adresse email est déjà utilisée.")
+
+        mdp_hash = hash_password(password)
+        admin_user = User(
+            id_utilisateur=0,
+            email=norm_email,
+            mdp_hash=mdp_hash,
+            prenom=prenom.strip(),
+            nom=nom.strip(),
+            role="administrateur",
+            organisation=organisation.strip() or "ENSAI",
+            actif=True,
+        )
+        created_user = self.dao.create(admin_user)
+
+        session = self.authenticate(norm_email, password, ip_address=ip_address, user_agent=user_agent)
+        if not session:
+            token = f"token_{secrets.token_urlsafe(32)}"
+            try:
+                self.session_dao.create(created_user.id_utilisateur, token, ip_address, user_agent)
+            except Exception as exc:
+                logger.warning("Impossible de persister la session d'initialisation : %s", exc)
+            session = {
+                "access_token": token,
+                "user_id": created_user.id_utilisateur,
+                "email": created_user.email,
+                "role": "administrateur",
+                "prenom": created_user.prenom,
+                "nom": created_user.nom,
+                "organisation": created_user.organisation,
+            }
+            self.register_session(token, session)
+        return session
 

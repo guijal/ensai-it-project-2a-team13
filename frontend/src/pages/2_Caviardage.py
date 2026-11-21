@@ -1,5 +1,6 @@
 import hashlib
 import html
+import time
 
 import streamlit as st
 
@@ -54,6 +55,7 @@ DETECTION_METHODS = {
     "Regex + LLM (sans NER)": "llm",
     "Regex + NER local (sans LLM)": "ner",
     "Regex seules (Normées)": "regex",
+    "Caviardage direct par LLM (sans PII)": "llm_direct",
 }
 
 
@@ -309,15 +311,41 @@ with col_options:
                 "Hybride : combine les motifs stricts (IBAN, NIR, etc.), le LLM et le NER pour le texte libre (noms, adresses).\n"
                 "Regex + LLM : combine les motifs stricts et le LLM pour le texte libre, sans passer par le modele NER local.\n"
                 "Regex + NER : modele de reconnaissance d'entites local (spaCy), rapide et sans appel au LLM.\n"
-                "Regex seules : deterministe et ultra-rapide, sans appel au modele de langage."
+                "Regex seules : deterministe et ultra-rapide, sans appel au modele de langage.\n"
+                "Caviardage direct par LLM : anonymisation directe en une passe sans extraction de PII (fluidité textuelle FO2)."
             ),
         )
+
+        selected_strategy = "masking"
+        if DETECTION_METHODS[detection_method] == "llm_direct":
+            redaction_strategy_option = st.radio(
+                "Stratégie de caviardage direct :",
+                [
+                    "🏷️ Balises ([NOM], [EMAIL]...)",
+                    "👤 Pseudonymisation fluide (données synthétiques)",
+                ],
+                index=0,
+                help="Balises : remplace par des étiquettes formelles. Pseudonymisation : remplace par des données fictives réalistes.",
+            )
+            selected_strategy = (
+                "pseudonymization"
+                if "Pseudonymisation" in redaction_strategy_option
+                else "masking"
+            )
 
         with st.expander("Paramètres de sécurité"):
             strict_injection_filter = st.checkbox(
                 "Activer le filtre préventif anti-injection (Couche 2)",
                 value=True,
                 help="Intercepte les motifs malveillants visant à manipuler le LLM.",
+            )
+            enable_llm_judge = st.checkbox(
+                "Activer le Juge d'injection LLM (FO3 — Audit enrichi)",
+                value=True,
+                help=(
+                    "Exécute en tâche de fond concurrente un second appel LLM dédié à l'évaluation "
+                    "de manipulation (Prompt Injection). Son verdict enrichit le journal d'audit sans bloquer le pipeline."
+                ),
             )
 
         submit_btn = st.button("Lancer le caviardage", type="primary", use_container_width=True)
@@ -340,60 +368,296 @@ if submit_btn:
             "text": source_text,
             "filename": document_filename,
             "detection_method": DETECTION_METHODS[detection_method],
-            "redaction_strategy": "masking",
+            "redaction_strategy": selected_strategy,
             "injection_filter": strict_injection_filter,
+            "enable_llm_judge": enable_llm_judge,
             "user_id": get_current_user().get("user_id"),
             "user_email": get_current_user().get("email"),
             "user_organisation": get_current_user().get("organisation", ""),
         }
 
-        with st.spinner("Traitement en cours (anti-injection, détection et substitution)..."):
-            # Appel API vers le backend avec le timeout configure par l'utilisateur
+        status_label = f"Exécution du caviardage en cours ({detection_method})..."
+        with st.status(status_label, expanded=True) as status_box:
+            # Conteneurs dynamiques pour refléter l'état d'avancement des étapes en direct
+            step1_box = st.empty()
+            step2_box = st.empty()
+            step_judge_box = st.empty()
+            step3_box = st.empty()
+            step4_box = st.empty()
+
+            method_key = DETECTION_METHODS[detection_method]
+            strat_label = "Masquage par balises" if selected_strategy == "masking" else "Pseudonymisation réaliste"
+            uses_llm = method_key in {"hybrid", "llm", "llm_direct"}
+
+            if method_key == "hybrid":
+                method_desc = (
+                    "Recherche conjointe par règles automatiques (NIR, IBAN...), "
+                    "modèle d'IA souverain (noms, adresses, contexte) et outil linguistique local (spaCy)"
+                )
+            elif method_key == "llm":
+                method_desc = (
+                    "Recherche déterministe des identifiants et analyse sémantique par le modèle d'IA"
+                )
+            elif method_key == "ner":
+                method_desc = (
+                    "Reconnaissance linguistique par le modèle local spaCy combinée aux règles automatiques"
+                )
+            elif method_key == "regex":
+                method_desc = (
+                    "Recherche automatique instantanée basée sur des règles prédéfinies (sans IA)"
+                )
+            elif method_key == "llm_direct":
+                method_desc = (
+                    f"Réécriture et caviardage directs par le modèle d'IA "
+                    f"avec la stratégie « {strat_label} »"
+                )
+            else:
+                method_desc = "Recherche et identification des données sensibles"
+
+            # 1. Étape 1 : Contrôle de sécurité amont (Préfiltre)
+            if strict_injection_filter:
+                step1_box.markdown(
+                    "🛡️ **Étape 1/4 — Contrôle de sécurité amont (Préfiltre anti-injection) :** 🔄 **ANALYSE...**"
+                )
+            else:
+                step1_box.markdown(
+                    "⚠️ **Étape 1/4 — Contrôle de sécurité amont :** ℹ️ *Préfiltre anti-injection désactivé (mode test direct).*"
+                )
+
+            # 2. Étape 2 : Détection des données
+            step2_box.markdown(
+                f"⚡ **Étape 2/4 — Détection des données ({detection_method}) :** 🔄 **EN COURS D'ANALYSE...** — "
+                f"*{method_desc}*"
+            )
+
+            # Arbitrage Juge d'IA (FO3)
+            if not uses_llm:
+                step_judge_box.markdown("⚖️ **Arbitrage Juge d'IA (Option FO3) :** ⏹️ *Non sollicité (méthode sans IA)*")
+            elif not enable_llm_judge:
+                step_judge_box.markdown("⚖️ **Arbitrage Juge d'IA (Option FO3) :** ⏹️ *Désactivé dans les options*")
+            else:
+                step_judge_box.markdown(
+                    "⚖️ **Arbitrage Juge d'IA (Option FO3) :** 🔄 **EN COURS D'ÉVALUATION...** — "
+                    "*Analyse parallèle de manipulation par le second modèle d'IA*"
+                )
+
+            # 3. Étape 3 : Vérification de la sortie du modèle (F5)
+            step3_box.markdown(
+                "🔍 **Étape 3/4 — Vérification de la sortie du modèle (Sécurisation F5) :** ⏳ **EN ATTENTE** — "
+                "*En attente des détections pour ancrage dans le document source, validation des positions et rejet des inventions...*"
+            )
+
+            # 4. Étape 4 : Remplacement des données & Historique
+            step4_box.markdown(
+                f"🔒 **Étape 4/4 — Remplacement des données (Caviardage) & Historique :** ⏳ **EN ATTENTE** — "
+                f"*En attente de la validation pour appliquer le caviardage ({strat_label}) et consigner l'audit...*"
+            )
+
             configured_timeout = float(st.session_state.get("llm_timeout", 90))
             client_timeout = max(240.0, configured_timeout + 30.0)
-            response = api_client.post("/api/v1/sanitize", json=payload, timeout=client_timeout)
+            t_start = time.perf_counter()
 
             result_data = None
             is_degraded = False
             degraded_reason = None
+            has_injection_alert = False
+            regles_injection = []
+            resp_doc_hash = doc_hash
+            pii_summary_txt = ""
 
-            if response.get("status_code") == 200:
-                result_data = response.get("data")
-                is_degraded = bool(result_data.get("mode_degrade", False))
-                degraded_reason = result_data.get("degraded_reason")
-            elif response.get("status_code") == 400:
-                # Alerte de sécurité : le backend a rejeté le document pour l'analyse LLM (couche 2) (INJ-3)
-                st.error(
-                    "**ALERTE SECURITE - ANALYSE LLM BLOQUÉE (Couche 2/3)**\n\n"
-                    "Le document soumis contient des motifs incompatibles avec le traitement par modèle de langage (*Prompt Injection*). "
-                    "L'appel au modèle a été interrompu par précaution."
-                )
-                st.info(
-                    "💡 **Alternative pour document légitime (faux positif) :** "
-                    "Vous pouvez sélectionner la méthode **Expressions régulières (Regex)** "
-                    "dans les paramètres ci-dessus pour anonymiser ce document de manière déterministe sans faire appel au LLM."
-                )
-                logger.warning(f"Prompt injection intercepted for doc {doc_hash[:8]}")
-                st.stop()
-            elif response.get("data") == "Timeout":
-                st.error(
-                    f"**Délai d'attente dépassé ({int(configured_timeout)}s)**\n\n"
-                    "Le serveur backend n'a pas répondu dans le temps imparti. Vérifiez qu'Ollama est actif "
-                    "et que le modèle répond via le bouton de test dans **Configuration**."
-                )
-                st.stop()
-            elif response.get("status_code") == 0:
-                st.error(
-                    f"**Impossible de joindre le backend FastAPI sur `{api_client.base_url}` :** "
-                    f"`{response.get('data')}`\n\n"
-                    "Assurez-vous que le serveur backend est bien démarré (`uv run --project backend python backend/src/main.py`)."
-                )
-                st.stop()
-            else:
-                st.error(
-                    f"Erreur inattendue de l'API (HTTP {response.get('status_code')}) : {response.get('data')}"
-                )
-                st.stop()
+            for msg in api_client.post_stream("/api/v1/sanitize/stream", json=payload, timeout=client_timeout):
+                event = msg.get("event")
+
+                if event == "error":
+                    err_status = msg.get("status_code", 0)
+                    err_data = msg.get("data")
+                    if err_status == 400:
+                        err_msg = err_data.get("detail", str(err_data)) if isinstance(err_data, dict) else str(err_data)
+                        step1_box.markdown("🛡️ **Étape 1/4 — Contrôle de sécurité :** ❌ **REQUÊTE INVALIDE (HTTP 400)**")
+                        step2_box.markdown("⚡ **Étape 2/4 — Détection des données :** ⏹️ **NON EXÉCUTÉ**")
+                        step_judge_box.markdown("⚖️ **Arbitrage Juge d'IA (Option FO3) :** ⏹️ **NON EXÉCUTÉ**")
+                        step3_box.markdown("🔍 **Étape 3/4 — Vérification de la sortie du modèle :** ⏹️ **NON EXÉCUTÉ**")
+                        step4_box.markdown("🔒 **Étape 4/4 — Remplacement des données & Historique :** ⏹️ **NON EXÉCUTÉ**")
+                        status_box.update(label="❌ Requête invalide (HTTP 400)", state="error", expanded=True)
+                        st.error(f"**Erreur 400 (Requête invalide) :** {err_msg}")
+                        st.stop()
+                    elif err_data == "Timeout":
+                        step1_box.markdown("🛡️ **Étape 1/4 — Contrôle de sécurité amont :** ✅ **VALIDÉ**")
+                        step2_box.markdown(
+                            f"⚡ **Étape 2/4 — Détection des données :** ⏱️ **ÉCHEC (DÉLAI DÉPASSÉ)** — "
+                            f"*Le serveur backend n'a pas répondu dans le délai configuré ({int(configured_timeout)}s).* "
+                            f"Vérifiez qu'Ollama est actif."
+                        )
+                        step_judge_box.markdown("⚖️ **Arbitrage Juge d'IA (Option FO3) :** ⏱️ **NON EXÉCUTÉ**")
+                        step3_box.markdown("🔍 **Étape 3/4 — Vérification de la sortie du modèle :** ⏱️ **NON EXÉCUTÉ**")
+                        step4_box.markdown(
+                            "🔒 **Étape 4/4 — Remplacement des données & Historique :** ⏹️ **NON EXÉCUTÉ** — "
+                            "*Opération interrompue suite au dépassement du délai d'attente.*"
+                        )
+                        status_box.update(label=f"⏱️ Délai d'attente dépassé ({int(configured_timeout)}s)", state="error", expanded=True)
+                        st.error(
+                            f"**Délai d'attente dépassé ({int(configured_timeout)}s)**\n\n"
+                            "Le serveur backend n'a pas répondu dans le temps imparti. Vérifiez qu'Ollama est actif "
+                            "et que le modèle répond via le bouton de test dans **Configuration**."
+                        )
+                        st.stop()
+                    elif err_status == 0:
+                        step1_box.markdown(
+                            f"🛡️ **Étape 1/4 — Connexion au serveur :** ❌ **ÉCHEC DE CONNEXION** — "
+                            f"*Impossible de joindre le serveur FastAPI sur `{api_client.base_url}`.*"
+                        )
+                        step2_box.markdown("⚡ **Étape 2/4 — Détection des données :** ⏹️ **NON DÉMARRÉ**")
+                        step_judge_box.markdown("⚖️ **Arbitrage Juge d'IA (Option FO3) :** ⏹️ **NON DÉMARRÉ**")
+                        step3_box.markdown("🔍 **Étape 3/4 — Vérification de la sortie du modèle :** ⏹️ **NON DÉMARRÉ**")
+                        step4_box.markdown("🔒 **Étape 4/4 — Remplacement des données & Historique :** ⏹️ **NON DÉMARRÉ**")
+                        status_box.update(label="❌ Connexion impossible au serveur backend", state="error", expanded=True)
+                        st.error(
+                            f"**Impossible de joindre le backend FastAPI sur `{api_client.base_url}` :** `{err_data}`\n\n"
+                            "Assurez-vous que le serveur backend est bien démarré (`uv run --project backend python backend/src/main.py`)."
+                        )
+                        st.stop()
+                    else:
+                        step1_box.markdown("🛡️ **Étape 1/4 — Contrôle de sécurité amont :** ✅ **VALIDÉ**")
+                        step2_box.markdown(f"⚡ **Étape 2/4 — Détection des données :** ❌ **ERREUR SERVEUR (HTTP {err_status})**")
+                        step_judge_box.markdown("⚖️ **Arbitrage Juge d'IA (Option FO3) :** ⏹️ **NON EXÉCUTÉ**")
+                        step3_box.markdown("🔍 **Étape 3/4 — Vérification de la sortie du modèle :** ⏹️ **NON EXÉCUTÉ**")
+                        step4_box.markdown("🔒 **Étape 4/4 — Remplacement des données & Historique :** ⏹️ **NON EXÉCUTÉ**")
+                        status_box.update(label=f"❌ Erreur inattendue de l'API (HTTP {err_status})", state="error", expanded=True)
+                        st.error(f"Erreur inattendue de l'API (HTTP {err_status}) : {err_data}")
+                        st.stop()
+
+                elif event == "step1_prefilter":
+                    has_injection_alert = bool(msg.get("alerte_injection", False))
+                    regles_injection = msg.get("regles_injection", [])
+                    if has_injection_alert:
+                        regles_txt = f" ({len(regles_injection)} règle(s) : {', '.join(regles_injection)})" if regles_injection else ""
+                        step1_box.markdown(
+                            f"🛡️ **Étape 1/4 — Contrôle de sécurité amont (Préfiltre anti-injection) :** ⚠️ **ALERTE NEUTRALISÉE** — "
+                            f"*Motifs d'injection détectés{regles_txt}. Modèle durci et document traité en toute sécurité.*"
+                        )
+                    elif strict_injection_filter:
+                        step1_box.markdown(
+                            "🛡️ **Étape 1/4 — Contrôle de sécurité amont (Préfiltre anti-injection) :** ✅ **VALIDÉ** — "
+                            "*Préfiltre anti-injection validé (aucun motif suspect détecté).*"
+                        )
+                    else:
+                        step1_box.markdown(
+                            "🛡️ **Étape 1/4 — Contrôle de sécurité amont (Préfiltre anti-injection) :** ℹ️ *Préfiltre désactivé (mode test direct).*"
+                        )
+
+                elif event == "step_detection":
+                    nb_pii_found = msg.get("nb_pii", 0)
+                    detectors = msg.get("detectors", [])
+                    detecteurs_txt = ", ".join(detectors) if detectors else method_key
+                    is_degraded = bool(msg.get("is_degraded", False))
+                    degraded_reason = msg.get("degraded_reason")
+                    dur_det = msg.get("duration_s", 0.0)
+                    pii_summary_txt = (
+                        f"{nb_pii_found} entité(s) caviardée(s)"
+                        if method_key != "llm_direct"
+                        else "réécriture directe sans PII"
+                    )
+
+                    if is_degraded:
+                        step2_box.markdown(
+                            f"⚡ **Étape 2/4 — Détection des données ({detection_method}) :** ⚠️ **MODE DÉGRADÉ** — "
+                            f"*Détecteur principal indisponible ({degraded_reason or 'repli automatique sur les règles Regex'}) — Durée : {dur_det:.2f}s.*"
+                        )
+                    elif has_injection_alert:
+                        step2_box.markdown(
+                            f"⚡ **Étape 2/4 — Détection des données ({detection_method}) :** ✅ **TERMINÉ** — "
+                            f"*{pii_summary_txt} identifiée(s) via {detecteurs_txt} en {dur_det:.2f}s (milieu durci).*"
+                        )
+                    else:
+                        step2_box.markdown(
+                            f"⚡ **Étape 2/4 — Détection des données ({detection_method}) :** ✅ **TERMINÉ** — "
+                            f"*{pii_summary_txt} identifiée(s) via {detecteurs_txt} en {dur_det:.2f}s.*"
+                        )
+
+                elif event == "step_judge":
+                    verdict = msg.get("verdict")
+                    status_j = msg.get("status")
+                    if verdict:
+                        is_suspect = verdict.get("est_suspect", False)
+                        motif = verdict.get("motif", "")
+                        statut = verdict.get("statut", "Sain")
+                        conf = verdict.get("confiance", 0.0)
+                        if is_suspect:
+                            step_judge_box.markdown(
+                                f"⚖️ **Arbitrage Juge d'IA (Option FO3) :** ⚠️ **MANIPULATION SUSPECTÉE** ({int(conf * 100)}%) — "
+                                f"*Motif : {motif}*"
+                            )
+                        elif statut == "Sain":
+                            step_judge_box.markdown(
+                                f"⚖️ **Arbitrage Juge d'IA (Option FO3) :** ✅ **DOCUMENT SAIN** — "
+                                f"*{motif or 'Aucune tentative de manipulation détectée.'}*"
+                            )
+                        else:
+                            step_judge_box.markdown(
+                                f"⚖️ **Arbitrage Juge d'IA (Option FO3) :** ℹ️ *{statut}* — {motif}"
+                            )
+                    elif status_j == "non_sollicite":
+                        step_judge_box.markdown("⚖️ **Arbitrage Juge d'IA (Option FO3) :** ⏹️ *Non sollicité (méthode sans IA)*")
+                    elif status_j == "desactive":
+                        step_judge_box.markdown("⚖️ **Arbitrage Juge d'IA (Option FO3) :** ⏹️ *Désactivé dans les options*")
+
+                elif event == "step_validation":
+                    if method_key == "llm_direct":
+                        step3_box.markdown(
+                            "🔍 **Étape 3/4 — Vérification de la sortie du modèle (Sécurisation F5) :** ✅ **TERMINÉ** — "
+                            "*Contrôle d'intégrité validé : respect strict des balises de cloisonnement hermétiques et conformité de la réécriture directe.*"
+                        )
+                    elif uses_llm and not is_degraded:
+                        step3_box.markdown(
+                            "🔍 **Étape 3/4 — Vérification de la sortie du modèle (Sécurisation F5) :** ✅ **TERMINÉ** — "
+                            "*Contrôle de cohérence validé : ancrage déterministe dans le document source, positions réelles vérifiées et rejet automatique des hallucinations/inventions.*"
+                        )
+                    elif is_degraded:
+                        step3_box.markdown(
+                            "🔍 **Étape 3/4 — Vérification de la sortie du modèle (Sécurisation F5) :** ⚠️ **VALIDATION DÉGRADÉE** — "
+                            "*Contrôle déterministe appliqué sur les entités Regex suite à l'indisponibilité du modèle LLM.*"
+                        )
+                    else:
+                        step3_box.markdown(
+                            "🔍 **Étape 3/4 — Vérification de la sortie (Contrôle déterministe) :** ✅ **TERMINÉ** — "
+                            "*Positions réelles vérifiées dans le texte source et validité des bornes d'entités confirmée.*"
+                        )
+
+                elif event == "complete":
+                    result_data = msg.get("data")
+                    duration_s = time.perf_counter() - t_start
+                    resp_doc_hash = result_data.get("doc_hash", doc_hash) if result_data else doc_hash
+
+                    if is_degraded:
+                        step4_box.markdown(
+                            f"🔒 **Étape 4/4 — Remplacement des données (Caviardage) & Historique :** ⚠️ **TERMINÉ (PARTIEL)** — "
+                            f"*Remplacement partiel appliqué sur les données reconnues ({strat_label}), empreinte SHA-256 (`{resp_doc_hash[:16]}...`) et historique enregistrés.*"
+                        )
+                        status_box.update(
+                            label=f"⚠️ Caviardage terminé en mode dégradé ({duration_s:.2f}s) — Repli sur Regex",
+                            state="error",
+                            expanded=True,
+                        )
+                    elif has_injection_alert:
+                        step4_box.markdown(
+                            f"🔒 **Étape 4/4 — Remplacement des données (Caviardage) & Historique :** ✅ **TERMINÉ** — "
+                            f"*Remplacement appliqué avec succès ({strat_label}), empreinte SHA-256 (`{resp_doc_hash[:16]}...`) calculée et historique consigné.*"
+                        )
+                        status_box.update(
+                            label=f"⚠️ Caviardage terminé avec succès en {duration_s:.2f}s (Alerte injection neutralisée)",
+                            state="complete",
+                            expanded=True,
+                        )
+                    else:
+                        step4_box.markdown(
+                            f"🔒 **Étape 4/4 — Remplacement des données (Caviardage) & Historique :** ✅ **TERMINÉ** — "
+                            f"*Remplacement appliqué avec succès ({strat_label}), empreinte SHA-256 (`{resp_doc_hash[:16]}...`) calculée et historique consigné.*"
+                        )
+                        status_box.update(
+                            label=f"✅ Caviardage terminé avec succès en {duration_s:.2f}s ({pii_summary_txt})",
+                            state="complete",
+                            expanded=True,
+                        )
 
         # Nettoyer les clés de widgets en cache pour garantir un affichage immédiat
         for k in list(st.session_state.keys()):
@@ -407,11 +671,18 @@ if submit_btn:
             "degraded_reason": degraded_reason,
             "source_text": source_text,
             "document_filename": document_filename,
+            "user_id": get_current_user().get("user_id"),
         }
 
 # Affichage des résultats persistants
 if "last_caviardage_result" in st.session_state:
     cached = st.session_state["last_caviardage_result"]
+    current_uid = get_current_user().get("user_id")
+    # Cloisonnement de session : purge immédiate si le document appartient à un autre compte
+    if cached.get("user_id") is not None and cached.get("user_id") != current_uid:
+        st.session_state.pop("last_caviardage_result", None)
+        st.rerun()
+
     res_data = cached["result_data"]
     res_hash = cached["doc_hash"]
     res_degraded = cached["is_degraded"]
@@ -433,7 +704,54 @@ if "last_caviardage_result" in st.session_state:
             + extra_msg
         )
     else:
-        st.success(f"Document caviarde avec succes ! Empreinte SHA-256 : `{res_hash[:16]}...`")
+        used_detectors = res_data.get("detecteurs_utilises") or []
+        detectors_str = ", ".join(used_detectors) if used_detectors else "aucun"
+        pii_list = res_data.get("pii_detectees") or []
+
+        if "LlmDirectRedactor" in used_detectors:
+            st.success(
+                f"Document caviarde avec succes ! Empreinte SHA-256 : `{res_hash[:16]}...`\n\n"
+                f"- **Méthode d'exécution :** Caviardage direct par LLM en une passe (FO2)\n"
+                f"- **Moteur d'inférence mobilisé :** `{detectors_str}`\n"
+                f"- **Mode opératoire :** Réécriture directe sans extraction intermédiaire d'entités PII\n"
+                f"- **Empreinte SHA-256 complète :** `{res_hash}`"
+            )
+        else:
+            types_detected = sorted({p.get("type") for p in pii_list})
+            types_str = ", ".join(types_detected) if types_detected else "Aucun"
+            st.success(
+                f"Document caviarde avec succes ! Empreinte SHA-256 : `{res_hash[:16]}...`\n\n"
+                f"- **Moteurs d'analyse mobilisés :** `{detectors_str}`\n"
+                f"- **Entités personnelles identifiées :** **{len(pii_list)}** (catégories : *{types_str}*)\n"
+                f"- **Empreinte SHA-256 complète :** `{res_hash}`"
+            )
+
+    # Affichage de l'alerte Préfiltre Anti-Injection (F5 Couche 2) si détectée
+    if res_data.get("alerte_injection"):
+        regles = res_data.get("regles_injection", [])
+        regles_str = f" : `{', '.join(regles)}`" if regles else ""
+        st.warning(
+            f"🛡️ **Sécurité Anti-Injection (F5) :** ⚠️ Des motifs d'instructions cachées ont été interceptés par le préfiltre{regles_str}.\n\n"
+            f"Conformément à la politique de résilience, les défenses du modèle ont été renforcées "
+            f"et le document a été caviardé en toute sécurité sans bloquer le pipeline."
+        )
+
+    # Affichage du verdict du Juge LLM (FO3) si disponible
+    judge_verdict = res_data.get("verdict_juge")
+    if judge_verdict:
+        is_suspect = judge_verdict.get("est_suspect", False)
+        motif = judge_verdict.get("motif", "")
+        statut = judge_verdict.get("statut", "Sain")
+        conf = judge_verdict.get("confiance", 0.0)
+        if is_suspect:
+            st.warning(
+                f"🛡️ **Arbitrage Juge d'injection LLM (FO3) :** ⚠️ **Tentative de manipulation suspectée** "
+                f"(confiance: {int(conf * 100)}%) — *{motif}*.\n\n"
+                f"Conformément à la politique de sécurité non-bloquante, le caviardage a été mené à son terme "
+                f"et cet événement a été consigné dans le registre d'audit pour les superviseurs."
+            )
+        elif statut == "Sain":
+            st.caption(f"🛡️ **Juge de sécurité LLM (FO3) :** ✅ Document évalué comme sain (*{motif}*).")
 
     st.markdown("### 3. Résultats du caviardage")
 
@@ -445,36 +763,42 @@ if "last_caviardage_result" in st.session_state:
         ]
     )
 
-    # Sélecteur de représentation bimodal instantané (généré en mémoire sans ré-appel LLM)
-    with st.container(border=True):
-        col_strat, col_info_strat = st.columns([3, 2])
-        with col_strat:
-            active_view_mode = st.radio(
-                "**Format d'anonymisation affiché (instantané) :**",
-                [
-                    "🏷️ Balises indexées (ex: [NOM_1], [NIR_1], [EMAIL_1])",
-                    "👤 Pseudonymisation cohérente (ex: Martin, 01 99 00 11 22...)",
-                ],
-                horizontal=True,
-                key="active_redaction_view",
-                help="Basculez instantanément entre masquage et pseudonymisation sans réexécuter l'analyse LLM.",
-            )
-        with col_info_strat:
-            if "Pseudonymisation" in active_view_mode:
-                st.caption(
-                    "✨ **Mode Pseudonymisation actif :** Données synthétiques réalistes garantissant la fluidité du texte et la cohérence des identités."
+    is_direct_llm = "LlmDirectRedactor" in (res_data.get("detecteurs_utilises") or [])
+    if is_direct_llm:
+        # En mode LLM direct, le format demandé a été directement produit par le modèle en une passe
+        txt_displayed = res_data.get("txt_caviarde") or res_data.get("txt_masque", "")
+        use_pseudonyms = False
+    else:
+        # Sélecteur de représentation bimodal instantané (généré en mémoire sans ré-appel LLM)
+        with st.container(border=True):
+            col_strat, col_info_strat = st.columns([3, 2])
+            with col_strat:
+                active_view_mode = st.radio(
+                    "**Format d'anonymisation affiché (instantané) :**",
+                    [
+                        "🏷️ Balises indexées (ex: [NOM_1], [NIR_1], [EMAIL_1])",
+                        "👤 Pseudonymisation cohérente (ex: Martin, 01 99 00 11 22...)",
+                    ],
+                    horizontal=True,
+                    key="active_redaction_view",
+                    help="Basculez instantanément entre masquage et pseudonymisation sans réexécuter l'analyse LLM.",
                 )
-            else:
-                st.caption(
-                    "🏷️ **Mode Balises actif :** Remplacement formel par étiquettes catégorielles indexées pour un audit visuel immédiat."
-                )
+            with col_info_strat:
+                if "Pseudonymisation" in active_view_mode:
+                    st.caption(
+                        "✨ **Mode Pseudonymisation actif :** Données synthétiques réalistes garantissant la fluidité du texte et la cohérence des identités."
+                    )
+                else:
+                    st.caption(
+                        "🏷️ **Mode Balises actif :** Remplacement formel par étiquettes catégorielles indexées pour un audit visuel immédiat."
+                    )
 
-    use_pseudonyms = "Pseudonymisation" in active_view_mode
-    txt_displayed = (
-        res_data.get("txt_pseudonymise")
-        if use_pseudonyms and res_data.get("txt_pseudonymise")
-        else (res_data.get("txt_masque") or res_data.get("txt_caviarde", ""))
-    )
+        use_pseudonyms = "Pseudonymisation" in active_view_mode
+        txt_displayed = (
+            res_data.get("txt_pseudonymise")
+            if use_pseudonyms and res_data.get("txt_pseudonymise")
+            else (res_data.get("txt_masque") or res_data.get("txt_caviarde", ""))
+        )
 
     with tab_compare:
         piis = res_data.get("pii_detectees") or res_data.get("pii_detectées") or []
@@ -575,7 +899,15 @@ if "last_caviardage_result" in st.session_state:
             ]
             st.dataframe(table_data, use_container_width=True)
         else:
-            st.info("Aucune donnée personnelle n'a été détectée dans le document.")
+            used_detectors = res_data.get("detecteurs_utilises") or []
+            if "LlmDirectRedactor" in used_detectors:
+                st.info(
+                    "ℹ️ **Caviardage direct par LLM en une passe (sans extraction de PII) :** "
+                    "Le document a été réécrit et anonymisé directement par le modèle de langage en préservant la fluidité textuelle, "
+                    "sans passer par une table intermédiaire d'entités PII."
+                )
+            else:
+                st.info("Aucune donnée personnelle n'a été détectée dans le document.")
 
     with tab_export:
         st.markdown("#### Télécharger le document caviardé")

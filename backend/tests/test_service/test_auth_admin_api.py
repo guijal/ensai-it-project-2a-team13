@@ -2,6 +2,7 @@ from datetime import datetime
 from unittest.mock import patch
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from src.business_object.user import User, Utilisateur
 from src.controller.dependencies import require_administrator, require_supervisor_or_admin
@@ -329,15 +330,53 @@ def test_gen7_limit_bounds_and_reset_database_post_only():
     res_underflow = client.get("/audit/logs?limit=0")
     assert res_underflow.status_code == 422
 
-    # 3. GET /reset_database doit être rejeté (405 Method Not Allowed)
+    # 3. GET /reset_database et /api/v1/reset_database doivent être rejetés (405 Method Not Allowed)
     res_get_reset = client.get("/reset_database")
     assert res_get_reset.status_code == 405
+    res_get_reset_v1 = client.get("/api/v1/reset_database")
+    assert res_get_reset_v1.status_code == 405
 
-    # 4. POST /reset_database avec mock est accepté
+    # 4. POST /reset_database et /api/v1/reset_database avec mock sont acceptés
     with patch("src.main.ResetDatabase.run", return_value=True):
         res_post_reset = client.post("/reset_database")
         assert res_post_reset.status_code == 200
         assert "SUCCESS" in res_post_reset.json()["message"]
+
+        res_post_reset_v1 = client.post("/api/v1/reset_database")
+        assert res_post_reset_v1.status_code == 200
+        assert "SUCCESS" in res_post_reset_v1.json()["message"]
+
+
+def test_reset_database_rbac_enforcement():
+    """Vérifie le contrôle d'accès strict (RBAC) sur /reset_database (GEN-7)."""
+    # 1. Non-authentifié -> 401
+    app.dependency_overrides.pop(require_administrator, None)
+    res_unauth = client.post("/reset_database")
+    assert res_unauth.status_code == 401
+
+    res_unauth_v1 = client.post("/api/v1/reset_database")
+    assert res_unauth_v1.status_code == 401
+
+    # 2. Rôle non administrateur -> 403 Forbidden
+    def _raise_forbidden():
+        raise HTTPException(status_code=403, detail="Droits administrateur requis.")
+
+    app.dependency_overrides[require_administrator] = _raise_forbidden
+    res_user = client.post("/reset_database")
+    assert res_user.status_code == 403
+
+    res_sup = client.post("/api/v1/reset_database")
+    assert res_sup.status_code == 403
+
+    # 3. Administrateur -> 200 (isolé via mock)
+    admin_user = User(
+        id_utilisateur=99, email="admin@test.fr", mdp_hash="", role="administrateur"
+    )
+    app.dependency_overrides[require_administrator] = lambda: admin_user
+    with patch("src.main.ResetDatabase.run", return_value=True):
+        res_admin = client.post("/reset_database")
+        assert res_admin.status_code == 200
+        assert "SUCCESS" in res_admin.json()["message"]
 
 
 def test_gen7_parse_population_size_robustness():
@@ -351,3 +390,55 @@ def test_gen7_parse_population_size_robustness():
     assert _parse_population_size("<10k") == 5000
     assert _parse_population_size("Plus de 10 000") == 15000
     assert _parse_population_size(">10k") == 15000
+
+
+def test_setup_wizard_status_and_creation():
+    """Vérifie le fonctionnement du Setup Wizard : statut et initialisation du premier administrateur."""
+    # 1. Vérification du statut lorsque le système n'est pas encore initialisé
+    with patch("src.controller.auth_controller.user_service.is_system_initialized", return_value=False):
+        res_status = client.get("/api/v1/setup/status")
+        assert res_status.status_code == 200
+        assert res_status.json()["is_initialized"] is False
+
+    # 2. Création réussie du premier administrateur via Setup Wizard
+    mock_session = {
+        "access_token": "token_setup_admin",
+        "user_id": 1,
+        "email": "nouveau.admin@anonymia.fr",
+        "role": "administrateur",
+        "prenom": "Master",
+        "nom": "Admin",
+        "organisation": "DSI",
+    }
+    with patch("src.controller.auth_controller.user_service.setup_admin", return_value=mock_session):
+        res_setup = client.post(
+            "/api/v1/setup/admin",
+            json={
+                "email": "nouveau.admin@anonymia.fr",
+                "password": "SuperPassword2026!",
+                "prenom": "Master",
+                "nom": "Admin",
+                "organisation": "DSI",
+            },
+        )
+        assert res_setup.status_code == 201
+        data = res_setup.json()
+        assert data["email"] == "nouveau.admin@anonymia.fr"
+        assert data["role"] == "administrateur"
+        assert data["access_token"] == "token_setup_admin"
+
+    # 3. Tentative de rejouer le Setup Wizard lorsque le système est déjà initialisé (doit être interdit HTTP 403)
+    with patch(
+        "src.controller.auth_controller.user_service.setup_admin",
+        side_effect=ValueError("Le système a déjà été initialisé avec un compte administrateur."),
+    ):
+        res_forbidden = client.post(
+            "/api/v1/setup/admin",
+            json={
+                "email": "pirate@test.fr",
+                "password": "HackPassword2026!",
+            },
+        )
+        assert res_forbidden.status_code == 403
+        assert "déjà été initialisé" in res_forbidden.json()["detail"]
+

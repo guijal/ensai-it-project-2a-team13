@@ -7,6 +7,8 @@ from src.service.llm.llm_client import (
     normalize_base_url,
 )
 from src.service.llm.llm_detector import LlmDetector
+from src.service.llm.llm_direct_redactor import LlmDirectRedactor
+from src.service.llm.llm_judge import LlmJudge
 from src.service.llm.output_validator import OutputValidator
 from src.service.llm.system_prompt import LLM_PII_TYPES, SystemPrompt
 
@@ -15,6 +17,8 @@ __all__ = [
     "InjectionPrefilter",
     "LlmClient",
     "LlmDetector",
+    "LlmDirectRedactor",
+    "LlmJudge",
     "LlmError",
     "LlmResponseError",
     "LlmUnavailableError",

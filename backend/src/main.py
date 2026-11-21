@@ -172,10 +172,19 @@ async def health():
     summary="Réinitialisation de la base de données (Administrateur uniquement)",
     description="Réinitialise le schéma relationnel et recharge les tables de référence. Réservé aux administrateurs via méthode POST (GEN-7).",
 )
+@app.post(
+    "/api/v1/reset_database",
+    tags=["Système & Maintenance"],
+    summary="Réinitialisation de la base de données (Alias v1)",
+    include_in_schema=False,
+)
 def reset_database(_admin=Depends(require_administrator)):
-    """Reset the database"""
-    logger.info("Database reset")
-    success = ResetDatabase().run()
+    """Reset the database to clean uninitialized state for setup wizard."""
+    logger.info("Database reset initiated by administrator.")
+    from src.service.user_service import UserService
+
+    success = ResetDatabase().run(seed=False)
+    UserService.clear_all_sessions()
 
     return {"message": f"Database re-initialization - {'SUCCESS' if success else 'FAILURE'}"}
 

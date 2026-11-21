@@ -22,20 +22,23 @@ class ResetDatabase(metaclass=Singleton):
         self.base_path = Path(__file__).resolve().parent.parent.parent.parent
 
     @log
-    def run(self, test_dao=False):
+    def run(self, test_dao=False, seed=False):
         """Run the database reset
         If test_dao=True: reset test data
+        If seed=True: seed initial demo data from pop_db.sql
         """
         # Si la base active est le mode autonome SQLite
         if hasattr(DBConnection(), "is_sqlite") and DBConnection().is_sqlite:
-            logger.info("Réinitialisation de la base SQLite locale...")
-            return DBConnection().connection.reset_database()
+            logger.info("Réinitialisation de la base SQLite locale (seed=%s)...", seed)
+            return DBConnection().connection.reset_database(seed=seed)
 
         if test_dao:
             mock.patch.dict(os.environ, {"POSTGRES_SCHEMA": "project_test_dao"}).start()
             pop_data_path = self.base_path / "data" / "pop_db_test.sql"
-        else:
+        elif seed:
             pop_data_path = self.base_path / "data" / "pop_db.sql"
+        else:
+            pop_data_path = None
 
         init_db_path = self.base_path / "data" / "init_db.sql"
 
@@ -48,8 +51,10 @@ class ResetDatabase(metaclass=Singleton):
             with open(init_db_path, encoding="utf-8") as init_db_file:
                 init_db_as_string = init_db_file.read()
 
-            with open(pop_data_path, encoding="utf-8") as pop_db_file:
-                pop_db_as_string = pop_db_file.read()
+            pop_db_as_string = ""
+            if pop_data_path is not None:
+                with open(pop_data_path, encoding="utf-8") as pop_db_file:
+                    pop_db_as_string = pop_db_file.read()
         except FileNotFoundError as e:
             logger.error(f"Erreur de chemin : impossible de trouver le fichier {e.filename}")
             raise

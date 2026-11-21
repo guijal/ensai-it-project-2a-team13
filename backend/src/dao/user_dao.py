@@ -219,6 +219,24 @@ class UserDao:
         """Met à jour le mot de passe (condensat PBKDF2) d'un utilisateur."""
         return self.update_password_hash(id_utilisateur, password_hash)
 
+    def count_admins(self) -> int:
+        """Compte le nombre d'administrateurs actifs en base."""
+        try:
+            with DBConnection().connection as connection:
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        "SELECT COUNT(*) AS cnt FROM utilisateur WHERE role = 'administrateur' AND actif = TRUE"
+                    )
+                    row = cursor.fetchone()
+                    if row is None:
+                        return 0
+                    if isinstance(row, dict):
+                        return int(row.get("cnt", 0))
+                    return int(list(dict(row).values())[0])
+        except Exception as e:
+            logger.error("Erreur lors du comptage des administrateurs : %s", e)
+            raise
+
     @staticmethod
     def _row_to_utilisateur(row: dict) -> User:
         """Convertit une ligne de résultat PostgreSQL en objet User."""

@@ -57,7 +57,8 @@ CREATE TABLE IF NOT EXISTS audit_log (
     strategie          VARCHAR(30)  DEFAULT 'masking',
     methode_detection  VARCHAR(20)  DEFAULT 'hybrid',
     mode_degrade       BOOLEAN      NOT NULL DEFAULT FALSE,
-    latence_ms         INTEGER      DEFAULT 0
+    latence_ms         INTEGER      DEFAULT 0,
+    verdict_juge       VARCHAR(100) DEFAULT NULL
 );
 
 -- ============================================================================

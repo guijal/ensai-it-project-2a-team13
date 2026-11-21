@@ -44,6 +44,8 @@ TEST_TO_SOURCE_MAPPING: dict[str, tuple[str, str]] = {
     "test_injection_prefilter": ("src/service/llm/injection_prefilter.py", "injection_prefilter.py"),
     "test_llm_client": ("src/service/llm/llm_client.py", "llm_client.py"),
     "test_llm_detector": ("src/service/llm/llm_detector.py", "llm_detector.py"),
+    "test_llm_direct_redactor": ("src/service/llm/llm_direct_redactor.py", "llm_direct_redactor.py"),
+    "test_llm_judge": ("src/service/llm/llm_judge.py", "llm_judge.py"),
     "test_output_validator": ("src/service/llm/output_validator.py", "output_validator.py"),
     "test_system_prompt": ("src/service/llm/system_prompt.py", "system_prompt.py"),
     # LLM scénarios live
@@ -59,7 +61,7 @@ TEST_TO_SOURCE_MAPPING: dict[str, tuple[str, str]] = {
     "test_ville": ("src/service/llm/llm_detector.py", "llm_detector.py (live)"),
     # Integration & POO
     "test_integration_pipeline": ("backend", "Pipeline API (global)"),
-    "test_e2e_contract": ("backend", "Pipeline E2E (Contrat API)"),
+    "test_e2e_contract": ("backend", "Pipeline E2E (API Contract)"),
     "test_regex_detector_oop": ("src/service/validators.py", "validators.py"),
     # DAO & BDD
     "test_audit_log_dao": ("src/dao/audit_log_dao.py", "audit_log_dao.py"),
@@ -82,8 +84,6 @@ TEST_TO_SOURCE_MAPPING: dict[str, tuple[str, str]] = {
     "test_pages_audit": ("src/pages/3_Historique_Audit.py", "3_Historique_Audit.py"),
     "test_pages_auth": ("src/pages/1_Authentification.py", "1_Authentification.py"),
     "test_pages_caviardage": ("src/pages/2_Caviardage.py", "2_Caviardage.py"),
-    "test_env_variables": ("src/utils/env_variables.py", "env_variables.py"),
-    "test_log_init": ("src/utils/log_init.py", "log_init.py"),
 }
 
 
@@ -270,26 +270,26 @@ def build_markdown_report() -> str:
     covered_statements = backend_totals.get("covered_lines", 0) + frontend_totals.get("covered_lines", 0) + len(data_sql_files)
     g_cov = f"{(covered_statements / total_statements * 100):.0f}%" if total_statements > 0 else "N/A"
 
-    now_str = datetime.now().strftime("%d/%m/%Y à %H:%M")
+    now_str = datetime.now().strftime("%Y-%m-%d at %H:%M")
 
     lines = [
         START_MARKER,
-        "## Rapport d'Exécution des Tests et Couverture",
+        "## Test Execution and Coverage Report",
         "",
-        f"> *Dernière mise à jour automatique effectuée le **{now_str}**.*",
+        f"> *Last automated update: **{now_str}**.*",
         "",
-        "### 1. Synthèse par dossier",
+        "### 1. Summary by Directory",
         "",
-        "| Dossier | Nb tests | Réussis | Échoués | Ignorés / Skippés | Taux de succès | Couverture du code |",
+        "| Directory | Tests | Passed | Failed | Skipped | Success Rate | Code Coverage |",
         "| :--- | :---: | :---: | :---: | :---: | :---: | :---: |",
         f"| **backend** | {b_total} | **{b_passed}** | {b_failed} | {b_skipped} | **{b_success}** | **{b_cov}** |",
         f"| **data** | {d_total} | **{d_passed}** | {d_failed} | {d_skipped} | **{d_success}** | **{d_cov}** |",
         f"| **frontend** | {f_total} | **{f_passed}** | {f_failed} | {f_skipped} | **{f_success}** | **{f_cov}** |",
         f"| **TOTAL** | **{g_total}** | **{g_passed}** | **{g_failed}** | **{g_skipped}** | **{g_success}** | **{g_cov}** |",
         "",
-        "### 2. Tableau des fichiers groupés par dossier",
+        "### 2. Files Grouped by Directory",
         "",
-        "| Dossier / Fichier | Nb tests | Réussis | Échoués | Ignorés / Skippés | Taux de succès | Couverture du code |",
+        "| Directory / File | Tests | Passed | Failed | Skipped | Success Rate | Code Coverage |",
         "| :--- | :---: | :---: | :---: | :---: | :---: | :---: |",
     ]
 
@@ -298,11 +298,11 @@ def build_markdown_report() -> str:
 
     # Section data (scripts SQL)
     if data_sql_files:
-        all_sections.append(("data (scripts SQL)", "data", data_sql_files))
+        all_sections.append(("data (SQL scripts)", "data", data_sql_files))
 
     # Section 1: backend/src (fichiers sources)
     b_src_files = [f for f in sorted(backend_cov_files.keys()) if not f.endswith("__init__.py")]
-    all_sections.append(("backend/src (fichiers sources)", "src", b_src_files))
+    all_sections.append(("backend/src (source files)", "src", b_src_files))
 
     # Sections tests backend
     for folder in sorted(backend_tests_grouped.keys()):
@@ -310,7 +310,7 @@ def build_markdown_report() -> str:
 
     # Section frontend/src (fichiers sources)
     f_src_files = [f for f in sorted(frontend_cov_files.keys()) if not f.endswith("__init__.py")]
-    all_sections.append(("frontend/src (fichiers sources)", "src", f_src_files))
+    all_sections.append(("frontend/src (source files)", "src", f_src_files))
 
     # Sections tests frontend
     for folder in sorted(frontend_tests_grouped.keys()):

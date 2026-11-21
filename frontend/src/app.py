@@ -74,6 +74,21 @@ with col_status3:
 
     st.info(f"**Moteur LLM** : {provider}")
 
+# Alerte proactive si la plateforme n'est pas encore initialisée
+if not is_authenticated():
+    try:
+        setup_check = api_client.get("/api/v1/setup/status")
+        if setup_check.get("status_code") == 200 and isinstance(setup_check.get("data"), dict):
+            if setup_check["data"].get("is_initialized") is False:
+                st.warning(
+                    "⚙️ **Premier démarrage détecté** : Aucun compte administrateur n'a encore été configuré sur cette instance. "
+                    "Veuillez initialiser la plateforme en définissant le compte administrateur principal."
+                )
+                if st.button("Lancer l'assistant d'initialisation (Setup Wizard)", type="primary"):
+                    st.switch_page("pages/1_Authentification.py")
+    except Exception as exc:
+        logger.debug("Vérification statut setup impossible : %s", exc)
+
 st.markdown("### Accès rapide aux fonctionnalités")
 
 col1, col2 = st.columns(2)
@@ -121,6 +136,24 @@ with col4:
             st.switch_page("pages/4_Administration.py")
 
 st.markdown("---")
+with st.expander("🚀 Guide de prise en main & Premier démarrage", expanded=False):
+    st.markdown(
+        """
+        ### 1. Initialisation & Attribution des rôles
+        - **Premier lancement :** L'assistant d'initialisation sécurisé (*Setup Wizard*) permet à l'administrateur de définir son compte maître dès le démarrage.
+        - **Délégation des accès :** Une fois connecté, l'administrateur peut créer des comptes **Superviseurs** (DPO) depuis le panneau *Administration*. Les collaborateurs peuvent également créer leur propre compte utilisateur en toute autonomie.
+
+        ### 2. Configuration du Modèle de Langage Souverain
+        - Rendez-vous sur la page **Configuration** pour relier l'application à **Ollama en local** (`qwen2.5:3b`, etc.) ou à l'infrastructure **SSPCloud / Onyxia** de l'ENSAI.
+        - Testez la connectivité en 1 clic grâce au bouton de test intégré.
+
+        ### 3. Caviardage & Traçabilité (Audit)
+        - Rendez-vous sur **Caviardage** pour soumettre un texte ou importer un fichier `.txt`.
+        - Choisissez votre méthode de détection (Hybride, Regex, LLM direct) et votre stratégie (Masquage par balises ou Pseudonymisation réaliste).
+        - Consultez l'empreinte SHA-256 et les métadonnées dans l'**Historique d'audit** (sans stockage du texte brut ni des données personnelles).
+        """
+    )
+
 with st.expander("A propos du dispositif de securité en 3 couches"):
     st.markdown(
         """

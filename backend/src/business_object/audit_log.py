@@ -27,6 +27,7 @@ class AuditLog:
     mode_degrade: bool = False
     latence_ms: int = 0
     nom_fichier: str = "document.txt"
+    verdict_juge: str | None = None
     id_utilisateur: int | None = None
     email_utilisateur: str = ""
     organisation: str = ""

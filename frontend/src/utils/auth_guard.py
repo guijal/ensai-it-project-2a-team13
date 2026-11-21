@@ -31,8 +31,7 @@ def logout():
             api_client.post("/auth/logout")
         except Exception as exc:
             logging.warning("Échec notification déconnexion distante : %s", exc)
-    for key in ["access_token", "current_user", "user_role"]:
-        st.session_state.pop(key, None)
+    st.session_state.clear()
     logging.info("User logged out")
     st.toast("Vous avez ete deconnecte avec succes.")
     st.rerun()

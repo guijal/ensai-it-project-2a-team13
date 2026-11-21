@@ -107,6 +107,78 @@ class ChangePasswordRequest(BaseModel):
         return self
 
 
+class SetupStatusResponse(BaseModel):
+    """Indique si la plateforme a déjà été initialisée avec au moins un administrateur."""
+
+    is_initialized: bool = Field(..., description="Vrai si au moins un administrateur existe en base")
+
+
+class SetupAdminRequest(BaseModel):
+    """Corps de requête pour l'initialisation du premier compte administrateur (Setup Wizard)."""
+
+    email: EmailStr = Field(..., max_length=255, description="Adresse e-mail professionnelle de l'administrateur")
+    password: str = Field(..., min_length=8, max_length=128, description="Mot de passe fort (8 caractères min, lettre + chiffre)")
+    prenom: str = Field(default="", max_length=100, description="Prénom")
+    nom: str = Field(default="", max_length=100, description="Nom de famille")
+    organisation: str = Field(default="ENSAI", max_length=100, description="Organisation de rattachement")
+
+    @field_validator("password")
+    @classmethod
+    def validate_password_complexity(cls, v: str) -> str:
+        if len(v) < 8:
+            raise ValueError("Le mot de passe doit comporter au moins 8 caractères.")
+        if not re.search(r"[A-Za-z]", v) or not re.search(r"[0-9]", v):
+            raise ValueError("Le mot de passe doit contenir au moins une lettre et un chiffre.")
+        return v
+
+
+@router.get(
+    "/setup/status",
+    response_model=SetupStatusResponse,
+    summary="Statut d'initialisation de la plateforme",
+    description="Indique si la plateforme a déjà été initialisée avec un compte administrateur.",
+)
+@router.get("/api/v1/setup/status", response_model=SetupStatusResponse, include_in_schema=False)
+def setup_status():
+    """Renvoie l'état d'initialisation de la plateforme (présence d'au moins un admin)."""
+    return SetupStatusResponse(is_initialized=user_service.is_system_initialized())
+
+
+@router.post(
+    "/setup/admin",
+    response_model=LoginResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Initialisation du premier compte administrateur (Setup Wizard)",
+    description="Crée le premier compte administrateur. Verrouillé irrévocablement dès qu'un admin existe.",
+    responses={
+        201: {"description": "Premier administrateur initialisé avec succès et session connectée."},
+        403: {"description": "Le système a déjà été initialisé avec un compte administrateur."},
+        400: {"description": "Données d'initialisation invalides."},
+    },
+)
+@router.post("/api/v1/setup/admin", response_model=LoginResponse, status_code=status.HTTP_201_CREATED, include_in_schema=False)
+def setup_admin(request: SetupAdminRequest, http_request: Request):
+    """Crée le premier administrateur du système."""
+    client_ip = http_request.client.host if http_request.client else "127.0.0.1"
+    user_agent = http_request.headers.get("user-agent", "")
+    try:
+        session = user_service.setup_admin(
+            email=request.email,
+            password=request.password,
+            prenom=request.prenom,
+            nom=request.nom,
+            organisation=request.organisation,
+            ip_address=client_ip,
+            user_agent=user_agent,
+        )
+        return LoginResponse(**session)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=str(exc),
+        ) from exc
+
+
 @router.post(
     "/auth/login",
     response_model=LoginResponse,

@@ -173,6 +173,7 @@ def get_audit_logs(limit: int = Query(default=200, ge=1, le=1000, description="N
             "methode_detection": row["methode_detection"] or "hybrid",
             "mode_degrade": row["mode_degrade"],
             "latence_ms": row["latence_ms"] or 0,
+            "verdict_juge": row.get("verdict_juge") or "",
         }
         for row in audit_service.get_logs(limit=limit)
     ]

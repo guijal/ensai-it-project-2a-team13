@@ -29,6 +29,7 @@ class AuditService:
         id_utilisateur: int | None = None,
         email_utilisateur: str = "",
         organisation: str = "",
+        verdict_juge: str | None = None,
     ) -> AuditLog:
         """Enregistre une ligne d'audit pour une opération de caviardage."""
         try:
@@ -46,6 +47,7 @@ class AuditService:
                 id_utilisateur=id_utilisateur,
                 email_utilisateur=email_utilisateur,
                 organisation=organisation,
+                verdict_juge=verdict_juge,
             )
             return self.dao.insert(entry)
         except Exception:

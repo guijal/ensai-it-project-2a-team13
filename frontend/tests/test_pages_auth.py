@@ -318,3 +318,52 @@ def test_auth_page_change_password_success_and_validation():
     assert not at.exception
     assert at.session_state["access_token"] == "brand-new-token"
     assert any("modifié avec succès" in str(s.value) for s in at.success)
+
+
+def test_auth_page_setup_wizard_renders_and_submits():
+    """Vérifie l'affichage du Setup Wizard en l'absence d'administrateur et son exécution réussie."""
+    # 1. Rendu du Setup Wizard
+    with patch(
+        "utils.api_client.api_client.get",
+        return_value={"status_code": 200, "data": {"is_initialized": False}},
+    ):
+        at = AppTest.from_file(AUTH_PAGE_PATH, default_timeout=10)
+        at.run()
+
+    assert not at.exception
+    assert any("Initialisation du premier compte administrateur" in str(s.value) for s in at.subheader)
+    assert any(b.label == "Initialiser la plateforme & Créer l'administrateur" for b in at.button)
+
+    # 2. Remplissage et soumission
+    with patch(
+        "utils.api_client.api_client.get",
+        return_value={"status_code": 200, "data": {"is_initialized": False}},
+    ):
+        at = AppTest.from_file(AUTH_PAGE_PATH, default_timeout=10)
+        at.run()
+
+        next(ti for ti in at.text_input if ti.label == "Prénom").input("Super")
+        next(ti for ti in at.text_input if ti.label == "Nom").input("Admin")
+        next(ti for ti in at.text_input if "Adresse e-mail" in ti.label).input("admin@mon-org.fr")
+        next(ti for ti in at.text_input if ti.label == "Mot de passe administrateur").input("AdminSecure2026!")
+        next(ti for ti in at.text_input if ti.label == "Confirmer le mot de passe").input("AdminSecure2026!")
+
+        mock_setup_res = {
+            "status_code": 201,
+            "data": {
+                "access_token": "token_wizard_success",
+                "role": "administrateur",
+                "user_id": 1,
+                "email": "admin@mon-org.fr",
+                "prenom": "Super",
+                "nom": "Admin",
+                "organisation": "ENSAI",
+            },
+        }
+        with patch("utils.api_client.api_client.post", return_value=mock_setup_res):
+            next(b for b in at.button if "Initialiser la plateforme" in b.label).click().run()
+
+        assert not at.exception
+        assert at.session_state["access_token"] == "token_wizard_success"
+        assert at.session_state["user_role"] == "administrateur"
+

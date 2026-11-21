@@ -87,8 +87,8 @@ class SQLiteConnectionAdapter:
         self._conn.row_factory = sqlite3.Row
         self._init_database()
 
-    def _init_database(self) -> None:
-        """Initialize SQLite from the shared schema and seed SQL files."""
+    def _init_database(self, seed: bool = True) -> None:
+        """Initialize SQLite from the shared schema and optionally seed SQL files."""
         with self._conn:
             self._conn.execute("PRAGMA foreign_keys = ON")
             schema_sql = (DATA_DIR / "init_db.sql").read_text(encoding="utf-8")
@@ -96,13 +96,13 @@ class SQLiteConnectionAdapter:
             cur = self._conn.cursor()
             cur.execute("SELECT COUNT(*) FROM utilisateur")
             count = cur.fetchone()[0]
-            if count == 0:
+            if count == 0 and seed:
                 seed_sql = (DATA_DIR / "pop_db.sql").read_text(encoding="utf-8")
                 self._conn.executescript(_sqlite_compatible_sql(seed_sql))
                 logger.info("Base SQLite initialisée depuis data/init_db.sql et data/pop_db.sql.")
 
-    def reset_database(self) -> bool:
-        """Réinitialise la base SQLite avec le schéma et les données initiales."""
+    def reset_database(self, seed: bool = False) -> bool:
+        """Réinitialise la base SQLite avec un schéma vierge (sans réinjecter les comptes démo)."""
         with self._conn:
             self._conn.execute("PRAGMA foreign_keys = OFF")
             self._conn.execute("DROP TABLE IF EXISTS configuration_llm_utilisateur")
@@ -110,7 +110,7 @@ class SQLiteConnectionAdapter:
             self._conn.execute("DROP TABLE IF EXISTS session_utilisateur")
             self._conn.execute("DROP TABLE IF EXISTS utilisateur")
             self._conn.execute("PRAGMA foreign_keys = ON")
-            self._init_database()
+            self._init_database(seed=seed)
         return True
 
     def __enter__(self) -> "SQLiteConnectionAdapter":

@@ -9,6 +9,7 @@ from src.dao.user_llm_config_dao import UserLlmConfigDao
 from src.service.base_detector import PiiDetector
 from src.service.llm.llm_client_pool import UserLlmPool
 from src.service.llm.llm_detector import LlmDetector
+from src.service.llm.llm_judge import LlmJudge
 from src.service.llm.url_validator import validate_llm_url
 from src.service.regex_detector import RegexDetector
 from src.utils.crypto_utils import mask_secret
@@ -24,6 +25,7 @@ class DetectionOutcome:
     detectors_used: list[str] = field(default_factory=list)
     is_degraded: bool = False
     degraded_reason: str | None = None
+    judge_verdict: dict | None = None
 
     def degraded(self) -> bool:
         """
@@ -51,11 +53,13 @@ class DetectionService:
         llm_detector: PiiDetector | None = None,
         dao: UserLlmConfigDao | None = None,
         ner_detector: PiiDetector | None = None,
+        judge: LlmJudge | None = None,
     ) -> None:
         self.regex_detector = regex_detector if regex_detector is not None else RegexDetector()
         self.llm_detector = llm_detector if llm_detector is not None else LlmDetector()
         self.ner_detector = ner_detector
         self.dao = dao if dao is not None else UserLlmConfigDao()
+        self.judge = judge if judge is not None else LlmJudge()
         self.pool = UserLlmPool(
             default_detector=self.llm_detector if isinstance(self.llm_detector, LlmDetector) else None,
             dao=self.dao,
@@ -278,9 +282,16 @@ class DetectionService:
             degraded_reason=degraded_reason,
         )
 
-    async def detect_async(self, text: str, method: str = "hybrid", user_id: int | None = None) -> DetectionOutcome:
+    async def detect_async(
+        self,
+        text: str,
+        method: str = "hybrid",
+        user_id: int | None = None,
+        enable_judge: bool = True,
+    ) -> DetectionOutcome:
         """
         Détecte les PII en parallèle de manière asynchrone pour ne pas bloquer FastAPI.
+        Exécute également en concurrence le Juge d'injection LLM (FO3) si activé.
         """
         if not text.strip():
             return DetectionOutcome([], [], False)
@@ -291,6 +302,7 @@ class DetectionService:
                 entities=entities,
                 detectors_used=[self.regex_detector.name],
                 is_degraded=False,
+                judge_verdict=None,
             )
 
         # Le NER passe lui aussi par un fil d'exécution : son premier appel charge le modèle.
@@ -312,13 +324,24 @@ class DetectionService:
                     detectors_used=[self.regex_detector.name],
                     is_degraded=True,
                     degraded_reason="Le service LLM est injoignable ou le modèle n'est pas installé dans Ollama.",
+                    judge_verdict={"est_suspect": False, "confiance": 0.0, "motif": "Juge non sollicité (LLM indisponible)", "statut": "Indisponible"},
                 )
 
             regex_task = asyncio.to_thread(self.regex_detector.detect, text)
             llm_task = asyncio.to_thread(detector.detect, text)
+            tasks = [regex_task, llm_task]
 
-            results = await asyncio.gather(regex_task, llm_task, return_exceptions=True)
-            regex_res, llm_res = results
+            judge_client = getattr(detector, "client", None)
+            should_run_judge = enable_judge and (judge_client is not None or isinstance(detector, LlmDetector))
+            if should_run_judge:
+                judge = LlmJudge(client=judge_client)
+                tasks.append(asyncio.to_thread(judge.evaluate, text))
+
+            results = await asyncio.gather(*tasks, return_exceptions=True)
+            regex_res = results[0]
+            llm_res = results[1]
+            judge_res = results[2] if should_run_judge else None
+            judge_verdict = judge_res if isinstance(judge_res, dict) else None
 
             regex_entities = regex_res if isinstance(regex_res, list) else []
             detectors_used = [self.regex_detector.name]
@@ -347,6 +370,7 @@ class DetectionService:
                 detectors_used=detectors_used,
                 is_degraded=is_degraded,
                 degraded_reason=degraded_reason,
+                judge_verdict=judge_verdict,
             )
 
         detector = self._resolve_llm_detector(user_id)
@@ -367,15 +391,27 @@ class DetectionService:
                 detectors_used=detectors_used,
                 is_degraded=True,
                 degraded_reason="Le service LLM est injoignable ou le modèle n'est pas installé dans Ollama.",
+                judge_verdict={"est_suspect": False, "confiance": 0.0, "motif": "Juge non sollicité (LLM indisponible)", "statut": "Indisponible"},
             )
 
-        # Exécution concurrente non-bloquante
+        # Exécution concurrente non-bloquante (Regex + LLM + NER + Juge FO3)
         regex_task = asyncio.to_thread(self.regex_detector.detect, text)
         llm_task = asyncio.to_thread(detector.detect, text)
         ner_task = asyncio.to_thread(self._detect_ner, text)
+        tasks = [regex_task, llm_task, ner_task]
 
-        results = await asyncio.gather(regex_task, llm_task, ner_task, return_exceptions=True)
-        regex_res, llm_res, ner_res = results
+        judge_client = getattr(detector, "client", None)
+        should_run_judge = enable_judge and (judge_client is not None or isinstance(detector, LlmDetector))
+        if should_run_judge:
+            judge = LlmJudge(client=judge_client)
+            tasks.append(asyncio.to_thread(judge.evaluate, text))
+
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+        regex_res = results[0]
+        llm_res = results[1]
+        ner_res = results[2]
+        judge_res = results[3] if should_run_judge else None
+        judge_verdict = judge_res if isinstance(judge_res, dict) else None
 
         regex_entities = regex_res if isinstance(regex_res, list) else []
         detectors_used = [self.regex_detector.name]
@@ -408,6 +444,7 @@ class DetectionService:
             detectors_used=detectors_used,
             is_degraded=is_degraded,
             degraded_reason=degraded_reason,
+            judge_verdict=judge_verdict,
         )
 
     def _detect_suspicious_omission(

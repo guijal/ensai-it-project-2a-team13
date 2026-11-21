@@ -159,16 +159,20 @@ with tab_database:
     st.markdown("---")
     with st.expander("🛠️ Maintenance : Réinitialisation de la Base de Données"):
         st.warning(
-            "Attention : La réinitialisation rejoue intégralement `init_db.sql` et `pop_db.sql`. "
-            "Les tables seront recréées et repeuplées avec les données de démonstration."
+            "Attention : La réinitialisation remet la base de données à zéro (état vierge). "
+            "Toutes les données, comptes et sessions actives seront effacés. "
+            "Vous serez automatiquement redirigé vers l'assistant d'initialisation (Setup Wizard)."
         )
         if st.button("Réinitialiser la base de données (Reset Database)", type="secondary"):
-            reset_res = api_client.get("/reset_database")
+            reset_res = api_client.post("/reset_database")
             if reset_res.get("status_code") == 200:
-                st.success(f"Résultat : {reset_res.get('data', {}).get('message', 'Succès')}")
-                st.rerun()
+                st.session_state.clear()
+                st.switch_page("pages/1_Authentification.py")
             else:
-                st.error(f"Échec de la réinitialisation : {reset_res.get('data')}")
+                err_detail = reset_res.get("data")
+                if isinstance(err_detail, dict):
+                    err_detail = err_detail.get("detail", str(err_detail))
+                st.error(f"Échec de la réinitialisation : {err_detail or 'Erreur serveur.'}")
 
 with tab_create:
     st.subheader("Créer un compte habilité")

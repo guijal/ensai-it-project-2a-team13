@@ -349,9 +349,15 @@ def test_admin_page_database_read_error_and_reset_error():
             return {"status_code": 503, "data": None}
         if path.startswith("/admin/db/table/"):
             return {"status_code": 500, "data": "table unavailable"}
-        return {"status_code": 500, "data": "reset unavailable"}
+        return {"status_code": 404, "data": "not found"}
 
-    with patch("utils.api_client.api_client.get", side_effect=api_get):
+    with (
+        patch("utils.api_client.api_client.get", side_effect=api_get),
+        patch(
+            "utils.api_client.api_client.post",
+            return_value={"status_code": 500, "data": {"detail": "reset unavailable"}},
+        ) as mock_post,
+    ):
         at.run()
         table_radio = next(radio for radio in at.radio if "Sélectionnez la table" in radio.label)
         table_radio.set_value("audit_log").run()
@@ -361,8 +367,51 @@ def test_admin_page_database_read_error_and_reset_error():
         reset.click().run()
 
     assert not at.exception
+    mock_post.assert_called_once_with("/reset_database")
     assert any("Impossible de consulter la table" in str(error.value) for error in at.error)
     assert any("Échec de la réinitialisation" in str(error.value) for error in at.error)
+
+
+def test_admin_page_database_reset_success():
+    """Un clic sur la réinitialisation déclenche un appel POST, purge la session et redirige vers le setup wizard."""
+    at = _admin_page_with_session()
+    user = {
+        "user_id": 1,
+        "email": "admin@anonymia.ensai.fr",
+        "prenom": "Admin",
+        "nom": "Principal",
+        "role": "administrateur",
+        "actif": True,
+        "derniere_connexion": "2026-11-01",
+    }
+
+    def api_get(path, **kwargs):
+        if path == "/admin/users":
+            return {"status_code": 200, "data": [user]}
+        if path == "/admin/db/info":
+            return {"status_code": 200, "data": {"schema": "anonymia", "host": "db.internal", "tables": {}}}
+        if path.startswith("/admin/db/table/"):
+            return {"status_code": 200, "data": []}
+        return {"status_code": 404, "data": None}
+
+    with (
+        patch("utils.api_client.api_client.get", side_effect=api_get),
+        patch("utils.api_client.api_client.post") as mock_post,
+        patch("streamlit.switch_page") as mock_switch,
+    ):
+        mock_post.return_value = {
+            "status_code": 200,
+            "data": {"message": "Database re-initialization - SUCCESS"},
+        }
+        at.run()
+        reset = next(
+            button for button in at.button if "Réinitialiser la base de données" in button.label
+        )
+        reset.click().run()
+
+    assert not at.exception
+    mock_post.assert_called_once_with("/reset_database")
+    mock_switch.assert_called_once_with("pages/1_Authentification.py")
 
 
 def test_admin_page_create_user_requires_email_and_password():
@@ -458,7 +507,7 @@ def test_admin_page_successful_account_actions_and_database_reset():
             return {"status_code": 200, "data": [{"user_id": 7, "email": "agent@ensai.fr"}]}
         if path == "/admin/db/table/audit_log":
             return {"status_code": 200, "data": [{"id": 9, "statut": "Succes"}]}
-        return {"status_code": 200, "data": {"message": "database reset"}}
+        return {"status_code": 404, "data": "not found"}
 
     with patch("utils.api_client.api_client.get", side_effect=api_get):
         at.run()
