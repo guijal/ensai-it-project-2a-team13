@@ -136,30 +136,30 @@ with col4:
             st.switch_page("pages/4_Administration.py")
 
 st.markdown("---")
-with st.expander("🚀 Guide de prise en main & Premier démarrage", expanded=False):
+with st.expander("Guide de prise en main & Premier démarrage", expanded=False):
     st.markdown(
         """
         ### 1. Initialisation & Attribution des rôles
-        - **Premier lancement :** L'assistant d'initialisation sécurisé (*Setup Wizard*) permet à l'administrateur de définir son compte maître dès le premier démarrage.
+        - **Premier lancement :** L'assistant d'initialisation (*Setup Wizard*) permet à l'administrateur de définir son compte maître dès le premier démarrage.
         - **Délégation des accès :** Une fois connecté, l'administrateur peut créer des comptes **Superviseurs** (DPO) depuis le panneau *Administration*. Les collaborateurs peuvent également créer leur propre compte utilisateur en toute autonomie.
 
-        ### 2. Configuration du Modèle de Langage Souverain
-        - Rendez-vous sur la page **Configuration** pour relier l'application à **Ollama en local** (`qwen2.5:3b`, etc.) ou à une infrastructure **Cloud souveraine** (Onyxia / SSPCloud).
-        - Testez la connectivité en 1 clic grâce au bouton de test intégré.
+        ### 2. Configuration du LLM
+        - Rendez-vous sur la page **Configuration** pour relier l'application à **Ollama en local** ou à un **LLM souverain**.
+        - Testez le bon fonctionnement du LLM en 1 clic grâce au bouton de test intégré.
 
         ### 3. Caviardage & Traçabilité (Audit)
         - Rendez-vous sur **Caviardage** pour soumettre un texte ou importer un fichier `.txt`.
-        - Choisissez votre méthode de détection (Hybride, Règles, Modèle de langage) et votre stratégie (Masquage par balises ou Pseudonymisation réaliste).
-        - Consultez l'empreinte cryptographique SHA-256 et les métadonnées dans l'**Historique d'audit** (sans aucun stockage du texte source ni des données personnelles).
+        - Choisissez votre méthode de détection (NER, LLM, REGEX, combinaison ...) et votre stratégie (Masquage par balises ou Pseudonymisation réaliste).
+        - Consultez les métadonnées dans l'**Historique d'audit** (aucun stockage du texte source ni des données personnelles).
         """
     )
 
-with st.expander("🛡️ Architecture de sécurité & Protection des données", expanded=False):
+with st.expander("Sécuritées contre injections LLM", expanded=False):
     st.markdown(
         """
-        - **Isolation du prompt** : Confinement hermétique des textes analysés pour empêcher l'exécution d'instructions arbitraires.
-        - **Filtrage préventif anti-injection** : Détection syntaxique immédiate des signatures de manipulation (Prompt Injection).
-        - **Arbitrage de sécurité par Juge IA** : Évaluation indépendante en tâche de fond pour qualifier la dangerosité du contenu.
-        - **Contrôle de conformité des sorties** : Validation stricte des index textuels et de la structure des réponses.
+        - **Isolation du prompt** : Cadre le rôle du modèle et impose un format de sortie JSON contraint.
+        - **Filtrage préventif anti-injection** : Détection syntaxique de signatures de manipulation (Prompt Injection).
+        - **Juge IA** : Évaluation par un IA indépendante de la dangerosité du contenu.
+        - **Contrôle des sorties** : Validation des index textuels et de la structure des réponses.
         """
     )

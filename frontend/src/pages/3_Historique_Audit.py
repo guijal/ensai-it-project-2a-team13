@@ -20,11 +20,11 @@ render_user_sidebar()
 check_authentication(allowed_roles=["superviseur", "administrateur"])
 
 st.title("Traçabilité & Registre d'Audit")
+st.markdown("Consultation des métadonnées d'exécution et du journal d'activité. ")
+
 st.markdown(
-    "Consultation des métadonnées d'exécution et du journal d'activité. "
     "**Conformité & Confidentialité :** Anonymia ne conserve ni les documents originaux ni les données personnelles en base de données."
 )
-
 st.markdown("---")
 
 # Recuperation des logs via l'API backend
@@ -63,7 +63,14 @@ with col_f2:
 with col_f3:
     filter_detector = st.selectbox(
         "Filtrer par detecteur / modèle :",
-        ["Tous les modes", "Hybride (Regex + LLM + NER)", "LLM seul", "Regex + LLM (sans NER)", "Regex + NER (sans LLM)", "Regex seules"],
+        [
+            "Tous les modes",
+            "Hybride (Regex + LLM + NER)",
+            "LLM seul",
+            "Regex + LLM (sans NER)",
+            "Regex + NER (sans LLM)",
+            "Regex seules",
+        ],
     )
 
 # Filtrage local
@@ -80,6 +87,7 @@ elif isinstance(date_range, date):
     start_date = end_date = date_range
 
 if start_date and end_date:
+
     def _matches_date_range(entry: dict) -> bool:
         val = entry.get("date")
         if not val:
@@ -105,13 +113,18 @@ if filter_user != "Tous les utilisateurs":
 if filter_detector != "Tous les modes":
     if "Hybride" in filter_detector:
         filtered_data = [
-            d for d in filtered_data
+            d
+            for d in filtered_data
             if "hybrid" in d.get("methode_detection", "")
-            or ("LlmDetector" in d.get("detecteurs", "") and "NerDetector" in d.get("detecteurs", ""))
+            or (
+                "LlmDetector" in d.get("detecteurs", "")
+                and "NerDetector" in d.get("detecteurs", "")
+            )
         ]
     elif filter_detector == "LLM seul":
         filtered_data = [
-            d for d in filtered_data
+            d
+            for d in filtered_data
             if d.get("methode_detection") in ("llm_direct", "llm_seul")
             or d.get("detecteurs") in ("LlmDirectRedactor", "LlmDetector")
             or (
@@ -124,10 +137,14 @@ if filter_detector != "Tous les modes":
         filtered_data = [d for d in filtered_data if d.get("methode_detection") == "ner"]
     elif "LLM" in filter_detector:
         filtered_data = [
-            d for d in filtered_data
+            d
+            for d in filtered_data
             if (
                 d.get("methode_detection") == "llm"
-                or ("LlmDetector" in d.get("detecteurs", "") and "NerDetector" not in d.get("detecteurs", ""))
+                or (
+                    "LlmDetector" in d.get("detecteurs", "")
+                    and "NerDetector" not in d.get("detecteurs", "")
+                )
             )
             and not (
                 "Llm" in d.get("detecteurs", "")
@@ -139,7 +156,8 @@ if filter_detector != "Tous les modes":
         ]
     elif "Regex" in filter_detector:
         filtered_data = [
-            d for d in filtered_data
+            d
+            for d in filtered_data
             if "LlmDetector" not in d.get("detecteurs", "")
             and "NerDetector" not in d.get("detecteurs", "")
             and ("Regex" in d.get("detecteurs", "") or "regex" in d.get("methode_detection", ""))
@@ -164,7 +182,9 @@ st.markdown("### Registre des opérations")
 
 if df.empty:
     if not audit_data:
-        st.info("ℹ️ Aucune operation de caviardage n'est actuellement enregistree dans la base de donnees.")
+        st.info(
+            "ℹ️ Aucune operation de caviardage n'est actuellement enregistree dans la base de donnees."
+        )
     else:
         st.info("ℹ️ Aucun enregistrement ne correspond aux filtres selectionnes.")
     st.dataframe(
@@ -199,7 +219,8 @@ with col_metric2:
     )
 with col_metric3:
     inj_prefilter_count = sum(
-        1 for d in filtered_data
+        1
+        for d in filtered_data
         if "alerte injection" in str(d.get("statut", "")).lower()
         or "prompt injection" in str(d.get("statut", "")).lower()
         or "injectionprefilter" in str(d.get("detecteurs", "")).lower()
@@ -211,8 +232,7 @@ with col_metric3:
     )
 with col_metric4:
     inj_judge_count = sum(
-        1 for d in filtered_data
-        if "suspect" in str(d.get("verdict_juge", "")).lower()
+        1 for d in filtered_data if "suspect" in str(d.get("verdict_juge", "")).lower()
     )
     st.metric(
         "Injections détectées (Juge IA)",
@@ -221,7 +241,8 @@ with col_metric4:
     )
 
 total_inj_count = sum(
-    1 for d in filtered_data
+    1
+    for d in filtered_data
     if (
         "alerte injection" in str(d.get("statut", "")).lower()
         or "prompt injection" in str(d.get("statut", "")).lower()
@@ -231,7 +252,7 @@ total_inj_count = sum(
 )
 if total_inj_count > 0:
     st.caption(
-        f"🛡️ **Total injections détectées :** {total_inj_count} document(s) concerné(s) "
+        f"**Total injections détectées :** {total_inj_count} document(s) concerné(s) "
         f"(Préfiltre : {inj_prefilter_count} • Juge IA : {inj_judge_count})"
     )
 

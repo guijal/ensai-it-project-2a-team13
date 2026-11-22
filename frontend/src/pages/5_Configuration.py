@@ -39,14 +39,20 @@ except Exception as exc:
     logger.debug(f"Impossible de récuperer la config backend : {exc}")
 
 active_model = backend_config.get("model", st.session_state.get("llm_model", "qwen3.5:2b"))
-active_url = backend_config.get("base_url", st.session_state.get("llm_base_url", "http://localhost:11434"))
+active_url = backend_config.get(
+    "base_url", st.session_state.get("llm_base_url", "http://localhost:11434")
+)
 active_timeout = int(backend_config.get("timeout", st.session_state.get("llm_timeout", 90)))
 is_custom_cfg = backend_config.get("is_custom", False)
 
 if is_custom_cfg:
-    st.info(f"👤 **Configuration d'inférence personnelle active pour votre compte** (`{user_email}`). Les modifications effectuées ci-dessous s'appliqueront exclusivement à vos caviardages.")
+    st.info(
+        f"👤 **Configuration d'inférence personnelle active pour votre compte** (`{user_email}`). Les modifications effectuées ci-dessous s'appliqueront exclusivement à vos caviardages."
+    )
 else:
-    st.caption(f"🌐 **Configuration globale par défaut du système active.** Dès l'enregistrement, un profil propre à `{user_email}` sera créé sans impacter vos collègues.")
+    st.caption(
+        f"🌐 **Configuration globale par défaut du système active.** Dès l'enregistrement, un profil propre à `{user_email}` sera créé sans impacter vos collègues."
+    )
 
 col_prov, col_test = st.columns([3, 2])
 
@@ -58,7 +64,10 @@ with col_prov:
 
     # Synchroniser le fournisseur actif avec celui renvoyé par le backend
     # si la session n'a pas encore été initialisée ou si l'URL backend a changé
-    if "last_backend_url" not in st.session_state or st.session_state.get("last_backend_url") != active_url:
+    if (
+        "last_backend_url" not in st.session_state
+        or st.session_state.get("last_backend_url") != active_url
+    ):
         st.session_state["llm_provider"] = backend_provider
         st.session_state["last_backend_url"] = active_url
 
@@ -89,11 +98,19 @@ with col_prov:
         with col_m_title:
             st.markdown("**Choix ou saisie du modèle Ollama :**")
         with col_m_refresh:
-            if st.button("🔄 Actualiser", help="Scanner immédiatement les modèles installés dans Ollama"):
+            if st.button(
+                "🔄 Actualiser", help="Scanner immédiatement les modèles installés dans Ollama"
+            ):
                 try:
-                    refresh_res = api_client.get("/api/v1/config/llm", params={"base_url": ollama_url})
-                    if refresh_res.get("status_code") == 200 and isinstance(refresh_res.get("data"), dict):
-                        st.session_state["refreshed_models"] = refresh_res["data"].get("installed_models", [])
+                    refresh_res = api_client.get(
+                        "/api/v1/config/llm", params={"base_url": ollama_url}
+                    )
+                    if refresh_res.get("status_code") == 200 and isinstance(
+                        refresh_res.get("data"), dict
+                    ):
+                        st.session_state["refreshed_models"] = refresh_res["data"].get(
+                            "installed_models", []
+                        )
                         st.rerun()
                 except Exception as exc:
                     logger.debug(f"Erreur actualisation modèles : {exc}")
@@ -168,21 +185,25 @@ with col_prov:
             else "mistral-7b-instruct"
         )
         target_url = st.text_input(
-            "URL de l'API SSPCloud :",
+            "URL de l'API :",
             value=default_ssp_url,
             key="sspcloud_url",
         )
         target_model = st.text_input(
-            "modèle SSPCloud :",
+            "modèle :",
             value=default_ssp_model,
             key="sspcloud_model",
         )
         has_existing_key = backend_config.get("has_api_key", False)
         masked_key = backend_config.get("api_key_masked", "")
-        key_help = f"Clé déjà enregistrée ({masked_key}). Laissez vide pour la conserver, ou saisissez-en une nouvelle." if has_existing_key else "Clè d'API générée dans Paramètres > Compte sur llm.lab.sspcloud.fr"
+        key_help = (
+            f"Clé déjà enregistrée ({masked_key}). Laissez vide pour la conserver, ou saisissez-en une nouvelle."
+            if has_existing_key
+            else "Clè d'API générée dans Paramètres > Compte sur llm.lab.sspcloud.fr"
+        )
 
         api_key_val = st.text_input(
-            "Cle d'API SSPCloud (LLM_API_KEY) :",
+            "Cle d'API (LLM_API_KEY) :",
             type="password",
             value=st.session_state.get("llm_api_key", ""),
             placeholder=f"Clé active : {masked_key}" if has_existing_key else "",
@@ -201,9 +222,15 @@ with col_prov:
 
     col_btn_save, col_btn_reset = st.columns([2, 1])
     with col_btn_save:
-        save_btn = st.button("Enregistrer pour mon profil", type="primary", use_container_width=True)
+        save_btn = st.button(
+            "Enregistrer pour mon profil", type="primary", use_container_width=True
+        )
     with col_btn_reset:
-        reset_btn = st.button("Réinitialiser", help="Rétablit la configuration système par défaut", use_container_width=True)
+        reset_btn = st.button(
+            "Réinitialiser",
+            help="Rétablit la configuration système par défaut",
+            use_container_width=True,
+        )
 
     if reset_btn:
         with st.spinner("Rétablissement des réglages par défaut du système..."):
@@ -235,7 +262,9 @@ with col_prov:
                 st.session_state["llm_timeout"] = timeout_val
                 st.session_state["llm_provider"] = provider_choice
                 st.session_state["last_backend_url"] = target_url
-                st.success(f"Configuration enregistree avec succes ! modèle actif : `{target_model}`")
+                st.success(
+                    f"Configuration enregistree avec succes ! modèle actif : `{target_model}`"
+                )
 
                 # Verification si le modele est installe localement
                 data = save_res.get("data", {})
