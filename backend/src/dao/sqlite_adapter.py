@@ -1,5 +1,6 @@
 import datetime
 import logging
+import os
 import re
 import sqlite3
 import threading
@@ -76,7 +77,7 @@ class SQLiteCursorAdapter:
 class SQLiteConnectionAdapter:
     """Connexion SQLite adaptative avec support des transactions et context managers."""
 
-    def __init__(self, db_path: Path) -> None:
+    def __init__(self, db_path: Path, seed: bool | None = None) -> None:
         self._db_path = db_path
         self._lock = threading.Lock()
         self._conn = sqlite3.connect(
@@ -85,9 +86,10 @@ class SQLiteConnectionAdapter:
             autocommit=True,
         )
         self._conn.row_factory = sqlite3.Row
-        self._init_database()
+        should_seed = seed if seed is not None else (os.getenv("SEED_DEMO_DATA", "").lower() in ("1", "true", "yes"))
+        self._init_database(seed=should_seed)
 
-    def _init_database(self, seed: bool = True) -> None:
+    def _init_database(self, seed: bool = False) -> None:
         """Initialize SQLite from the shared schema and optionally seed SQL files."""
         with self._conn:
             self._conn.execute("PRAGMA foreign_keys = ON")

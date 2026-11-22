@@ -60,14 +60,31 @@ Then fill in the desired settings. **`.env` and `.db` files are never committed 
 
 ### Database Modes & Dynamic Engine Switching
 - **Autonomous SQLite Mode (default locally):** If `POSTGRES_HOST` is not set in `.env`, the application automatically runs on a local SQLite database (`data/anonymia.db`) without requiring external setup or Docker.
+  - **Local Multi-Database Support & Strict Confinement:** SQLite database files are strictly confined to the `data/` directory (anti-Path Traversal CWE-22, rejecting `..`, path separators, Windows reserved names, and symlinks). Administrators can dynamically discover all `.db`, `.sqlite`, and `.sqlite3` files present in `data/` and create new databases directly from the interface.
+  - **Clean Slate Guarantee:** Newly created SQLite databases are initialized with table schemas only (`init_db.sql`) without automatic demo seeding, ensuring that the **Setup Wizard** is immediately presented upon first connection.
 - **PostgreSQL Mode (Production / Docker):** Configure the `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DATABASE`, and `POSTGRES_SCHEMA` variables in your `.env`, or start the database container with `docker compose up -d postgres`.
 - **Dynamic Hot-Switching (Admin Module):** Administrators can inspect, test, and switch between SQLite and PostgreSQL at runtime from the Administration interface without restarting the application:
   - **Network & SSRF Guardrails:** Host validation strictly forbids link-local cloud metadata IPs (`169.254.169.254`, `metadata.google.internal`) and unroutable addresses.
-  - **Pre-flight Inspection:** Probes connectivity, checks target table schemas, and tallies existing records before any migration.
+  - **Pre-flight Inspection & Anti-Lockout Audit:** Probes connectivity, checks target table schemas, tallies existing records, and **audits account continuity** by verifying in read-only mode whether the current administrator's email exists on the target database (alerting immediately in case of lockout risk).
+  - **Active Database Self-Protection & Centralized Reset:** When the currently active database is selected, self-cloning is blocked (CWE-662). The only authorized operation is full reset (with mandatory admin password confirmation, automated backup snapshot into `data/backups/`, session purge, and redirect to the Setup Wizard).
   - **Mode 1 (Preserve Target):** Connects to the target database as-is without overwriting existing data.
-  - **Mode 2 (Clone Active to Target):** Generates an immediate backup snapshot of the SQLite database (`data/backups/`), then streams data (users, configurations, and audit logs) in transactional chunks of 500 rows to the target PostgreSQL database.
+  - **Mode 2 (Clone Active to Target):** Generates an immediate backup snapshot of the active SQLite database (`data/backups/`), then streams data (users, configurations, and audit logs) in transactional chunks of 500 rows to the target database.
   - **Mode 3 (Clean Slate / Reset):** Wipes the target database schema to a pristine zero-account state, automatically invalidates sessions, and redirects the administrator to the Setup Wizard.
   - **Security Gate:** Destructive modes (2 and 3) strictly require administrator password confirmation before execution.
+
+### Emergency Administrator Recovery CLI (Break-Glass)
+For system administrators operating directly on the server or in local development who experience an accidental lockout (e.g. switching to a database created by a third party without knowing its administrator password), Anonymia provides an out-of-band CLI tool ([`scripts/manage_admin.py`](scripts/manage_admin.py)) with zero web exposure:
+
+```bash
+# List all accounts in the currently active database
+python scripts/manage_admin.py list
+
+# Create an emergency administrator account
+python scripts/manage_admin.py create --email admin@ensai.fr --password "MonPass2026!" --prenom Admin --nom Secours
+
+# Reset the password of an existing administrator account
+python scripts/manage_admin.py reset-password --email admin@anonymia.ensai.fr --password "NouveauPass2026!"
+```
 
 ## Running the Application
 
@@ -166,16 +183,16 @@ Pipeline status can be viewed in the **Actions** tab of the GitHub repository. O
 <!-- TESTS_REPORT_START -->
 ## Test Execution and Coverage Report
 
-> *Last automated update: **2026-11-22 at 11:49**.*
+> *Last automated update: **2026-11-22 at 14:04**.*
 
 ### 1. Summary by Directory
 
 | Directory | Tests | Passed | Failed | Skipped | Success Rate | Code Coverage |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **backend** | 532 | **482** | 0 | 50 | **100%** | **87%** |
+| **backend** | 549 | **499** | 0 | 50 | **100%** | **85%** |
 | **data** | 3 | **3** | 0 | 0 | **100%** | **100%** |
-| **frontend** | 112 | **112** | 0 | 0 | **100%** | **90%** |
-| **TOTAL** | **647** | **597** | **0** | **50** | **100%** | **88%** |
+| **frontend** | 113 | **113** | 0 | 0 | **100%** | **89%** |
+| **TOTAL** | **665** | **615** | **0** | **50** | **100%** | **86%** |
 
 ### 2. Files Grouped by Directory
 
@@ -188,12 +205,12 @@ Pipeline status can be viewed in the **Actions** tab of the GitHub repository. O
 | `src/business_object/pii_type.py` | — | — | — | — | — | **97%** |
 | `src/business_object/user.py` | — | — | — | — | — | **100%** |
 | `src/business_object/user_llm_config.py` | — | — | — | — | — | **100%** |
-| `src/controller/admin_controller.py` | — | — | — | — | — | **86%** |
+| `src/controller/admin_controller.py` | — | — | — | — | — | **82%** |
 | `src/controller/auth_controller.py` | — | — | — | — | — | **97%** |
 | `src/controller/dependencies.py` | — | — | — | — | — | **89%** |
 | `src/controller/redaction_controller.py` | — | — | — | — | — | **70%** |
 | `src/dao/audit_log_dao.py` | — | — | — | — | — | **96%** |
-| `src/dao/db_connection.py` | — | — | — | — | — | **79%** |
+| `src/dao/db_connection.py` | — | — | — | — | — | **77%** |
 | `src/dao/db_metadata_dao.py` | — | — | — | — | — | **89%** |
 | `src/dao/session_dao.py` | — | — | — | — | — | **94%** |
 | `src/dao/sqlite_adapter.py` | — | — | — | — | — | **85%** |
@@ -202,7 +219,7 @@ Pipeline status can be viewed in the **Actions** tab of the GitHub repository. O
 | `src/main.py` | — | — | — | — | — | **91%** |
 | `src/service/audit_service.py` | — | — | — | — | — | **100%** |
 | `src/service/base_detector.py` | — | — | — | — | — | **90%** |
-| `src/service/db_config_service.py` | — | — | — | — | — | **76%** |
+| `src/service/db_config_service.py` | — | — | — | — | — | **64%** |
 | `src/service/db_metadata_service.py` | — | — | — | — | — | **100%** |
 | `src/service/detection_service.py` | — | — | — | — | — | **87%** |
 | `src/service/llm/injection_prefilter.py` | — | — | — | — | — | **100%** |
@@ -228,7 +245,7 @@ Pipeline status can be viewed in the **Actions** tab of the GitHub repository. O
 | **📁 backend/tests/test_dao** | | | | | | |
 | `test_audit_log_dao.py` | 3 | 3 | 0 | 0 | 100% | 96% (`audit_log_dao.py`) |
 | `test_data_sql.py` | 3 | 3 | 0 | 0 | 100% | 89% (`data/*.sql`) |
-| `test_db_connection.py` | 5 | 5 | 0 | 0 | 100% | 79% (`db_connection.py`) |
+| `test_db_connection.py` | 5 | 5 | 0 | 0 | 100% | 77% (`db_connection.py`) |
 | `test_db_metadata_dao.py` | 3 | 3 | 0 | 0 | 100% | 89% (`db_metadata_dao.py`) |
 | `test_postgres_db.py` | 1 | 0 | 0 | 1 *(live)* | N/A | — |
 | `test_reset_database.py` | 2 | 2 | 0 | 0 | 100% | 72% (`reset_database.py`) |
@@ -237,12 +254,13 @@ Pipeline status can be viewed in the **Actions** tab of the GitHub repository. O
 | **📁 backend/tests/test_service** | | | | | | |
 | `test_api_multi_user_llm_config.py` | 4 | 4 | 0 | 0 | 100% | — |
 | `test_audit_service.py` | 4 | 4 | 0 | 0 | 100% | 100% (`audit_service.py`) |
-| `test_auth_admin_api.py` | 25 | 25 | 0 | 0 | 100% | 97% (`auth_controller.py`) |
+| `test_auth_admin_api.py` | 28 | 28 | 0 | 0 | 100% | 97% (`auth_controller.py`) |
 | `test_change_password.py` | 4 | 4 | 0 | 0 | 100% | — |
-| `test_db_config_service.py` | 13 | 13 | 0 | 0 | 100% | 76% (`db_config_service.py`) |
+| `test_db_config_service.py` | 22 | 22 | 0 | 0 | 100% | 64% (`db_config_service.py`) |
 | `test_e2e_contract.py` | 1 | 1 | 0 | 0 | 100% | 100% (`Pipeline E2E (API Contract)`) |
 | `test_e2e_full_chain.py` | 1 | 1 | 0 | 0 | 100% | — |
 | `test_integration_pipeline.py` | 28 | 28 | 0 | 0 | 100% | 100% (`Pipeline API (global)`) |
+| `test_manage_admin_cli.py` | 5 | 5 | 0 | 0 | 100% | — |
 | `test_regex_detector_oop.py` | 6 | 6 | 0 | 0 | 100% | 77% (`validators.py`) |
 | `test_user_llm_pool.py` | 3 | 3 | 0 | 0 | 100% | — |
 | `test_user_service.py` | 10 | 10 | 0 | 0 | 100% | 70% (`user_service.py`) |
@@ -288,20 +306,20 @@ Pipeline status can be viewed in the **Actions** tab of the GitHub repository. O
 | `src/pages/1_Authentification.py` | — | — | — | — | — | **91%** |
 | `src/pages/2_Caviardage.py` | — | — | — | — | — | **88%** |
 | `src/pages/3_Historique_Audit.py` | — | — | — | — | — | **95%** |
-| `src/pages/4_Administration.py` | — | — | — | — | — | **94%** |
+| `src/pages/4_Administration.py` | — | — | — | — | — | **90%** |
 | `src/pages/5_Configuration.py` | — | — | — | — | — | **91%** |
-| `src/utils/api_client.py` | — | — | — | — | — | **65%** |
+| `src/utils/api_client.py` | — | — | — | — | — | **68%** |
 | `src/utils/auth_guard.py` | — | — | — | — | — | **91%** |
 | `src/utils/env_variables.py` | — | — | — | — | — | **100%** |
 | `src/utils/log_init.py` | — | — | — | — | — | **100%** |
 | **📁 frontend/tests** | | | | | | |
-| `test_api_client.py` | 11 | 11 | 0 | 0 | 100% | 65% (`api_client.py`) |
+| `test_api_client.py` | 11 | 11 | 0 | 0 | 100% | 68% (`api_client.py`) |
 | `test_app.py` | 9 | 9 | 0 | 0 | 100% | 96% (`app.py`) |
 | `test_auth_guard.py` | 11 | 11 | 0 | 0 | 100% | 91% (`auth_guard.py`) |
 | `test_caviardage_detector_highlight.py` | 4 | 4 | 0 | 0 | 100% | — |
 | `test_env_variables.py` | 4 | 4 | 0 | 0 | 100% | 88% (`env_variables.py`) |
 | `test_log_init.py` | 4 | 4 | 0 | 0 | 100% | 100% (`log_init.py`) |
-| `test_pages_admin.py` | 18 | 18 | 0 | 0 | 100% | 94% (`4_Administration.py`) |
+| `test_pages_admin.py` | 19 | 19 | 0 | 0 | 100% | 90% (`4_Administration.py`) |
 | `test_pages_audit.py` | 12 | 12 | 0 | 0 | 100% | 95% (`3_Historique_Audit.py`) |
 | `test_pages_auth.py` | 15 | 15 | 0 | 0 | 100% | 91% (`1_Authentification.py`) |
 | `test_pages_caviardage.py` | 16 | 16 | 0 | 0 | 100% | 88% (`2_Caviardage.py`) |

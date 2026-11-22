@@ -136,7 +136,7 @@ class DBConnection(metaclass=Singleton):
         Singleton._instances.pop(cls, None)
 
     @classmethod
-    def test_target_postgres(cls, config: dict) -> dict:
+    def test_target_postgres(cls, config: dict, current_admin_email: str | None = None) -> dict:
         """Sonde et inspecte une base PostgreSQL cible sans modifier l'état actif."""
         host = config.get("host", "").strip()
         validate_db_host(host)
@@ -179,6 +179,20 @@ class DBConnection(metaclass=Singleton):
                         else:
                             counts[t] = 0
 
+                    admin_status = {"exists": False}
+                    if current_admin_email and "utilisateur" in existing_tables:
+                        cur.execute(
+                            f"SELECT role, actif FROM {schema}.utilisateur WHERE LOWER(email) = LOWER(%s)",
+                            (current_admin_email,),
+                        )
+                        row = cur.fetchone()
+                        if row:
+                            admin_status = {
+                                "exists": True,
+                                "role": row["role"],
+                                "actif": bool(row["actif"]),
+                            }
+
                     total_rows = sum(counts.values())
                     return {
                         "connected": True,
@@ -189,6 +203,7 @@ class DBConnection(metaclass=Singleton):
                         "tables": counts,
                         "is_empty": (total_rows == 0),
                         "total_rows": total_rows,
+                        "current_admin_status": admin_status,
                     }
             finally:
                 conn.close()

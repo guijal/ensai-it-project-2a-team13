@@ -25,11 +25,21 @@ def isolate_test_database(tmp_path, monkeypatch, request):
     test_db = tmp_path / "test_anonymia.db"
     monkeypatch.setenv("SQLITE_DB_PATH", str(test_db))
     monkeypatch.setenv("POSTGRES_HOST", "")
+    monkeypatch.setenv("SEED_DEMO_DATA", "true")
+
+    from pathlib import Path
 
     # Réinitialisation de l'instance singleton
     DBConnection.reset_instance()
     yield
     DBConnection.reset_instance()
+    data_dir = Path(__file__).resolve().parents[1] / "data"
+    for pattern in ["target_*.db", "test_*.db"]:
+        for p in data_dir.glob(pattern):
+            try:
+                p.unlink(missing_ok=True)
+            except Exception:
+                pass
 
 
 def pytest_configure(config):

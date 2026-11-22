@@ -12,8 +12,10 @@ from src.dao.db_connection import DBConnection, validate_db_host
 from src.dao.sqlite_adapter import SQLiteConnectionAdapter
 from src.service.db_config_service import (
     CHUNK_SIZE,
+    DATA_DIR,
     DbConfigService,
     DbTargetConfig,
+    resolve_safe_sqlite_path,
 )
 from utils.security import hash_password
 
@@ -22,6 +24,21 @@ from utils.security import hash_password
 def mock_update_env():
     with patch("src.service.db_config_service.update_env_file_db") as mock_env:
         yield mock_env
+
+
+@pytest.fixture(autouse=True)
+def cleanup_data_target_dbs():
+    """Garantit qu'aucun fichier temporaire de test (target_*.db) ne subsiste dans data/."""
+    def _cleanup():
+        for pattern in ["target_*.db"]:
+            for p in DATA_DIR.glob(pattern):
+                try:
+                    p.unlink(missing_ok=True)
+                except Exception:
+                    pass
+    _cleanup()
+    yield
+    _cleanup()
 
 
 # ==============================================================================
@@ -134,11 +151,15 @@ def test_mode1_preserve_target_database(tmp_path):
     admin_user = User(id_utilisateur=1, email="admin@test.fr", mdp_hash=hash_password("admin_pass_123"), role="administrateur")
     config = DbTargetConfig(engine="sqlite", sqlite_path=str(target_file), mode="preserve")
 
-    with patch.object(service, "inspect_target", return_value={"connected": True, "is_empty": False}):
+    with patch.object(service, "inspect_target", return_value={"connected": True, "is_empty": False}), \
+         patch.object(DBConnection, "switch_engine") as mock_switch:
         outcome = service.apply_switch(config, current_admin=admin_user)
 
     assert outcome["success"] is True
     assert outcome["redirect_to_wizard"] is False
+    mock_switch.assert_called_once()
+    assert mock_switch.call_args[0][0] == "sqlite"
+    assert mock_switch.call_args[0][1]["sqlite_path"] == str(target_file)
 
     # Vérification que l'utilisateur de la cible est toujours présent
     check_conn = sqlite3.connect(str(target_file))
@@ -155,11 +176,15 @@ def test_mode1_fresh_target_redirects_to_wizard(tmp_path):
     admin_user = User(id_utilisateur=1, email="admin@test.fr", mdp_hash=hash_password("admin_pass_123"), role="administrateur")
     config = DbTargetConfig(engine="sqlite", sqlite_path=str(target_file), mode="preserve")
 
-    with patch.object(service, "inspect_target", return_value={"connected": True, "is_empty": True}):
+    with patch.object(service, "inspect_target", return_value={"connected": True, "is_empty": True}), \
+         patch.object(DBConnection, "switch_engine") as mock_switch:
         outcome = service.apply_switch(config, current_admin=admin_user)
 
     assert outcome["success"] is True
     assert outcome["redirect_to_wizard"] is True
+    mock_switch.assert_called_once()
+    assert mock_switch.call_args[0][0] == "sqlite"
+    assert mock_switch.call_args[0][1]["sqlite_path"] == str(target_file)
 
 
 # ==============================================================================
@@ -269,3 +294,202 @@ def test_mode3_reset_wipes_target_and_redirects_to_wizard(tmp_path):
     assert outcome["success"] is True
     assert outcome["redirect_to_wizard"] is True
     assert outcome["mode"] == "reset"
+
+
+# ==============================================================================
+# AXE 6 : GESTION MULTI-BASES SQLITE & CONFINEMENT SECURISE DANS DATA/ (CWE-22)
+# ==============================================================================
+
+
+def test_resolve_safe_sqlite_path_valid():
+    """Valide les résolutions de noms de fichiers conformes."""
+    p1 = resolve_safe_sqlite_path("anonymia.db")
+    assert p1.name == "anonymia.db"
+    assert p1.suffix == ".db"
+
+    p2 = resolve_safe_sqlite_path("test-2.sqlite")
+    assert p2.name == "test-2.sqlite"
+
+    p3 = resolve_safe_sqlite_path("backup_2026.sqlite3")
+    assert p3.name == "backup_2026.sqlite3"
+
+
+def test_resolve_safe_sqlite_path_traversal_rejection():
+    """Vérifie le blocage de toute tentative de Path Traversal (CWE-22)."""
+    with pytest.raises(ValueError, match="Nom de fichier SQLite invalide|évasion"):
+        resolve_safe_sqlite_path("../outside.db")
+
+    with pytest.raises(ValueError, match="Nom de fichier SQLite invalide|évasion"):
+        resolve_safe_sqlite_path("../../etc/passwd.db")
+
+    with pytest.raises(ValueError, match="Nom de fichier SQLite invalide|évasion"):
+        resolve_safe_sqlite_path("sub/dir/test.db")
+
+    with pytest.raises(ValueError, match="Nom de fichier SQLite invalide|obligatoire"):
+        resolve_safe_sqlite_path("")
+
+
+def test_resolve_safe_sqlite_path_reserved_names_rejection():
+    """Vérifie le blocage des noms réservés Windows et fichiers critiques."""
+    with pytest.raises(ValueError, match="réservé"):
+        resolve_safe_sqlite_path("con.db")
+
+    with pytest.raises(ValueError, match="réservé"):
+        resolve_safe_sqlite_path("nul.sqlite")
+
+    with pytest.raises(ValueError, match="Nom de fichier SQLite invalide"):
+        resolve_safe_sqlite_path("init_db.sql")
+
+
+def test_list_sqlite_databases(tmp_path):
+    """Vérifie la découverte dynamique des bases SQLite dans data/."""
+    service = DbConfigService()
+    db1 = tmp_path / "anonymia.db"
+    db1.write_bytes(b"sqlite-data-1")
+    db2 = tmp_path / "custom.sqlite"
+    db2.write_bytes(b"sqlite-data-2")
+    bad_file = tmp_path / "notes.txt"
+    bad_file.write_text("not a db")
+
+    with patch("src.service.db_config_service.DATA_DIR", tmp_path):
+        with patch.dict(os.environ, {"SQLITE_DB_PATH": str(db1)}):
+            with patch("src.service.db_config_service.DBConnection") as mock_db:
+                mock_db.return_value.is_sqlite = True
+                files = service.list_sqlite_databases()
+
+    filenames = [f["filename"] for f in files]
+    assert "anonymia.db" in filenames
+    assert "custom.sqlite" in filenames
+    assert "notes.txt" not in filenames
+
+    # Vérification que anonymia.db est bien marquée active
+    active_entry = next(f for f in files if f["filename"] == "anonymia.db")
+    assert active_entry["is_active"] is True
+    custom_entry = next(f for f in files if f["filename"] == "custom.sqlite")
+    assert custom_entry["is_active"] is False
+
+
+def test_create_sqlite_database_success_and_duplicate_rejection(tmp_path):
+    """Vérifie la création atomique d'une base SQLite et le rejet des doublons."""
+    service = DbConfigService()
+    with patch("src.service.db_config_service.DATA_DIR", tmp_path):
+        # Créer le faux init_db.sql dans tmp_path
+        (tmp_path / "init_db.sql").write_text(
+            "CREATE TABLE IF NOT EXISTS utilisateur (id_utilisateur INTEGER PRIMARY KEY);",
+            encoding="utf-8",
+        )
+        res = service.create_sqlite_database("nouvelle.db")
+        assert res["created"] is True
+        assert res["filename"] == "nouvelle.db"
+        assert (tmp_path / "nouvelle.db").exists()
+
+        # Vérifier que le schéma a été appliqué
+        conn = sqlite3.connect(str(tmp_path / "nouvelle.db"))
+        cur = conn.cursor()
+        cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='utilisateur'")
+        assert cur.fetchone() is not None
+        conn.close()
+
+        # Rejet d'un doublon
+        with pytest.raises(ValueError, match="existe déjà"):
+            service.create_sqlite_database("nouvelle.db")
+
+
+def test_is_target_active_detection(tmp_path):
+    """Détecte avec précision si la base cible est la base en cours d'utilisation."""
+    service = DbConfigService()
+    active_sqlite = tmp_path / "anonymia.db"
+    active_sqlite.touch()
+
+    with patch("src.service.db_config_service.DATA_DIR", tmp_path):
+        with patch.dict(os.environ, {"SQLITE_DB_PATH": str(active_sqlite)}):
+            with patch("src.service.db_config_service.DBConnection") as mock_db:
+                mock_db.return_value.is_sqlite = True
+                cfg_active = DbTargetConfig(engine="sqlite", sqlite_path="anonymia.db")
+                assert service.is_target_active(cfg_active) is True
+
+                cfg_inactive = DbTargetConfig(engine="sqlite", sqlite_path="other.db")
+                assert service.is_target_active(cfg_inactive) is False
+
+                cfg_pg = DbTargetConfig(engine="postgres", host="localhost")
+                assert service.is_target_active(cfg_pg) is False
+
+
+def test_apply_switch_rejects_self_cloning(tmp_path):
+    """Empêche formellement le clonage ou la préservation sur la base active (CWE-662)."""
+    service = DbConfigService()
+    active_sqlite = tmp_path / "anonymia.db"
+    active_sqlite.touch()
+    admin_user = User(id_utilisateur=1, email="admin@test.fr", mdp_hash=hash_password("admin_pass_123"), role="administrateur")
+
+    with patch("src.service.db_config_service.DATA_DIR", tmp_path):
+        with patch.dict(os.environ, {"SQLITE_DB_PATH": str(active_sqlite)}):
+            with patch("src.service.db_config_service.DBConnection") as mock_db:
+                mock_db.return_value.is_sqlite = True
+                # Clonage sur soi-même -> rejeté
+                cfg_clone = DbTargetConfig(engine="sqlite", sqlite_path="anonymia.db", mode="clone", admin_password_confirm="admin_pass_123")
+                with pytest.raises(ValueError, match="déjà active"):
+                    service.apply_switch(cfg_clone, current_admin=admin_user)
+
+                # Préservation sur soi-même -> rejeté
+                cfg_preserve = DbTargetConfig(engine="sqlite", sqlite_path="anonymia.db", mode="preserve")
+                with pytest.raises(ValueError, match="déjà active"):
+                    service.apply_switch(cfg_preserve, current_admin=admin_user)
+
+
+def test_reset_active_database_security_and_execution():
+    """Vérifie la réinitialisation de la base active avec contrôle strict du mot de passe."""
+    service = DbConfigService()
+    admin_user = User(id_utilisateur=1, email="admin@test.fr", mdp_hash=hash_password("admin_pass_123"), role="administrateur")
+
+    # 1. Mot de passe manquant ou erroné
+    with pytest.raises(ValueError, match="obligatoire"):
+        service.reset_active_database(admin_user, "")
+
+    with pytest.raises(ValueError, match="incorrect"):
+        service.reset_active_database(admin_user, "mauvais_pass")
+
+    # 2. Mot de passe correct -> Réinitialisation + purge sessions
+    with patch("src.utils.reset_database.ResetDatabase.run") as mock_reset, \
+         patch("src.service.user_service.UserService.clear_all_sessions") as mock_clear, \
+         patch.object(service, "backup_current_sqlite", return_value=Path("backup.db")):
+        res = service.reset_active_database(admin_user, "admin_pass_123")
+
+    assert res["success"] is True
+    assert res["redirect_to_wizard"] is True
+    mock_reset.assert_called_once_with(seed=False)
+    mock_clear.assert_called_once()
+
+
+def test_local_sqlite_to_sqlite_switch(tmp_path):
+    """Vérifie la bascule locale d'un fichier SQLite à un autre (preserve et clone)."""
+    service = DbConfigService()
+    src_db = tmp_path / "anonymia.db"
+    src_db.touch()
+    dst_db = tmp_path / "second.db"
+    admin_user = User(id_utilisateur=1, email="admin@test.fr", mdp_hash=hash_password("admin_pass_123"), role="administrateur")
+
+    with patch("src.service.db_config_service.DATA_DIR", tmp_path):
+        with patch.dict(os.environ, {"SQLITE_DB_PATH": str(src_db)}):
+            with patch.object(DBConnection, "is_sqlite", new=True):
+                with patch.object(service, "create_sqlite_database") as mock_create, \
+                     patch.object(service, "migrate_data_to_sqlite", return_value={"utilisateur": 3}) as mock_migrate, \
+                     patch.object(DBConnection, "switch_engine") as mock_switch:
+
+                    # Bascule preserve
+                    cfg_preserve = DbTargetConfig(engine="sqlite", sqlite_path="second.db", mode="preserve")
+                    res_p = service.apply_switch(cfg_preserve, current_admin=admin_user)
+                    assert res_p["success"] is True
+                    mock_create.assert_called_once()
+                    mock_switch.assert_called_once()
+
+                    mock_switch.reset_mock()
+
+                    # Bascule clone
+                    dst_db.touch()
+                    cfg_clone = DbTargetConfig(engine="sqlite", sqlite_path="second.db", mode="clone", admin_password_confirm="admin_pass_123")
+                    res_c = service.apply_switch(cfg_clone, current_admin=admin_user)
+                    assert res_c["success"] is True
+                    assert res_c["migrated_counts"]["utilisateur"] == 3
+                    mock_migrate.assert_called_once()
+                    mock_switch.assert_called_once()

@@ -392,7 +392,7 @@ def test_admin_page_empty_users_is_supported():
 
 
 def test_admin_page_database_read_error_and_reset_error():
-    """Les erreurs DAO et de réinitialisation sont présentées sans masquer la page."""
+    """Les erreurs DAO lors de la lecture d'une table sont présentées sans masquer la page."""
     at = _admin_page_with_session()
     user = {
         "user_id": 2,
@@ -413,29 +413,17 @@ def test_admin_page_database_read_error_and_reset_error():
             return {"status_code": 500, "data": "table unavailable"}
         return {"status_code": 404, "data": "not found"}
 
-    with (
-        patch("utils.api_client.api_client.get", side_effect=api_get),
-        patch(
-            "utils.api_client.api_client.post",
-            return_value={"status_code": 500, "data": {"detail": "reset unavailable"}},
-        ) as mock_post,
-    ):
+    with patch("utils.api_client.api_client.get", side_effect=api_get):
         at.run()
         table_radio = next(radio for radio in at.radio if "Sélectionnez la table" in radio.label)
         table_radio.set_value("audit_log").run()
-        reset = next(
-            button for button in at.button if "Réinitialiser la base de données" in button.label
-        )
-        reset.click().run()
 
     assert not at.exception
-    mock_post.assert_called_once_with("/reset_database")
     assert any("Impossible de consulter la table" in str(error.value) for error in at.error)
-    assert any("Échec de la réinitialisation" in str(error.value) for error in at.error)
 
 
 def test_admin_page_database_reset_success():
-    """Un clic sur la réinitialisation déclenche un appel POST, purge la session et redirige vers le setup wizard."""
+    """La réinitialisation de la base active dans l'onglet Moteur requiert le mot de passe et redirige vers le setup wizard."""
     at = _admin_page_with_session()
     user = {
         "user_id": 1,
@@ -454,6 +442,23 @@ def test_admin_page_database_reset_success():
             return {"status_code": 200, "data": {"schema": "anonymia", "host": "db.internal", "tables": {}}}
         if path.startswith("/admin/db/table/"):
             return {"status_code": 200, "data": []}
+        if path == "/admin/db/config":
+            return {
+                "status_code": 200,
+                "data": {
+                    "engine": "sqlite",
+                    "host": "data/anonymia.db",
+                    "database": "anonymia.db",
+                    "schema_name": "main",
+                    "tables": {},
+                    "total_rows": 0,
+                },
+            }
+        if path == "/admin/db/sqlite/files":
+            return {
+                "status_code": 200,
+                "data": [{"filename": "anonymia.db", "size_bytes": 1024, "is_active": True}],
+            }
         return {"status_code": 404, "data": None}
 
     with (
@@ -463,16 +468,31 @@ def test_admin_page_database_reset_success():
     ):
         mock_post.return_value = {
             "status_code": 200,
-            "data": {"message": "Database re-initialization - SUCCESS"},
+            "data": {"message": "Base réinitialisée avec succès.", "redirect_to_wizard": True},
         }
         at.run()
-        reset = next(
-            button for button in at.button if "Réinitialiser la base de données" in button.label
-        )
-        reset.click().run()
+
+        # Basculer vers l'option radio SQLite pour cibler la base active
+        engine_radio = next(r for r in at.radio if "Moteur cible à configurer" in r.label)
+        engine_radio.set_value(engine_radio.options[1]).run()
+
+        # Le bandeau d'information de base active doit être affiché
+        assert any("base de données actuellement active" in str(inf.value) for inf in at.info)
+
+        # Bouton sans mot de passe -> erreur
+        reset_btn = next(b for b in at.button if "Réinitialiser la base de données active" in b.label)
+        reset_btn.click().run()
+        assert any("mot de passe administrateur est obligatoire" in str(err.value).lower() for err in at.error)
+
+        # Avec mot de passe admin valide
+        pwd_input = next(t for t in at.text_input if "mot de passe administrateur pour confirmer" in t.label.lower())
+        pwd_input.input("AdminPass2026!")
+
+        reset_btn = next(b for b in at.button if "Réinitialiser la base de données active" in b.label)
+        reset_btn.click().run()
 
     assert not at.exception
-    mock_post.assert_called_once_with("/reset_database")
+    mock_post.assert_called_with("/admin/db/reset_active", json={"admin_password": "AdminPass2026!"})
     mock_switch.assert_called_once_with("pages/1_Authentification.py")
 
 
@@ -601,11 +621,6 @@ def test_admin_page_successful_account_actions_and_database_reset():
         assert put.call_args.kwargs["json"] == {"actif": False}
         assert any("Statut du compte" in str(info.value) for info in at.info)
 
-        with patch("streamlit.rerun"):
-            next(
-                button for button in at.button if "Réinitialiser la base de données" in button.label
-            ).click().run()
-
     assert not at.exception
 
 
@@ -725,3 +740,59 @@ def test_admin_db_engine_inspect_and_switch_flow():
             switch_btn = next(b for b in at.button if "2. Confirmer et Basculer" in b.label)
             switch_btn.click().run()
             mock_switch_page.assert_called_once_with("pages/1_Authentification.py")
+
+
+def test_admin_db_engine_sqlite_list_and_create_flow():
+    """Vérifie le listing dynamique des bases SQLite et la création d'une nouvelle base dans data/."""
+    at = AppTest.from_file(ADMIN_PAGE_PATH, default_timeout=10)
+    at.session_state["access_token"] = "token_admin"
+    at.session_state["user_role"] = "administrateur"
+    at.session_state["current_user"] = {"user_id": 1, "email": "admin@ensai.fr", "role": "administrateur"}
+
+    mock_sqlite_files = [
+        {"filename": "anonymia.db", "size_bytes": 2048, "is_active": True},
+        {"filename": "archives.sqlite", "size_bytes": 1024, "is_active": False},
+    ]
+
+    def custom_get(path, *args, **kwargs):
+        if path == "/admin/users":
+            return {"status_code": 200, "data": []}
+        if path == "/admin/db/info":
+            return {"status_code": 200, "data": {"schema": "project", "host": "local", "tables": {}}}
+        if "/admin/db/table/" in path:
+            return {"status_code": 200, "data": []}
+        if path == "/admin/db/config":
+            return {
+                "status_code": 200,
+                "data": {"engine": "sqlite", "host": "data/anonymia.db", "database": "anonymia.db", "schema_name": "main", "tables": {}, "total_rows": 0},
+            }
+        if path == "/admin/db/sqlite/files":
+            return {"status_code": 200, "data": mock_sqlite_files}
+        return {"status_code": 404, "data": "not found"}
+
+    with patch("utils.api_client.api_client.get", side_effect=custom_get):
+        at.run()
+
+        # Basculer vers l'onglet SQLite
+        engine_radio = next(r for r in at.radio if "Moteur cible à configurer" in r.label)
+        engine_radio.set_value(engine_radio.options[1]).run()
+
+        # Vérifier que le selectbox contient les 2 bases SQLite
+        sqlite_select = next(s for s in at.selectbox if "Sélectionner la base SQLite locale" in s.label)
+        assert len(sqlite_select.options) == 2
+        assert any("anonymia.db" in opt and "Active" in opt for opt in sqlite_select.options)
+        assert any("archives.sqlite" in opt for opt in sqlite_select.options)
+
+        # Création d'une nouvelle base
+        new_db_input = next(t for t in at.text_input if "Nom du fichier SQLite" in t.label)
+        new_db_input.input("dev_test.db")
+
+        mock_create_res = {"status_code": 201, "data": {"filename": "dev_test.db", "created": True}}
+        with patch("utils.api_client.api_client.post", return_value=mock_create_res) as mock_post, \
+             patch("streamlit.rerun") as mock_rerun:
+            create_btn = next(b for b in at.button if "Créer la base" in b.label)
+            create_btn.click().run()
+
+        mock_post.assert_called_once_with("/admin/db/sqlite/create", json={"filename": "dev_test.db"})
+        assert any("créée avec succès" in str(s.value) for s in at.success)
+

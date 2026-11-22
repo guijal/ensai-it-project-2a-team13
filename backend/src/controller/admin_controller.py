@@ -7,7 +7,12 @@ from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from src.controller.dependencies import require_administrator, require_supervisor_or_admin
 from src.service.audit_service import AuditService
-from src.service.db_config_service import DbConfigService, DbTargetConfig
+from src.service.db_config_service import (
+    DbConfigService,
+    DbTargetConfig,
+    ResetActiveDbRequest,
+    SqliteDbCreateRequest,
+)
 from src.service.db_metadata_service import DbMetadataService
 from src.service.user_service import UserService
 
@@ -255,10 +260,10 @@ def get_db_config(_admin=Depends(require_administrator)):
     },
 )
 @router.post("/api/v1/admin/db/inspect", include_in_schema=False)
-def inspect_target_db(payload: DbTargetConfig, _admin=Depends(require_administrator)):
+def inspect_target_db(payload: DbTargetConfig, admin_user=Depends(require_administrator)):
     """Sonde la base cible sans modifier l'état actif."""
     try:
-        return db_config_service.inspect_target(payload)
+        return db_config_service.inspect_target(payload, current_admin_email=admin_user.email if hasattr(admin_user, "email") else None)
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -297,4 +302,65 @@ def switch_db(payload: DbTargetConfig, admin_user=Depends(require_administrator)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Échec de la bascule de base de données : {exc}",
+        ) from exc
+
+
+@router.get(
+    "/admin/db/sqlite/files",
+    summary="Lister les bases SQLite locales (Administrateur)",
+    description="Retourne la liste des bases SQLite présentes dans data/ avec leur statut actif/inactif.",
+    responses={200: {"description": "Liste des bases SQLite locales."}},
+)
+@router.get("/api/v1/admin/db/sqlite/files", include_in_schema=False)
+def list_sqlite_files(_admin=Depends(require_administrator)):
+    """Retourne la liste sécurisée des bases SQLite dans data/."""
+    return db_config_service.list_sqlite_databases()
+
+
+@router.post(
+    "/admin/db/sqlite/create",
+    summary="Créer une nouvelle base SQLite locale (Administrateur)",
+    description="Crée une nouvelle base de données SQLite vierge dans data/ avec le schéma initialisé.",
+    responses={
+        201: {"description": "Base SQLite créée avec succès."},
+        400: {"description": "Nom de fichier invalide ou fichier déjà existant."},
+    },
+    status_code=status.HTTP_201_CREATED,
+)
+@router.post("/api/v1/admin/db/sqlite/create", status_code=status.HTTP_201_CREATED, include_in_schema=False)
+def create_sqlite_file(payload: SqliteDbCreateRequest, _admin=Depends(require_administrator)):
+    """Crée une nouvelle base SQLite dans data/."""
+    try:
+        return db_config_service.create_sqlite_database(payload.filename)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.error("Erreur lors de la création de la base SQLite : %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Erreur serveur lors de la création de la base SQLite : {exc}",
+        ) from exc
+
+
+@router.post(
+    "/admin/db/reset_active",
+    summary="Réinitialiser la base de données active (Administrateur)",
+    description="Remet à zéro la base de données active (schéma vierge, 0 utilisateur) après confirmation par mot de passe.",
+    responses={
+        200: {"description": "Base réinitialisée avec succès, redirection Setup Wizard."},
+        400: {"description": "Mot de passe incorrect ou requête invalide."},
+    },
+)
+@router.post("/api/v1/admin/db/reset_active", include_in_schema=False)
+def reset_active_db(payload: ResetActiveDbRequest, admin_user=Depends(require_administrator)):
+    """Réinitialise la base active après validation du mot de passe administrateur."""
+    try:
+        return db_config_service.reset_active_database(admin_user, payload.admin_password)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.error("Erreur lors de la réinitialisation de la base active : %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Erreur lors de la réinitialisation : {exc}",
         ) from exc

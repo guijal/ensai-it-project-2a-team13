@@ -541,3 +541,66 @@ def test_admin_db_switch_api():
         assert res_switch.json()["success"] is True
 
 
+def test_admin_db_sqlite_files_api():
+    """Vérifie l'API de listage des bases SQLite locales."""
+    mock_files = [
+        {"filename": "anonymia.db", "size_bytes": 1024, "is_active": True},
+        {"filename": "test.db", "size_bytes": 512, "is_active": False},
+    ]
+    with patch(
+        "src.controller.admin_controller.db_config_service.list_sqlite_databases",
+        return_value=mock_files,
+    ):
+        res = client.get("/api/v1/admin/db/sqlite/files")
+        assert res.status_code == 200
+        data = res.json()
+        assert len(data) == 2
+        assert data[0]["filename"] == "anonymia.db"
+        assert data[0]["is_active"] is True
+
+
+def test_admin_db_sqlite_create_api():
+    """Vérifie l'API de création de base SQLite locale avec validation des noms."""
+    # 1. Nom valide
+    with patch(
+        "src.controller.admin_controller.db_config_service.create_sqlite_database",
+        return_value={"filename": "archive.db", "created": True},
+    ):
+        res = client.post("/api/v1/admin/db/sqlite/create", json={"filename": "archive.db"})
+        assert res.status_code == 201
+        assert res.json()["created"] is True
+
+    # 2. Nom invalide (extension non supportée ou path traversal)
+    res_bad = client.post("/api/v1/admin/db/sqlite/create", json={"filename": "../evil.exe"})
+    assert res_bad.status_code == 422
+
+
+def test_admin_db_reset_active_api():
+    """Vérifie l'API de réinitialisation de la base de données active."""
+    # 1. Confirmation réussie
+    with patch(
+        "src.controller.admin_controller.db_config_service.reset_active_database",
+        return_value={"success": True, "redirect_to_wizard": True},
+    ):
+        res = client.post(
+            "/api/v1/admin/db/reset_active",
+            json={"admin_password": "admin_password_123"},
+        )
+        assert res.status_code == 200
+        assert res.json()["success"] is True
+        assert res.json()["redirect_to_wizard"] is True
+
+    # 2. Mot de passe incorrect
+    with patch(
+        "src.controller.admin_controller.db_config_service.reset_active_database",
+        side_effect=ValueError("Mot de passe administrateur incorrect."),
+    ):
+        res_fail = client.post(
+            "/api/v1/admin/db/reset_active",
+            json={"admin_password": "wrong_password"},
+        )
+        assert res_fail.status_code == 400
+        assert "incorrect" in res_fail.json()["detail"].lower()
+
+
+
