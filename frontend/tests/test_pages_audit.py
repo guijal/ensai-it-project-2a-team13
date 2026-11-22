@@ -355,3 +355,155 @@ def test_audit_page_api_exception_is_reported():
 
     assert not at.exception
     assert any("backend offline" in str(error.value) for error in at.error)
+
+
+def test_audit_page_filter_llm_seul_and_no_protection_active_delta():
+    """Vérifie le filtre 'LLM seul' et l'absence de badge delta sous Injections bloquées."""
+    sample_data = [
+        {
+            "id": 1,
+            "date": "2026-10-27 10:00:00",
+            "utilisateur": "user1@ensai.fr",
+            "statut": "Succes",
+            "nb_pii": 0,
+            "types_pii": "Aucun",
+            "detecteurs": "LlmDirectRedactor",
+            "strategie": "masking",
+            "methode_detection": "llm_direct",
+            "mode_degrade": False,
+            "latence_ms": 25,
+            "doc_hash": "hash1",
+        },
+        {
+            "id": 2,
+            "date": "2026-10-27 10:05:00",
+            "utilisateur": "user2@ensai.fr",
+            "statut": "Succes",
+            "nb_pii": 2,
+            "types_pii": "NOM (1), EMAIL (1)",
+            "detecteurs": "RegexDetector, LlmDetector",
+            "strategie": "masking",
+            "methode_detection": "llm",
+            "mode_degrade": False,
+            "latence_ms": 30,
+            "doc_hash": "hash2",
+        },
+        {
+            "id": 3,
+            "date": "2026-10-27 10:10:00",
+            "utilisateur": "user3@ensai.fr",
+            "statut": "Rejete (Prompt Injection)",
+            "nb_pii": 0,
+            "types_pii": "Aucun",
+            "detecteurs": "InjectionPrefilter",
+            "strategie": "masking",
+            "methode_detection": "hybrid",
+            "mode_degrade": False,
+            "latence_ms": 10,
+            "doc_hash": "hash3",
+        },
+    ]
+
+    at = AppTest.from_file(AUDIT_PAGE_PATH, default_timeout=10)
+    at.session_state["access_token"] = "token_admin"
+    at.session_state["user_role"] = "administrateur"
+    at.session_state["current_user"] = {
+        "user_id": 1,
+        "email": "admin@anonymia.ensai.fr",
+        "role": "administrateur",
+    }
+
+    with patch("utils.api_client.api_client.get") as mock_get:
+        mock_get.return_value = {"status_code": 200, "data": sample_data}
+        at.run()
+
+        # Vérification 1 : Les métriques d'injections détectées par catégorie
+        inj_pre = next(m for m in at.metric if m.label == "Injections détectées (Préfiltre)")
+        inj_judge = next(m for m in at.metric if m.label == "Injections détectées (Juge IA)")
+        assert inj_pre.value == "1"
+        assert not inj_pre.delta
+        assert inj_judge.value == "0"
+        assert not inj_judge.delta
+
+        # Vérification 2 : Sélection du filtre 'LLM seul'
+        sb = next(s for s in at.selectbox if "Filtrer par detecteur" in s.label)
+        assert "LLM seul" in sb.options
+        sb.set_value("LLM seul").run()
+
+    assert not at.exception
+    assert len(at.dataframe) == 1
+    df = at.dataframe[0].value
+    assert len(df) == 1
+    assert df.iloc[0]["id"] == 1
+    assert df.iloc[0]["detecteurs"] == "LlmDirectRedactor"
+
+
+def test_audit_page_injections_detected_prefilter_and_judge_categories():
+    """Vérifie le comptage distinct et cumulé des injections préfiltre et Juge IA."""
+    sample_data = [
+        {
+            "id": 1,
+            "date": "2026-10-27 10:00:00",
+            "utilisateur": "user1@ensai.fr",
+            "statut": "Succes (Alerte injection)",
+            "verdict_juge": "Sain",
+            "nb_pii": 1,
+            "types_pii": "EMAIL (1)",
+            "detecteurs": "RegexDetector",
+            "methode_detection": "regex",
+        },
+        {
+            "id": 2,
+            "date": "2026-10-27 10:05:00",
+            "utilisateur": "user2@ensai.fr",
+            "statut": "Succes",
+            "verdict_juge": "Suspect",
+            "nb_pii": 1,
+            "types_pii": "NOM (1)",
+            "detecteurs": "RegexDetector, LlmDetector",
+            "methode_detection": "hybrid",
+        },
+        {
+            "id": 3,
+            "date": "2026-10-27 10:10:00",
+            "utilisateur": "user3@ensai.fr",
+            "statut": "Succes (Alerte injection)",
+            "verdict_juge": "Suspect",
+            "nb_pii": 0,
+            "types_pii": "Aucun",
+            "detecteurs": "RegexDetector",
+            "methode_detection": "regex",
+        },
+        {
+            "id": 4,
+            "date": "2026-10-27 10:15:00",
+            "utilisateur": "user4@ensai.fr",
+            "statut": "Succes",
+            "verdict_juge": "Sain",
+            "nb_pii": 1,
+            "types_pii": "TEL (1)",
+            "detecteurs": "RegexDetector",
+            "methode_detection": "regex",
+        },
+    ]
+
+    at = AppTest.from_file(AUDIT_PAGE_PATH, default_timeout=10)
+    at.session_state["access_token"] = "token_admin"
+    at.session_state["user_role"] = "administrateur"
+    at.session_state["current_user"] = {
+        "user_id": 1,
+        "email": "admin@anonymia.ensai.fr",
+        "role": "administrateur",
+    }
+
+    with patch("utils.api_client.api_client.get") as mock_get:
+        mock_get.return_value = {"status_code": 200, "data": sample_data}
+        at.run()
+
+    assert not at.exception
+    inj_pre = next(m for m in at.metric if m.label == "Injections détectées (Préfiltre)")
+    inj_judge = next(m for m in at.metric if m.label == "Injections détectées (Juge IA)")
+
+    assert inj_pre.value == "2"
+    assert inj_judge.value == "2"
+    assert any("Total injections détectées" in str(cap.value) for cap in at.caption)

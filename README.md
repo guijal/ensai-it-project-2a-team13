@@ -183,7 +183,7 @@ Pipeline status can be viewed in the **Actions** tab of the GitHub repository. O
 <!-- TESTS_REPORT_START -->
 ## Test Execution and Coverage Report
 
-> *Last automated update: **2026-11-22 at 14:04**.*
+> *Last automated update: **2026-11-22 at 14:31**.*
 
 ### 1. Summary by Directory
 
@@ -191,8 +191,8 @@ Pipeline status can be viewed in the **Actions** tab of the GitHub repository. O
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **backend** | 549 | **499** | 0 | 50 | **100%** | **85%** |
 | **data** | 3 | **3** | 0 | 0 | **100%** | **100%** |
-| **frontend** | 113 | **113** | 0 | 0 | **100%** | **89%** |
-| **TOTAL** | **665** | **615** | **0** | **50** | **100%** | **86%** |
+| **frontend** | 115 | **115** | 0 | 0 | **100%** | **89%** |
+| **TOTAL** | **667** | **617** | **0** | **50** | **100%** | **86%** |
 
 ### 2. Files Grouped by Directory
 
@@ -320,7 +320,7 @@ Pipeline status can be viewed in the **Actions** tab of the GitHub repository. O
 | `test_env_variables.py` | 4 | 4 | 0 | 0 | 100% | 88% (`env_variables.py`) |
 | `test_log_init.py` | 4 | 4 | 0 | 0 | 100% | 100% (`log_init.py`) |
 | `test_pages_admin.py` | 19 | 19 | 0 | 0 | 100% | 90% (`4_Administration.py`) |
-| `test_pages_audit.py` | 12 | 12 | 0 | 0 | 100% | 95% (`3_Historique_Audit.py`) |
+| `test_pages_audit.py` | 14 | 14 | 0 | 0 | 100% | 95% (`3_Historique_Audit.py`) |
 | `test_pages_auth.py` | 15 | 15 | 0 | 0 | 100% | 91% (`1_Authentification.py`) |
 | `test_pages_caviardage.py` | 16 | 16 | 0 | 0 | 100% | 88% (`2_Caviardage.py`) |
 | `test_pages_config.py` | 8 | 8 | 0 | 0 | 100% | 91% (`5_Configuration.py`) |

@@ -63,8 +63,8 @@ with col_f2:
 
 with col_f3:
     filter_detector = st.selectbox(
-        "Filtrer par detecteur :",
-        ["Tous les modes", "Hybride (Regex + LLM + NER)", "Regex + LLM (sans NER)", "Regex + NER (sans LLM)", "Regex seules"],
+        "Filtrer par detecteur / modèle :",
+        ["Tous les modes", "Hybride (Regex + LLM + NER)", "LLM seul", "Regex + LLM (sans NER)", "Regex + NER (sans LLM)", "Regex seules"],
     )
 
 # Filtrage local
@@ -110,13 +110,33 @@ if filter_detector != "Tous les modes":
             if "hybrid" in d.get("methode_detection", "")
             or ("LlmDetector" in d.get("detecteurs", "") and "NerDetector" in d.get("detecteurs", ""))
         ]
+    elif filter_detector == "LLM seul":
+        filtered_data = [
+            d for d in filtered_data
+            if d.get("methode_detection") in ("llm_direct", "llm_seul")
+            or d.get("detecteurs") in ("LlmDirectRedactor", "LlmDetector")
+            or (
+                "Llm" in d.get("detecteurs", "")
+                and "Regex" not in d.get("detecteurs", "")
+                and "Ner" not in d.get("detecteurs", "")
+            )
+        ]
     elif filter_detector.startswith("Regex + NER"):
         filtered_data = [d for d in filtered_data if d.get("methode_detection") == "ner"]
     elif "LLM" in filter_detector:
         filtered_data = [
             d for d in filtered_data
-            if d.get("methode_detection") == "llm"
-            or ("LlmDetector" in d.get("detecteurs", "") and "NerDetector" not in d.get("detecteurs", ""))
+            if (
+                d.get("methode_detection") == "llm"
+                or ("LlmDetector" in d.get("detecteurs", "") and "NerDetector" not in d.get("detecteurs", ""))
+            )
+            and not (
+                "Llm" in d.get("detecteurs", "")
+                and "Regex" not in d.get("detecteurs", "")
+                and "Ner" not in d.get("detecteurs", "")
+            )
+            and d.get("methode_detection") not in ("llm_direct", "llm_seul")
+            and d.get("detecteurs") != "LlmDirectRedactor"
         ]
     elif "Regex" in filter_detector:
         filtered_data = [
@@ -165,16 +185,40 @@ st.markdown("---")
 # Graphiques de synthese (FO4)
 st.markdown("### Statistiques d'activité")
 
-col_metric1, col_metric2, col_metric3 = st.columns(3)
+col_metric1, col_metric2, col_metric3, col_metric4 = st.columns(4)
 with col_metric1:
     st.metric("Documents traités", len(filtered_data))
 with col_metric2:
     total_pii = sum(int(d.get("nb_pii", 0)) for d in filtered_data)
     st.metric("Total PII neutralisées", total_pii)
 with col_metric3:
-    injections_count = sum(1 for d in filtered_data if "Injection" in str(d.get("statut", "")))
-    st.metric(
-        "Injections bloquées", injections_count, delta="Protection active", delta_color="normal"
+    inj_prefilter_count = sum(
+        1 for d in filtered_data
+        if "alerte injection" in str(d.get("statut", "")).lower()
+        or "prompt injection" in str(d.get("statut", "")).lower()
+        or "injectionprefilter" in str(d.get("detecteurs", "")).lower()
+    )
+    st.metric("Injections détectées (Préfiltre)", inj_prefilter_count)
+with col_metric4:
+    inj_judge_count = sum(
+        1 for d in filtered_data
+        if "suspect" in str(d.get("verdict_juge", "")).lower()
+    )
+    st.metric("Injections détectées (Juge IA)", inj_judge_count)
+
+total_inj_count = sum(
+    1 for d in filtered_data
+    if (
+        "alerte injection" in str(d.get("statut", "")).lower()
+        or "prompt injection" in str(d.get("statut", "")).lower()
+        or "injectionprefilter" in str(d.get("detecteurs", "")).lower()
+        or "suspect" in str(d.get("verdict_juge", "")).lower()
+    )
+)
+if total_inj_count > 0:
+    st.caption(
+        f"🛡️ **Total injections détectées :** {total_inj_count} document(s) concerné(s) "
+        f"(Préfiltre : {inj_prefilter_count} • Juge IA : {inj_judge_count})"
     )
 
 st.markdown("#### Répartition des entités sensibles neutralisées")
