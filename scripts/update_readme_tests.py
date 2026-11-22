@@ -40,6 +40,7 @@ TEST_TO_SOURCE_MAPPING: dict[str, tuple[str, str]] = {
     "test_plaque_immatriculation": ("src/service/regex_detector.py", "regex_detector.py"),
     "test_securite_sociale": ("src/service/regex_detector.py", "regex_detector.py"),
     "test_telephone": ("src/service/regex_detector.py", "regex_detector.py"),
+    "test_url_profil": ("src/service/regex_detector.py", "regex_detector.py"),
     # LLM unitaires & robustesse
     "test_injection_prefilter": ("src/service/llm/injection_prefilter.py", "injection_prefilter.py"),
     "test_llm_client": ("src/service/llm/llm_client.py", "llm_client.py"),
@@ -68,12 +69,14 @@ TEST_TO_SOURCE_MAPPING: dict[str, tuple[str, str]] = {
     "test_data_sql": ("data", "data/*.sql"),
     "test_database_dao": ("src/dao/db_metadata_dao.py", "db_metadata_dao.py"),
     "test_db_metadata_dao": ("src/dao/db_metadata_dao.py", "db_metadata_dao.py"),
+    "test_db_connection": ("src/dao/db_connection.py", "db_connection.py"),
     "test_reset_database": ("src/utils/reset_database.py", "reset_database.py"),
     "test_utilisateur_dao": ("src/dao/user_dao.py", "user_dao.py"),
     "test_user_dao": ("src/dao/user_dao.py", "user_dao.py"),
     # Services & Auth
     "test_audit_service": ("src/service/audit_service.py", "audit_service.py"),
     "test_auth_admin_api": ("src/controller/auth_controller.py", "auth_controller.py"),
+    "test_db_config_service": ("src/service/db_config_service.py", "db_config_service.py"),
     "test_utilisateur_service": ("src/service/user_service.py", "user_service.py"),
     "test_user_service": ("src/service/user_service.py", "user_service.py"),
     # Frontend
@@ -84,6 +87,8 @@ TEST_TO_SOURCE_MAPPING: dict[str, tuple[str, str]] = {
     "test_pages_audit": ("src/pages/3_Historique_Audit.py", "3_Historique_Audit.py"),
     "test_pages_auth": ("src/pages/1_Authentification.py", "1_Authentification.py"),
     "test_pages_caviardage": ("src/pages/2_Caviardage.py", "2_Caviardage.py"),
+    "test_pages_admin": ("src/pages/4_Administration.py", "4_Administration.py"),
+    "test_pages_config": ("src/pages/5_Configuration.py", "5_Configuration.py"),
 }
 
 
@@ -96,6 +101,7 @@ def run_tests_if_requested():
     cmd_backend_test = [
         "uv", "run", "--project", "backend",
         "coverage", "run", "--source=backend/src", "-m", "pytest", "backend/tests",
+        "-m", "not slow and not llm",
         "--junitxml=report_backend.xml"
     ]
     subprocess.run(cmd_backend_test, cwd=ROOT_DIR, env=env_backend, check=False)

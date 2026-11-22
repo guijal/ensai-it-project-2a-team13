@@ -107,6 +107,7 @@ THEMATIC_STYLES = {
             "PERMIS_CONDUIRE",
             "PLAQUE_IMMATRICULATION",
             "INTERNAL_ID",
+            "AUTRE_IDENTIFIANT",
         },
         "bg": "#fee2e2",
         "border": "#ef4444",
@@ -157,14 +158,67 @@ CONFIDENCE_STYLES = {
     },
 }
 
+# Configuration des styles par type de détecteur
+DETECTOR_STYLES = {
+    "regex": {
+        "bg": "#cffafe",
+        "border": "#06b6d4",
+        "text": "#0e7490",
+        "label": "⚡ Regex (Règles exactes)",
+        "tag": "[Regex]",
+    },
+    "llm": {
+        "bg": "#ede9fe",
+        "border": "#8b5cf6",
+        "text": "#5b21b6",
+        "label": "🤖 LLM (Modèle de langage)",
+        "tag": "[LLM]",
+    },
+    "ner": {
+        "bg": "#fef08a",
+        "border": "#eab308",
+        "text": "#854d0e",
+        "label": "🏷️ NER (spaCy local)",
+        "tag": "[NER]",
+    },
+    "default": {
+        "bg": "#f1f5f9",
+        "border": "#94a3b8",
+        "text": "#334155",
+        "label": "⚪ Inconnu / Autre",
+        "tag": "[Autre]",
+    },
+}
 
-def resolve_entity_style(pii_type: str, confidence: float, mode: str) -> tuple[dict, str]:
-    """Retourne le style CSS et l'étiquette selon le mode choisi ('thematic' ou 'confidence')."""
+
+def _normalize_detector_key(detector: str) -> str:
+    """Normalise le nom du détecteur vers la clé de style."""
+    d = (detector or "").lower()
+    if "regex" in d:
+        return "regex"
+    if "llm" in d:
+        return "llm"
+    if "ner" in d or "spacy" in d:
+        return "ner"
+    return "default"
+
+
+def resolve_entity_style(
+    pii_type: str,
+    confidence: float,
+    mode: str,
+    detector: str = "Inconnu",
+) -> tuple[dict, str]:
+    """Retourne le style CSS et l'étiquette selon le mode choisi ('thematic', 'confidence' ou 'detector')."""
     if mode == "thematic":
         for _cat, cfg in THEMATIC_STYLES.items():
             if pii_type in cfg["types"]:
                 return cfg, f"[{pii_type}]"
         return {"bg": "#f1f5f9", "border": "#94a3b8", "text": "#334155"}, f"[{pii_type}]"
+    elif mode == "detector":
+        key = _normalize_detector_key(detector)
+        cfg = DETECTOR_STYLES.get(key, DETECTOR_STYLES["default"])
+        return cfg, cfg["tag"]
     else:  # mode == "confidence"
         conf_pct = f"{confidence * 100:.0f}%"
         if confidence >= 0.95:
@@ -200,7 +254,7 @@ def build_bimodal_highlighted_html(
         pii_type = ent.get("type", "PII")
         conf_val = float(ent.get("confiance", 1.0))
         detector = ent.get("detecteur", "Inconnu")
-        style, tag = resolve_entity_style(pii_type, conf_val, color_mode)
+        style, tag = resolve_entity_style(pii_type, conf_val, color_mode, detector=detector)
 
         # Texte normal précédant
         html_parts.append(html.escape(source_text[cursor:deb]))
@@ -816,7 +870,7 @@ if "last_caviardage_result" in st.session_state:
             if highlight_enabled and piis:
                 hl_mode = st.radio(
                     "Mode de coloration :",
-                    ["Par thématique de PII", "Par niveau de confiance"],
+                    ["Par thématique de PII", "Par niveau de confiance", "Par type de détecteur"],
                     horizontal=True,
                     key="hl_mode_radio",
                 )
@@ -832,6 +886,14 @@ if "last_caviardage_result" in st.session_state:
                     for s in THEMATIC_STYLES.values()
                 )
                 st.caption(f"**Légende thématique :** {legend_items}", unsafe_allow_html=True)
+            elif hl_mode == "Par type de détecteur":
+                legend_items = " • ".join(
+                    f"<span style='background-color: {s['bg']}; color: {s['text']}; border: 1px solid {s['border']}; "
+                    f"border-radius: 4px; padding: 1px 6px; font-weight: 500; font-size: 0.8rem;'>{s['label']}</span>"
+                    for k, s in DETECTOR_STYLES.items()
+                    if k != "default"
+                )
+                st.caption(f"**Légende détecteurs :** {legend_items}", unsafe_allow_html=True)
             else:
                 legend_items = " • ".join(
                     f"<span style='background-color: {s['bg']}; color: {s['text']}; border: 1px solid {s['border']}; "
@@ -844,7 +906,12 @@ if "last_caviardage_result" in st.session_state:
         with col_orig:
             st.markdown("**Texte d'origine :**")
             if highlight_enabled and piis:
-                mode_key = "thematic" if hl_mode == "Par thématique de PII" else "confidence"
+                if hl_mode == "Par thématique de PII":
+                    mode_key = "thematic"
+                elif hl_mode == "Par type de détecteur":
+                    mode_key = "detector"
+                else:
+                    mode_key = "confidence"
                 html_highlighted = build_bimodal_highlighted_html(
                     res_source_text, piis, color_mode=mode_key
                 )

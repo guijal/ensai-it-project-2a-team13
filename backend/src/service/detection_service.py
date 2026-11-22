@@ -525,9 +525,10 @@ class DetectionService:
             if not overlaps:
                 kept.append(candidate)
             else:
-                # Si un regex a trouvé un identifiant direct validé, il est prioritaire
+                # Si un regex a trouvé un identifiant direct ou certifié (confiance 1.0), il est prioritaire
                 has_direct_regex = any(
-                    e.pii_type.category() == PiiCategory.DIRECT and e.detector == self.regex_detector.name
+                    (e.pii_type.category() == PiiCategory.DIRECT or e.confidence >= 1.0)
+                    and e.detector == self.regex_detector.name
                     for e in overlaps
                 )
                 if not has_direct_regex:

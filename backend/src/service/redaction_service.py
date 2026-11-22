@@ -141,6 +141,12 @@ class PseudonymizationStrategy(RedactionStrategy):
             PiiType.PSEUDO: ["UserAnonyme", "CitoyenVirtuel"],
             PiiType.NATIONALITE: ["Française", "Européenne"],
             PiiType.DATE: ["01/01/2026", "15/02/2026"],
+            PiiType.AUTRE_IDENTIFIANT: [
+                "https://www.linkedin.com/in/profil-anonyme-exemple",
+                "https://portfolio.exemple-anonyme.fr/projets",
+                "ID-REF-9842",
+                "https://github.com/collaborateur-anonyme",
+            ],
         }
 
     def apply(self, text: str, entities: list[PiiEntity]) -> RedactionResult:

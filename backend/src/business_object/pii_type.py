@@ -39,6 +39,7 @@ class PiiType(StrEnum):
     PSEUDO = "PSEUDO"
     NATIONALITE = "NATIONALITE"
     DATE = "DATE"
+    AUTRE_IDENTIFIANT = "AUTRE_IDENTIFIANT"
 
     def category(self) -> PiiCategory:
         """

@@ -43,6 +43,7 @@ MAX_SPAN_LENGTH: dict[PiiType, int] = {
     PiiType.ENTREPRISE: 100,
     PiiType.ASSOCIATION: 120,
     PiiType.ADRESSE_POSTALE: 200,
+    PiiType.AUTRE_IDENTIFIANT: 250,
 }
 
 # Civilités, articles, prépositions et pronoms : ils n'identifient personne.

@@ -68,6 +68,14 @@ coordonnees_gps_regex = re.compile(
     rf"(?<![a-zA-Z0-9_+.-]){_lat}\s*,\s*{_lon}(?![a-zA-Z0-9_+-]|\.\d)"
 )
 
+# 13. URL de profil personnel / professionnel (LinkedIn, GitHub, Twitter/X, Viadeo)
+url_profil_regex = re.compile(
+    r"\b(?:https?://)?(?:[a-zA-Z0-9-]+\.)?"
+    r"(?:linkedin\.com/(?:in|pub)/[\w-]+|github\.com/[\w-]+|twitter\.com/[\w-]+|x\.com/[\w-]+|viadeo\.journaldunet\.com/p/[\w-]+)"
+    r"(?:/(?:[^\s.,!?)\";\]>]*[\w/-])?)?",
+    re.IGNORECASE,
+)
+
 
 # ==============================================================================
 # ARCHITECTURE ORIENTÉE OBJET (DIAGRAMME UML DU RAPPORT INTERMÉDIAIRE)
@@ -130,6 +138,8 @@ class RegexDetector(PiiDetector):
             # Numéro étudiant contextualisé ou format standard 20XX
             RegexPattern(PiiType.NUMERO_ETUDIANT, numero_etudiant_context_regex, confidence=0.95),
             RegexPattern(PiiType.NUMERO_ETUDIANT, numero_etudiant_regex, confidence=0.9),
+            # URL de profil personnel ou professionnel (LinkedIn, GitHub...)
+            RegexPattern(PiiType.AUTRE_IDENTIFIANT, url_profil_regex, confidence=1.0),
             # Les 12 chiffres sans contexte : CARTE_IDENTITE
             RegexPattern(PiiType.CARTE_IDENTITE, carte_identite_regex, confidence=0.85),
         ]

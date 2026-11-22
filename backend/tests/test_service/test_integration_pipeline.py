@@ -644,3 +644,55 @@ def test_api_sanitize_stream_success():
     complete_evt = next(e for e in events if e.get("event") == "complete")
     assert "[EMAIL_1]" in complete_evt["data"]["txt_caviarde"]
 
+
+def test_pipeline_url_profil_et_autre_identifiant():
+    """Vérifie la détection et le caviardage complet des profils LinkedIn et identifiants singuliers."""
+    texte = (
+        "Consultez https://www.linkedin.com/in/jean-dupont ainsi que la référence interne ID-AGENT-007."
+    )
+    # Simuler le détecteur LLM capturant l'identifiant singulier et tentant d'extraire le prénom
+    llm_entities = [
+        PiiEntity(
+            start=texte.index("ID-AGENT-007"),
+            end=texte.index("ID-AGENT-007") + len("ID-AGENT-007"),
+            pii_type=PiiType.AUTRE_IDENTIFIANT,
+            confidence=0.9,
+            detector="LlmDetector",
+        ),
+        PiiEntity(
+            start=texte.index("jean"),
+            end=texte.index("jean") + 4,
+            pii_type=PiiType.PRENOM,
+            confidence=0.85,
+            detector="LlmDetector",
+        ),
+    ]
+
+    service = DetectionService(
+        regex_detector=RegexDetector(),
+        llm_detector=FakeDetector(available=True, entities=llm_entities),
+    )
+
+    outcome = service.detect(texte, method="hybrid")
+
+    # Le LinkedIn complet (Regex) doit primer sur le sous-mot "jean"
+    assert not any(e.pii_type == PiiType.PRENOM for e in outcome.entities)
+    assert len(outcome.entities) == 2
+    assert all(e.pii_type == PiiType.AUTRE_IDENTIFIANT for e in outcome.entities)
+
+    # Masquage
+    masking = MaskingStrategy()
+    res_masking = masking.apply(texte, outcome.entities)
+    assert "[AUTRE_IDENTIFIANT_1]" in res_masking.text
+    assert "[AUTRE_IDENTIFIANT_2]" in res_masking.text
+    assert "linkedin.com" not in res_masking.text
+    assert "ID-AGENT-007" not in res_masking.text
+
+    # Pseudonymisation
+    pseudo = PseudonymizationStrategy()
+    res_pseudo = pseudo.apply(texte, outcome.entities)
+    assert "linkedin.com/in/jean-dupont" not in res_pseudo.text
+    assert "ID-AGENT-007" not in res_pseudo.text
+    assert res_pseudo.replacements == 2
+
+

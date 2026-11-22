@@ -32,6 +32,10 @@ LLM_PII_DEFINITIONS: dict[PiiType, str] = {
     PiiType.PSEUDO: "pseudonyme ou identifiant en ligne d'une personne",
     PiiType.NATIONALITE: "nationalité d'une personne (« française », « marocain »)",
     PiiType.DATE: "toute autre date (rendez-vous, embauche, événement…)",
+    PiiType.AUTRE_IDENTIFIANT: (
+        "tout élément singulier, URL personnelle ou de profil (LinkedIn, GitHub, portfolio, site personnel…), "
+        "matricule ou mention atypique permettant d'identifier ou de reconnaître une personne citée dans le texte"
+    ),
 }
 
 LLM_PII_TYPES: tuple[PiiType, ...] = tuple(LLM_PII_DEFINITIONS)

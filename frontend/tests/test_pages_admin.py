@@ -190,7 +190,7 @@ def test_admin_page_update_role_api_error():
 
 
 def test_admin_page_update_status_api_error():
-    """Si l'API PUT échoue lors de l'activation/désactivation, une erreur est affichée."""
+    """Si l'API PUT échoue lors de l'activation/désactivation d'un tiers, une erreur est affichée."""
     sample_users = [
         {
             "user_id": 1,
@@ -200,7 +200,16 @@ def test_admin_page_update_status_api_error():
             "role": "administrateur",
             "actif": True,
             "derniere_connexion": "2026-11-01 10:00:00",
-        }
+        },
+        {
+            "user_id": 2,
+            "email": "autre@anonymia.ensai.fr",
+            "prenom": "Autre",
+            "nom": "Agent",
+            "role": "utilisateur",
+            "actif": True,
+            "derniere_connexion": "2026-11-01 10:00:00",
+        },
     ]
     at = AppTest.from_file(ADMIN_PAGE_PATH, default_timeout=10)
     at.session_state["access_token"] = "token_admin"
@@ -225,11 +234,16 @@ def test_admin_page_update_status_api_error():
 
     with patch("utils.api_client.api_client.get", side_effect=custom_get):
         at.run()
+        # Sélectionner le tiers (user 2)
+        user_select = next(s for s in at.selectbox if "Selectionner l'utilisateur" in s.label)
+        user_select.set_value("autre@anonymia.ensai.fr").run()
+
         status_btn = next(
             b
             for b in at.button
             if "Desactiver le compte" in b.label or "Activer le compte" in b.label
         )
+        assert status_btn.disabled is False
         with patch("utils.api_client.api_client.put") as mock_put:
             mock_put.return_value = {"status_code": 500, "data": "Internal Server Error"}
             status_btn.click().run()
@@ -237,6 +251,54 @@ def test_admin_page_update_status_api_error():
     assert not at.exception
     assert at.error
     assert any("Echec du changement de statut" in str(err.value) for err in at.error)
+
+
+def test_admin_page_self_lockout_prevention():
+    """Un administrateur ne peut ni désactiver son propre compte (bouton verrouillé) ni se rétrograder."""
+    sample_users = [
+        {
+            "user_id": 1,
+            "email": "admin@anonymia.ensai.fr",
+            "prenom": "Admin",
+            "nom": "Principal",
+            "role": "administrateur",
+            "actif": True,
+            "derniere_connexion": "2026-11-01 10:00:00",
+        }
+    ]
+    at = AppTest.from_file(ADMIN_PAGE_PATH, default_timeout=10)
+    at.session_state["access_token"] = "token_admin"
+    at.session_state["user_role"] = "administrateur"
+    at.session_state["current_user"] = {
+        "user_id": 1,
+        "email": "admin@anonymia.ensai.fr",
+        "role": "administrateur",
+    }
+
+    def custom_get(path, *args, **kwargs):
+        if path == "/admin/users":
+            return {"status_code": 200, "data": sample_users}
+        if path == "/admin/db/info":
+            return {"status_code": 200, "data": {"schema": "project", "host": "postgres", "tables": {}}}
+        if "/admin/db/table/" in path:
+            return {"status_code": 200, "data": []}
+        return {"status_code": 404, "data": "Not found"}
+
+    with patch("utils.api_client.api_client.get", side_effect=custom_get):
+        at.run()
+        # 1. Le bouton de désactivation est verrouillé (disabled=True)
+        status_btn = next(b for b in at.button if "Desactiver le compte" in b.label)
+        assert status_btn.disabled is True
+        assert any("Compte connecté" in str(c.value) for c in at.caption)
+
+        # 2. Tentative de rétrogradation de rôle -> bloquée avec alerte d'erreur
+        role_select = next(s for s in at.selectbox if "Modifier le role" in s.label)
+        role_select.set_value("utilisateur")
+
+        role_save_btn = next(b for b in at.button if "Enregistrer le role" in b.label)
+        role_save_btn.click().run()
+
+        assert any("Action impossible" in str(e.value) for e in at.error)
 
 
 def test_admin_page_create_user_api_error():
@@ -545,3 +607,121 @@ def test_admin_page_successful_account_actions_and_database_reset():
             ).click().run()
 
     assert not at.exception
+
+
+def test_admin_db_engine_tab_display():
+    """Vérifie l'affichage des métriques du moteur BDD actif dans l'onglet Moteur."""
+    at = AppTest.from_file(ADMIN_PAGE_PATH, default_timeout=10)
+    at.session_state["access_token"] = "token_admin"
+    at.session_state["user_role"] = "administrateur"
+    at.session_state["current_user"] = {"user_id": 1, "email": "admin@ensai.fr", "role": "administrateur"}
+
+    def custom_get(path, *args, **kwargs):
+        if path == "/admin/users":
+            return {"status_code": 200, "data": []}
+        if path == "/admin/db/info":
+            return {"status_code": 200, "data": {"schema": "project", "host": "local", "tables": {}}}
+        if "/admin/db/table/" in path:
+            return {"status_code": 200, "data": []}
+        if path == "/admin/db/config":
+            return {
+                "status_code": 200,
+                "data": {
+                    "engine": "sqlite",
+                    "host": "data/anonymia.db",
+                    "database": "anonymia",
+                    "schema_name": "main",
+                    "tables": {"utilisateur": 3, "audit_log": 12},
+                    "total_rows": 15,
+                },
+            }
+        return {"status_code": 404, "data": "not found"}
+
+    with patch("utils.api_client.api_client.get", side_effect=custom_get):
+        at.run()
+
+    assert not at.exception
+    # Vérifier la présence des métriques
+    assert any("SQLite Local" in str(m.value) for m in at.metric)
+    assert any("data/anonymia.db" in str(m.value) for m in at.metric)
+    assert any("15 lignes" in str(m.value) for m in at.metric)
+
+
+def test_admin_db_engine_inspect_and_switch_flow():
+    """Vérifie le cycle complet d'inspection pré-vol et de bascule avec redirection Setup Wizard."""
+    at = AppTest.from_file(ADMIN_PAGE_PATH, default_timeout=10)
+    at.session_state["access_token"] = "token_admin"
+    at.session_state["user_role"] = "administrateur"
+    at.session_state["current_user"] = {"user_id": 1, "email": "admin@ensai.fr", "role": "administrateur"}
+
+    def custom_get(path, *args, **kwargs):
+        if path == "/admin/users":
+            return {"status_code": 200, "data": []}
+        if path == "/admin/db/info":
+            return {"status_code": 200, "data": {"schema": "project", "host": "local", "tables": {}}}
+        if "/admin/db/table/" in path:
+            return {"status_code": 200, "data": []}
+        if path == "/admin/db/config":
+            return {
+                "status_code": 200,
+                "data": {"engine": "sqlite", "host": "data/anonymia.db", "database": "anonymia", "schema_name": "main", "tables": {}, "total_rows": 0},
+            }
+        return {"status_code": 404, "data": "not found"}
+
+    with patch("utils.api_client.api_client.get", side_effect=custom_get):
+        at.run()
+
+        # 1. Clic sur Inspecter
+        inspect_btn = next(b for b in at.button if "1. Tester & Inspecter" in b.label)
+        mock_inspect_res = {
+            "status_code": 200,
+            "data": {
+                "connected": True,
+                "engine": "postgres",
+                "host": "localhost",
+                "database": "defaultdb",
+                "schema": "project",
+                "tables": {"utilisateur": 0, "audit_log": 0},
+                "is_empty": True,
+                "total_rows": 0,
+            },
+        }
+        with patch("utils.api_client.api_client.post", return_value=mock_inspect_res):
+            inspect_btn.click().run()
+
+        assert not at.exception
+        assert any("Connexion à la base cible réussie" in str(s.value) for s in at.success)
+        assert any("La base cible est vierge" in str(inf.value) for inf in at.info)
+
+        # 2. Vérification des radios de mode
+        mode_radio = next(r for r in at.radio if "Sélectionnez le mode de bascule" in r.label)
+        assert len(mode_radio.options) == 3
+        # Mode 3 : Initialiser à blanc
+        mode_radio.set_value(mode_radio.options[2])
+
+        # 3. Validation de bascule Mode 3 vers Setup Wizard
+        switch_btn = next(b for b in at.button if "2. Confirmer et Basculer" in b.label)
+
+        # Si mot de passe vide -> Erreur
+        switch_btn.click().run()
+        assert any("mot de passe administrateur est obligatoire" in str(e.value).lower() for e in at.error)
+
+        # Renseigner le mot de passe admin et simuler bascule réussie
+        pwd_input = next(t for t in at.text_input if "mot de passe administrateur pour autoriser" in t.label.lower())
+        pwd_input.input("SuperAdminPassword2026!")
+
+        mock_switch_res = {
+            "status_code": 200,
+            "data": {
+                "success": True,
+                "message": "Bascule vers postgres réussie en mode reset.",
+                "redirect_to_wizard": True,
+            },
+        }
+        with (
+            patch("utils.api_client.api_client.post", return_value=mock_switch_res),
+            patch("streamlit.switch_page") as mock_switch_page,
+        ):
+            switch_btn = next(b for b in at.button if "2. Confirmer et Basculer" in b.label)
+            switch_btn.click().run()
+            mock_switch_page.assert_called_once_with("pages/1_Authentification.py")

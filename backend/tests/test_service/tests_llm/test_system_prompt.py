@@ -21,6 +21,7 @@ def test_types_confies_au_modele_conformes_au_rapport():
         PiiType.PSEUDO,
         PiiType.NATIONALITE,
         PiiType.DATE,
+        PiiType.AUTRE_IDENTIFIANT,
     }
 
 

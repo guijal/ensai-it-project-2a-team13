@@ -7,6 +7,7 @@ from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from src.controller.dependencies import require_administrator, require_supervisor_or_admin
 from src.service.audit_service import AuditService
+from src.service.db_config_service import DbConfigService, DbTargetConfig
 from src.service.db_metadata_service import DbMetadataService
 from src.service.user_service import UserService
 
@@ -16,6 +17,7 @@ router = APIRouter(tags=["Administration & Audit"])
 user_service = UserService()
 audit_service = AuditService()
 db_metadata_service = DbMetadataService()
+db_config_service = DbConfigService()
 
 
 class UpdateUserRequest(BaseModel):
@@ -114,6 +116,19 @@ def list_users(_admin=Depends(require_administrator)):
 @router.put("/api/v1/admin/users/{user_id}", include_in_schema=False)
 def update_user(user_id: int, request: UpdateUserRequest, _admin=Depends(require_administrator)):
     """Met à jour le rôle ou le statut actif d'un utilisateur."""
+    # Protection anti auto-verrouillage (Self-Lockout Prevention)
+    if _admin.id_utilisateur == user_id:
+        if request.actif is False:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Action interdite : vous ne pouvez pas désactiver votre propre compte administrateur.",
+            )
+        if request.role is not None and request.role != "administrateur":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Action interdite : vous ne pouvez pas révoquer vos propres privilèges administrateur.",
+            )
+
     updated = False
     if request.role is not None:
         try:
@@ -215,4 +230,71 @@ def get_table_data(table_name: str, limit: int = Query(default=200, ge=1, le=100
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Impossible de lire les données de la table.",
+        ) from exc
+
+
+@router.get(
+    "/admin/db/config",
+    summary="Configuration et état du moteur BDD (Administrateur)",
+    description="Retourne le statut en temps réel et les métadonnées de connexion du moteur actif.",
+    responses={200: {"description": "Statut du moteur de données."}},
+)
+@router.get("/api/v1/admin/db/config", include_in_schema=False)
+def get_db_config(_admin=Depends(require_administrator)):
+    """Retourne la configuration du moteur de base de données actuel."""
+    return db_config_service.get_current_status()
+
+
+@router.post(
+    "/admin/db/inspect",
+    summary="Inspecter et tester une base de données cible (Administrateur)",
+    description="Sonde la base cible pour vérifier sa connectivité et dresser le bilan de pré-vol sans altération.",
+    responses={
+        200: {"description": "Rapport d'inspection de la base cible."},
+        400: {"description": "Paramètres invalides."},
+    },
+)
+@router.post("/api/v1/admin/db/inspect", include_in_schema=False)
+def inspect_target_db(payload: DbTargetConfig, _admin=Depends(require_administrator)):
+    """Sonde la base cible sans modifier l'état actif."""
+    try:
+        return db_config_service.inspect_target(payload)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+    except Exception as exc:
+        logger.error("Erreur lors de l'inspection de la base cible : %s", exc)
+        return {
+            "connected": False,
+            "error": "Échec d'inspection : vérifiez les paramètres réseau et les identifiants.",
+        }
+
+
+@router.post(
+    "/admin/db/switch",
+    summary="Basculer le moteur de base de données (Administrateur)",
+    description="Exécute la bascule vers le nouveau moteur selon le mode sélectionné (Preserve, Clone, Reset).",
+    responses={
+        200: {"description": "Bascule réussie."},
+        400: {"description": "Paramètres invalides ou mot de passe de confirmation erroné."},
+        500: {"description": "Erreur serveur lors de la bascule."},
+    },
+)
+@router.post("/api/v1/admin/db/switch", include_in_schema=False)
+def switch_db(payload: DbTargetConfig, admin_user=Depends(require_administrator)):
+    """Exécute la bascule du moteur de base de données."""
+    try:
+        return db_config_service.apply_switch(payload, current_admin=admin_user)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+    except Exception as exc:
+        logger.error("Erreur critique lors de la bascule de BDD : %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Échec de la bascule de base de données : {exc}",
         ) from exc

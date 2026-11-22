@@ -115,6 +115,25 @@ def test_admin_update_user_api():
         assert res.status_code == 200
 
 
+def test_admin_self_lockout_prevention():
+    """Un administrateur ne peut pas désactiver son propre compte ni révoquer son propre rôle admin."""
+    # admin connecté = id_utilisateur 99 (défini dans admin_session_override)
+    # 1. Tentative d'auto-désactivation -> HTTP 400
+    res_deact = client.put("/admin/users/99", json={"actif": False})
+    assert res_deact.status_code == 400
+    assert "ne pouvez pas désactiver votre propre compte" in res_deact.json()["detail"]
+
+    # 2. Tentative d'auto-rétrogradation de rôle -> HTTP 400
+    res_demote = client.put("/admin/users/99", json={"role": "utilisateur"})
+    assert res_demote.status_code == 400
+    assert "ne pouvez pas révoquer vos propres privilèges" in res_demote.json()["detail"]
+
+    # 3. L'administrateur peut toujours modifier les comptes des tiers (ex: user 10)
+    with patch("src.controller.admin_controller.user_service.update_user_status", return_value=True):
+        res_other = client.put("/admin/users/10", json={"actif": False})
+        assert res_other.status_code == 200
+
+
 def test_audit_logs_api():
     mock_logs = [
         {
@@ -441,4 +460,84 @@ def test_setup_wizard_status_and_creation():
         )
         assert res_forbidden.status_code == 403
         assert "déjà été initialisé" in res_forbidden.json()["detail"]
+
+
+# ==============================================================================
+# TESTS D'API : CONFIGURATION, INSPECTION ET BASCULE DU MOTEUR BDD
+# ==============================================================================
+
+
+def test_admin_db_endpoints_rbac():
+    """Seuls les administrateurs ont accès aux endpoints /admin/db/* (401 non auth, 403 autres rôles)."""
+    # Sauvegarde de l'override administrateur par défaut
+    admin_override = app.dependency_overrides.pop(require_administrator, None)
+    try:
+        # 1. Non authentifié -> 401
+        res_unauth = client.get("/api/v1/admin/db/config")
+        assert res_unauth.status_code == 401
+
+        # 2. Utilisateur standard ou superviseur -> 403 Forbidden
+        def _raise_forbidden():
+            raise HTTPException(status_code=403, detail="Droits administrateur requis.")
+
+        app.dependency_overrides[require_administrator] = _raise_forbidden
+        res_user = client.get("/api/v1/admin/db/config")
+        assert res_user.status_code == 403
+
+        # 3. Administrateur autorisé -> 200
+        admin_user = User(
+            id_utilisateur=99, email="admin@test.fr", mdp_hash="", role="administrateur"
+        )
+        app.dependency_overrides[require_administrator] = lambda: admin_user
+        res_admin = client.get("/api/v1/admin/db/config")
+        assert res_admin.status_code == 200
+        data = res_admin.json()
+        assert "engine" in data
+        assert "tables" in data
+    finally:
+        if admin_override:
+            app.dependency_overrides[require_administrator] = admin_override
+
+
+def test_admin_db_inspect_api():
+    """Validation de l'API /admin/db/inspect et rejet immédiat des requêtes SSRF."""
+    # Requête valide
+    with patch("src.controller.admin_controller.db_config_service.inspect_target", return_value={"connected": True, "is_empty": True}):
+        res_ok = client.post(
+            "/api/v1/admin/db/inspect",
+            json={"engine": "sqlite", "sqlite_path": "data/anonymia.db"},
+        )
+        assert res_ok.status_code == 200
+        assert res_ok.json()["connected"] is True
+
+    # Rejet SSRF cloud metadata (HTTP 422)
+    res_ssrf = client.post(
+        "/api/v1/admin/db/inspect",
+        json={"engine": "postgres", "host": "169.254.169.254", "port": 5432},
+    )
+    assert res_ssrf.status_code == 422
+
+
+def test_admin_db_switch_api():
+    """Validation de l'API /admin/db/switch avec contrôle du mot de passe administrateur."""
+    # Mode destructif sans mot de passe -> HTTP 400
+    res_no_pwd = client.post(
+        "/api/v1/admin/db/switch",
+        json={"engine": "postgres", "host": "localhost", "mode": "reset", "admin_password_confirm": None},
+    )
+    assert res_no_pwd.status_code == 400
+    assert "mot de passe" in res_no_pwd.json()["detail"].lower()
+
+    # Bascule autorisée avec mot de passe valide
+    with patch(
+        "src.controller.admin_controller.db_config_service.apply_switch",
+        return_value={"success": True, "engine": "sqlite", "mode": "preserve", "redirect_to_wizard": False},
+    ):
+        res_switch = client.post(
+            "/api/v1/admin/db/switch",
+            json={"engine": "sqlite", "sqlite_path": "data/anonymia.db", "mode": "preserve"},
+        )
+        assert res_switch.status_code == 200
+        assert res_switch.json()["success"] is True
+
 
