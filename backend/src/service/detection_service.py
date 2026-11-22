@@ -85,6 +85,8 @@ class DetectionService:
                 client = getattr(detector, "client", None)
                 installed = client.list_models() if client else []
                 is_available = detector.is_available() if hasattr(detector, "is_available") else False
+                global_client = getattr(self.llm_detector, "client", None)
+                sys_m = getattr(global_client, "model", "qwen3.5:2b") if global_client else "qwen3.5:2b"
                 return {
                     "provider": user_config.provider,
                     "base_url": user_config.base_url,
@@ -95,6 +97,7 @@ class DetectionService:
                     "is_custom": True,
                     "has_api_key": bool(user_config.api_key),
                     "api_key_masked": mask_secret(user_config.api_key),
+                    "system_model": sys_m,
                 }
 
         # Configuration globale par défaut
@@ -125,6 +128,7 @@ class DetectionService:
             "is_custom": False,
             "has_api_key": bool(api_key),
             "api_key_masked": mask_secret(api_key),
+            "system_model": model,
         }
 
     def configure_llm(
@@ -166,6 +170,8 @@ class DetectionService:
         )
         if isinstance(self.llm_detector, LlmDetector):
             self.llm_detector.set_client(client)
+        if hasattr(self, "pool") and self.pool is not None:
+            self.pool.clear()
         return self.get_llm_config(None)
 
     def reset_llm_config(self, user_id: int) -> dict:

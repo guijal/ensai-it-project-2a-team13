@@ -263,3 +263,101 @@ def test_config_page_connectivity_backend_error():
 
     assert not at.exception
     assert any("Impossible de joindre l'API backend" in str(error.value) for error in at.error)
+
+
+def test_config_page_renders_for_regular_user_with_ollama_description_only():
+    """Un utilisateur standard n'a pas accès aux champs de saisie technique Ollama, mais voit la description."""
+    at = AppTest.from_file(CONFIG_PAGE_PATH, default_timeout=10)
+    _set_authenticated_session(at, role="utilisateur")
+    config = {
+        "status_code": 200,
+        "data": {
+            "base_url": "http://127.0.0.1:11434",
+            "model": "qwen3.5:2b",
+            "timeout": 30,
+            "is_available": True,
+            "is_custom": False,
+        },
+    }
+
+    with patch("utils.api_client.api_client.get", return_value=config):
+        at.run()
+
+    assert not at.exception
+    # Pas de champ d'URL ni de bouton actualiser pour un utilisateur
+    labels = [ti.label for ti in at.text_input]
+    assert "URL d'écoute Ollama :" not in labels
+    assert not any("Actualiser" in b.label for b in at.button)
+    # L'encadré informatif est présent
+    assert any("Modèle souverain de l'organisation" in str(info.value) for info in at.info)
+
+
+def test_config_page_supervisor_has_same_view_as_regular_user():
+    """Un superviseur dispose de la même interface épurée qu'un utilisateur standard."""
+    at = AppTest.from_file(CONFIG_PAGE_PATH, default_timeout=10)
+    _set_authenticated_session(at, role="superviseur")
+    config = {
+        "status_code": 200,
+        "data": {
+            "base_url": "http://127.0.0.1:11434",
+            "model": "qwen3.5:2b",
+            "timeout": 30,
+            "is_available": True,
+            "is_custom": False,
+        },
+    }
+
+    with patch("utils.api_client.api_client.get", return_value=config):
+        at.run()
+
+    assert not at.exception
+    labels = [ti.label for ti in at.text_input]
+    assert "URL d'écoute Ollama :" not in labels
+    assert not any("Actualiser" in b.label for b in at.button)
+    assert any("Modèle souverain de l'organisation" in str(info.value) for info in at.info)
+
+
+def test_config_page_regular_user_save_and_test_connectivity():
+    """Un utilisateur peut sauvegarder le modèle local et tester la connectivité."""
+    at = AppTest.from_file(CONFIG_PAGE_PATH, default_timeout=10)
+    _set_authenticated_session(at, role="utilisateur")
+    config = {
+        "status_code": 200,
+        "data": {
+            "base_url": "http://127.0.0.1:11434",
+            "model": "qwen3.5:2b",
+            "timeout": 30,
+            "is_available": True,
+            "is_custom": False,
+        },
+    }
+
+    with patch("utils.api_client.api_client.get", return_value=config):
+        at.run()
+
+        # Sauvegarder
+        save_btn = next(b for b in at.button if "Enregistrer" in b.label)
+        with patch("utils.api_client.api_client.delete") as mock_del:
+            mock_del.return_value = {
+                "status_code": 200,
+                "data": {
+                    "base_url": "http://127.0.0.1:11434",
+                    "model": "qwen3.5:2b",
+                    "is_available": True,
+                },
+            }
+            save_btn.click().run()
+            assert mock_del.called
+
+        # Tester la connectivité
+        test_btn = next(b for b in at.button if "Tester la connectivité" in b.label)
+        with patch("utils.api_client.api_client.post") as mock_test:
+            mock_test.return_value = {
+                "status_code": 200,
+                "data": {"success": True, "latency_ms": 15, "message": "OK"},
+            }
+            test_btn.click().run()
+            assert mock_test.called
+
+    assert not at.exception
+    assert any("modèle en ligne" in str(s.value) for s in at.success)

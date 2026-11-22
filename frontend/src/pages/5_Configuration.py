@@ -26,6 +26,8 @@ st.markdown("---")
 
 current_user = get_current_user()
 user_email = current_user.get("email", "votre compte")
+user_role = current_user.get("role", "utilisateur")
+is_admin = (user_role == "administrateur")
 
 # 1. Recuperation de la configuration active depuis le backend
 backend_config = {}
@@ -45,13 +47,18 @@ active_url = backend_config.get(
 active_timeout = int(backend_config.get("timeout", st.session_state.get("llm_timeout", 90)))
 is_custom_cfg = backend_config.get("is_custom", False)
 
-if is_custom_cfg:
+if is_admin:
+    st.caption(
+        "⚙️ **Mode Administrateur :** Vous configurez le modèle local souverain par défaut de l'organisation. "
+        "Les réglages s'appliqueront à l'ensemble des collaborateurs utilisant le modèle local."
+    )
+elif is_custom_cfg:
     st.info(
         f"👤 **Configuration d'inférence personnelle active pour votre compte** (`{user_email}`). Les modifications effectuées ci-dessous s'appliqueront exclusivement à vos caviardages."
     )
 else:
     st.caption(
-        f"🌐 **Configuration globale par défaut du système active.** Dès l'enregistrement, un profil propre à `{user_email}` sera créé sans impacter vos collègues."
+        f"🌐 **Modèle souverain d'organisation actif pour `{user_email}`.** Vous utilisez l'infrastructure locale gérée par les administrateurs."
     )
 
 col_prov, col_test = st.columns([3, 2])
@@ -80,97 +87,119 @@ with col_prov:
     )
     st.session_state["llm_provider"] = provider_choice
 
+    default_ollama_url = (
+        active_url.replace("localhost", "127.0.0.1")
+        if "11434" in active_url
+        else "http://127.0.0.1:11434"
+    )
+    raw_sys_model = backend_config.get("system_model") or backend_config.get("model") or "qwen3.5:2b"
+    default_ollama_model = (
+        "qwen3.5:2b"
+        if ("sspcloud" in raw_sys_model.lower() or "mistral-7b" in raw_sys_model.lower())
+        else raw_sys_model
+    )
+
     if provider_choice == "Ollama (local)":
-        st.info("Mode Local : L'inférence s'effectue sans aucune connexion sortante.")
-        # Privilégier 127.0.0.1 pour éviter la latence IPv6 de localhost sur Windows
-        default_ollama_url = (
-            active_url.replace("localhost", "127.0.0.1")
-            if "11434" in active_url
-            else "http://127.0.0.1:11434"
-        )
-        ollama_url = st.text_input(
-            "URL d'écoute Ollama :",
-            value=default_ollama_url,
-            help="Adresse du serveur Ollama local (ex: http://127.0.0.1:11434).",
-        )
+        if is_admin:
+            st.info("Mode Local : L'inférence s'effectue sans aucune connexion sortante.")
+            ollama_url = st.text_input(
+                "URL d'écoute Ollama :",
+                value=default_ollama_url,
+                help="Adresse du serveur Ollama local (ex: http://127.0.0.1:11434).",
+            )
 
-        col_m_title, col_m_refresh = st.columns([3, 1])
-        with col_m_title:
-            st.markdown("**Choix ou saisie du modèle Ollama :**")
-        with col_m_refresh:
-            if st.button(
-                "🔄 Actualiser", help="Scanner immédiatement les modèles installés dans Ollama"
-            ):
-                try:
-                    refresh_res = api_client.get(
-                        "/api/v1/config/llm", params={"base_url": ollama_url}
-                    )
-                    if refresh_res.get("status_code") == 200 and isinstance(
-                        refresh_res.get("data"), dict
-                    ):
-                        st.session_state["refreshed_models"] = refresh_res["data"].get(
-                            "installed_models", []
+            col_m_title, col_m_refresh = st.columns([3, 1])
+            with col_m_title:
+                st.markdown("**Choix ou saisie du modèle Ollama :**")
+            with col_m_refresh:
+                if st.button(
+                    "🔄 Actualiser", help="Scanner immédiatement les modèles installés dans Ollama"
+                ):
+                    try:
+                        refresh_res = api_client.get(
+                            "/api/v1/config/llm", params={"base_url": ollama_url}
                         )
-                        st.rerun()
+                        if refresh_res.get("status_code") == 200 and isinstance(
+                            refresh_res.get("data"), dict
+                        ):
+                            st.session_state["refreshed_models"] = refresh_res["data"].get(
+                                "installed_models", []
+                            )
+                            st.rerun()
+                    except Exception as exc:
+                        logger.debug(f"Erreur actualisation modèles : {exc}")
+
+            # Scan immédiat si aucun modèle n'était encore détecté pour cette URL locale
+            current_installed = st.session_state.get("refreshed_models", installed_models)
+            if not current_installed:
+                try:
+                    probe_res = api_client.get("/api/v1/config/llm", params={"base_url": ollama_url})
+                    if probe_res.get("status_code") == 200 and isinstance(probe_res.get("data"), dict):
+                        detected = probe_res["data"].get("installed_models", [])
+                        if detected:
+                            current_installed = detected
+                            st.session_state["refreshed_models"] = detected
                 except Exception as exc:
-                    logger.debug(f"Erreur actualisation modèles : {exc}")
+                    logger.debug(f"Impossible de scanner les modèles locaux : {exc}")
 
-        # Scan immédiat si aucun modèle n'était encore détecté pour cette URL locale
-        current_installed = st.session_state.get("refreshed_models", installed_models)
-        if not current_installed:
-            try:
-                probe_res = api_client.get("/api/v1/config/llm", params={"base_url": ollama_url})
-                if probe_res.get("status_code") == 200 and isinstance(probe_res.get("data"), dict):
-                    detected = probe_res["data"].get("installed_models", [])
-                    if detected:
-                        current_installed = detected
-                        st.session_state["refreshed_models"] = detected
-            except Exception as exc:
-                logger.debug(f"Impossible de scanner les modèles locaux : {exc}")
+            # Liste de modeles suggeres + modeles reellement installes dans Ollama
+            suggestions = ["qwen3.5:2b", "qwen2.5:latest", "llama3.2:latest", "mistral:latest"]
+            all_options = []
+            if current_installed:
+                all_options.extend([f"📦 {m} (Installe)" for m in current_installed])
+            for s in suggestions:
+                if s not in current_installed:
+                    all_options.append(f"⚡ {s}")
+            all_options.append("✍️ Saisie libre d'un autre modèle...")
 
-        # Liste de modeles suggeres + modeles reellement installes dans Ollama
-        suggestions = ["qwen3.5:2b", "qwen2.5:latest", "llama3.2:latest", "mistral:latest"]
-        all_options = []
-        if current_installed:
-            all_options.extend([f"📦 {m} (Installe)" for m in current_installed])
-        for s in suggestions:
-            if s not in current_installed:
-                all_options.append(f"⚡ {s}")
-        all_options.append("✍️ Saisie libre d'un autre modèle...")
+            def _clean_option(opt: str) -> str:
+                return opt.replace("📦 ", "").replace(" (Installe)", "").replace("⚡ ", "")
 
-        def _clean_option(opt: str) -> str:
-            return opt.replace("📦 ", "").replace(" (Installe)", "").replace("⚡ ", "")
+            default_idx = 0
+            for i, opt in enumerate(all_options):
+                if _clean_option(opt) == active_model:
+                    default_idx = i
+                    break
 
-        default_idx = 0
-        for i, opt in enumerate(all_options):
-            if _clean_option(opt) == active_model:
-                default_idx = i
-                break
+            selected_opt = st.selectbox(
+                "modèles détectés ou recommandés :",
+                all_options,
+                index=default_idx if all_options else None,
+                help="Sélectionnez un modèle ou choisissez 'Saisie libre' pour saisir n'importe quel tag Ollama.",
+            )
 
-        selected_opt = st.selectbox(
-            "modèles détectés ou recommandés :",
-            all_options,
-            index=default_idx if all_options else None,
-            help="Sélectionnez un modèle ou choisissez 'Saisie libre' pour saisir n'importe quel tag Ollama.",
-        )
+            if "Saisie libre" in selected_opt:
+                target_model = st.text_input(
+                    "Nom exact du modèle Ollama :",
+                    value=active_model,
+                    help="Exemple : qwen3.5:2b, qwen2.5:3b, llama3.2:1b, etc.",
+                ).strip()
+            else:
+                target_model = _clean_option(selected_opt)
+                # Champ de saisie pour ajustement fin ou confirmation
+                target_model = st.text_input(
+                    "Nom du modèle sélectionné :",
+                    value=target_model,
+                    help="Vous pouvez modifier ce nom directement pour cibler un autre tag.",
+                ).strip()
 
-        if "Saisie libre" in selected_opt:
-            target_model = st.text_input(
-                "Nom exact du modèle Ollama :",
-                value=active_model,
-                help="Exemple : qwen3.5:2b, qwen2.5:3b, llama3.2:1b, etc.",
-            ).strip()
+            api_key_val = None
+            target_url = ollama_url
         else:
-            target_model = _clean_option(selected_opt)
-            # Champ de saisie pour ajustement fin ou confirmation
-            target_model = st.text_input(
-                "Nom du modèle sélectionné :",
-                value=target_model,
-                help="Vous pouvez modifier ce nom directement pour cibler un autre tag.",
-            ).strip()
+            # Utilisateur et superviseur : affichage informatif et épuré uniquement
+            st.info(
+                "🏛️ **Modèle souverain de l'organisation (Local)**\n\n"
+                "L'inférence s'exécute directement sur l'infrastructure interne sécurisée de votre organisation, "
+                "sans aucune transmission de données vers des services tiers ou Internet.\n\n"
+                "La configuration technique du serveur et les modèles installés sont gérés de manière centralisée par les administrateurs."
+            )
+            with st.container(border=True):
+                st.markdown(f"**Modèle d'organisation assigné :** `{default_ollama_model}`")
+                st.caption("Infrastructure : Serveur local sécurisé (Ollama)")
 
-        api_key_val = None
-        target_url = ollama_url
+            target_url = default_ollama_url
+            target_model = default_ollama_model
+            api_key_val = None
 
     else:
         st.info("Mode Cloud souverain : Utilisation d'un service d'inférence distant sécurisé.")
@@ -247,15 +276,20 @@ with col_prov:
                 st.error(f"Échec de la réinitialisation : {res_del.get('data')}")
 
     if save_btn:
-        payload = {
-            "provider": provider_choice,
-            "base_url": target_url,
-            "model": target_model,
-            "timeout": float(timeout_val),
-            "api_key": api_key_val,
-        }
         with st.spinner("Enregistrement de la configuration dans le backend..."):
-            save_res = api_client.post("/api/v1/config/llm", json=payload)
+            if not is_admin and provider_choice == "Ollama (local)":
+                save_res = api_client.delete("/api/v1/config/llm")
+            else:
+                payload = {
+                    "provider": provider_choice,
+                    "base_url": target_url,
+                    "model": target_model,
+                    "timeout": float(timeout_val),
+                    "api_key": api_key_val,
+                    "is_global": is_admin,
+                }
+                save_res = api_client.post("/api/v1/config/llm", json=payload)
+
             if save_res.get("status_code") == 200:
                 st.session_state["llm_model"] = target_model
                 st.session_state["llm_base_url"] = target_url
@@ -270,11 +304,17 @@ with col_prov:
                 data = save_res.get("data", {})
                 is_avail = data.get("is_available", False)
                 if not is_avail and provider_choice == "Ollama (local)":
-                    st.warning(
-                        f"Le modèle `{target_model}` n'est pas encore telecharge dans votre Ollama local.\n\n"
-                        f"Pour le récuperer, ouvrez votre terminal et executez :\n\n"
-                        f"```powershell\nollama pull {target_model}\n```"
-                    )
+                    if is_admin:
+                        st.warning(
+                            f"Le modèle `{target_model}` n'est pas encore telecharge dans votre Ollama local.\n\n"
+                            f"Pour le récuperer, ouvrez votre terminal et executez :\n\n"
+                            f"```powershell\nollama pull {target_model}\n```"
+                        )
+                    else:
+                        st.warning(
+                            f"Le modèle `{target_model}` n'est pas encore opérationnel sur le serveur d'organisation. "
+                            "Contactez votre administrateur si le problème persiste."
+                        )
                 elif is_avail:
                     st.info(f"Le modèle `{target_model}` est pret et operationnel.")
             else:
@@ -287,7 +327,10 @@ with col_test:
     with st.container(border=True):
         st.write(f"**Fournisseur configuré :** `{provider_choice}`")
         st.write(f"**Modèle cible :** `{target_model}`")
-        st.write(f"**URL d'acces :** `{target_url}`")
+        if is_admin or provider_choice != "Ollama (local)":
+            st.write(f"**URL d'acces :** `{target_url}`")
+        else:
+            st.write("**Hébergement :** `Infrastructure locale de l'organisation`")
         st.write(f"**Timeout maximal :** `{timeout_val}s`")
 
         if st.button("Tester la connectivité LLM", use_container_width=True):

@@ -815,6 +815,11 @@ class LlmConfigRequest(BaseModel):
         description="Identifiant numérique de l'utilisateur cible (réservé aux administrateurs)",
         examples=[1],
     )
+    is_global: bool = Field(
+        default=False,
+        description="Si True et exécuté par un administrateur, met à jour la configuration globale du système",
+        examples=[False],
+    )
 
 
 class LlmConfigResponse(BaseModel):
@@ -829,6 +834,7 @@ class LlmConfigResponse(BaseModel):
     is_custom: bool = Field(default=False, description="Indique si la configuration est spécifique à l'utilisateur connecté")
     has_api_key: bool = Field(default=False, description="Indique si une clé API est configurée")
     api_key_masked: str | None = Field(default=None, description="Représentation masquée de la clé API")
+    system_model: str | None = Field(default=None, description="Modèle global par défaut du système")
 
 
 class LlmTestResponse(BaseModel):
@@ -910,8 +916,14 @@ async def update_llm_configuration(
     current_user=Depends(require_authenticated_user),
 ):
     """Met à jour dynamiquement le modèle LLM et ses paramètres de connexion."""
-    target_user_id = request.user_id if (current_user.role == "administrateur" and request.user_id is not None) else current_user.id_utilisateur
     is_admin = (current_user.role == "administrateur")
+    if is_admin and request.is_global:
+        target_user_id = None
+    elif is_admin and request.user_id is not None:
+        target_user_id = request.user_id
+    else:
+        target_user_id = current_user.id_utilisateur
+
     try:
         updated = await asyncio.to_thread(
             detection_service.configure_llm,
@@ -923,6 +935,12 @@ async def update_llm_configuration(
             user_id=target_user_id,
             is_admin=is_admin,
         )
+        if target_user_id is None and is_admin:
+            try:
+                detection_service.dao.delete_by_user_id(current_user.id_utilisateur)
+                detection_service.pool.invalidate(current_user.id_utilisateur)
+            except Exception:
+                pass
         return LlmConfigResponse(**updated)
     except ValueError as exc:
         raise HTTPException(

@@ -81,6 +81,48 @@ def test_multi_user_llm_isolation_and_security():
     assert get_a_after.json()["is_custom"] is True
 
 
+def test_admin_global_local_model_change_propagates_to_regular_users():
+    """Vérifie que la modification globale du modèle local par un admin se propage aux utilisateurs sur modèle local."""
+    token_admin = "token_admin_propag"
+    token_user = "token_user_propag"
+
+    UserService.register_session(token_admin, {
+        "access_token": token_admin,
+        "user_id": 1,
+        "email": "admin@anonymia.ensai.fr",
+        "role": "administrateur",
+    })
+    UserService.register_session(token_user, {
+        "access_token": token_user,
+        "user_id": 3,
+        "email": "user.standard@ensai.fr",
+        "role": "utilisateur",
+    })
+
+    # L'utilisateur consulte la config : il utilise le défaut système
+    get_user = client.get("/api/v1/config/llm", headers={"X-Auth-Token": token_user})
+    assert get_user.status_code == 200
+    assert get_user.json()["is_custom"] is False
+
+    # L'admin met à jour le modèle local au niveau global
+    admin_payload = {
+        "provider": "Ollama (local)",
+        "base_url": "http://127.0.0.1:11434/v1",
+        "model": "mistral-admin-global",
+        "timeout": 50.0,
+        "is_global": True,
+    }
+    res_admin = client.post("/api/v1/config/llm", json=admin_payload, headers={"X-Auth-Token": token_admin})
+    assert res_admin.status_code == 200
+    assert res_admin.json()["model"] == "mistral-admin-global"
+
+    # L'utilisateur consulte à nouveau : le nouveau modèle est immédiatement hérité sans intervention
+    get_user_after = client.get("/api/v1/config/llm", headers={"X-Auth-Token": token_user})
+    assert get_user_after.status_code == 200
+    assert get_user_after.json()["model"] == "mistral-admin-global"
+    assert get_user_after.json()["is_custom"] is False
+
+
 def test_anti_ssrf_rejection():
     token = "token_test_ssrf"
     UserService.register_session(token, {
