@@ -278,7 +278,7 @@ def test_caviardage_with_injection_alert_displays_warning_without_stopping():
         next(button for button in at.button if "Lancer le caviardage" in button.label).click().run()
 
     assert not at.exception
-    assert any("Sécurité Anti-Injection (F5)" in str(w.value) for w in at.warning)
+    assert any("Sécurité Anti-Injection" in str(w.value) for w in at.warning)
     assert any("Document caviarde avec succes" in str(s.value) for s in at.success)
 
 
@@ -478,4 +478,4 @@ def test_caviardage_shows_warning_when_judge_detects_manipulation():
 
     assert not at.exception
     assert at.success
-    assert any("Arbitrage Juge d'injection LLM (FO3)" in str(w.value) for w in at.warning)
+    assert any("Arbitrage de sécurité (Juge IA)" in str(w.value) for w in at.warning)

@@ -19,11 +19,10 @@ render_user_sidebar()
 # Acces reserve aux superviseurs et administrateurs
 check_authentication(allowed_roles=["superviseur", "administrateur"])
 
-st.title("Tracabilité & Audit des Traitements")
+st.title("Traçabilité & Registre d'Audit")
 st.markdown(
-    "Consultation des métadonnées d'exécution des caviardages. "
-    "**Politique de confidentialité :** Dans une optique de protection des données, Anonymia "
-    "ne stocke ni les documents originaux ni les données personnelles en base de données."
+    "Consultation des métadonnées d'exécution et du journal d'activité. "
+    "**Conformité & Confidentialité :** Anonymia ne conserve ni les documents originaux ni les données personnelles en base de données."
 )
 
 st.markdown("---")
@@ -182,15 +181,22 @@ else:
 
 st.markdown("---")
 
-# Graphiques de synthese (FO4)
 st.markdown("### Statistiques d'activité")
 
 col_metric1, col_metric2, col_metric3, col_metric4 = st.columns(4)
 with col_metric1:
-    st.metric("Documents traités", len(filtered_data))
+    st.metric(
+        "Documents traités",
+        len(filtered_data),
+        help="Nombre total de documents analysés sur la période sélectionnée.",
+    )
 with col_metric2:
     total_pii = sum(int(d.get("nb_pii", 0)) for d in filtered_data)
-    st.metric("Total PII neutralisées", total_pii)
+    st.metric(
+        "Total PII neutralisées",
+        total_pii,
+        help="Nombre total d'éléments sensibles (identifiants, contacts, coordonnées) caviardés.",
+    )
 with col_metric3:
     inj_prefilter_count = sum(
         1 for d in filtered_data
@@ -198,13 +204,21 @@ with col_metric3:
         or "prompt injection" in str(d.get("statut", "")).lower()
         or "injectionprefilter" in str(d.get("detecteurs", "")).lower()
     )
-    st.metric("Injections détectées (Préfiltre)", inj_prefilter_count)
+    st.metric(
+        "Injections détectées (Préfiltre)",
+        inj_prefilter_count,
+        help="Tentatives de détournement ou instructions cachées détectées par l'analyse syntaxique amont.",
+    )
 with col_metric4:
     inj_judge_count = sum(
         1 for d in filtered_data
         if "suspect" in str(d.get("verdict_juge", "")).lower()
     )
-    st.metric("Injections détectées (Juge IA)", inj_judge_count)
+    st.metric(
+        "Injections détectées (Juge IA)",
+        inj_judge_count,
+        help="Tentatives de manipulation identifiées par le modèle d'arbitrage de sécurité en tâche de fond.",
+    )
 
 total_inj_count = sum(
     1 for d in filtered_data

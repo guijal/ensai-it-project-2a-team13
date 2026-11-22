@@ -56,8 +56,8 @@ def test_app_renders_with_sspcloud():
         at.run()
 
     assert not at.exception
-    # Vérifier que le statut affiche bien SSPCloud
-    assert any("SSPCloud (API ENSAI)" in str(i.value) for i in at.info)
+    # Vérifier que le statut affiche bien Cloud souverain
+    assert any("Cloud souverain" in str(i.value) for i in at.info)
 
 
 def test_app_quick_access_buttons_exist():

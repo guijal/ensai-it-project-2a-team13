@@ -19,7 +19,7 @@ st.title("Configuration du fournisseur LLM")
 st.markdown(
     "Pour garantir la confidentialité des traitements et l'absence de fuite de données vers des tiers, "
     "Anonymia fonctionne exclusivement avec des infrastructures souveraines : "
-    "**Ollama en local** ou l'**API du modèle de votre choix**(l'utilisation d'un modèle externe exploitant vos données est fortement déconseillé)."
+    "**Ollama en local** ou un **Cloud souverain** (l'utilisation de modèles publics tiers exploitant vos données est déconseillée)."
 )
 
 st.markdown("---")
@@ -54,7 +54,7 @@ with col_prov:
     st.subheader("1. Fournisseur du modèle de langage")
 
     is_sspcloud_backend = "sspcloud" in active_url.lower() or "onyxia" in active_url.lower()
-    backend_provider = "SSPCloud (API ENSAI)" if is_sspcloud_backend else "Ollama (local)"
+    backend_provider = "Cloud souverain" if is_sspcloud_backend else "Ollama (local)"
 
     # Synchroniser le fournisseur actif avec celui renvoyé par le backend
     # si la session n'a pas encore été initialisée ou si l'URL backend a changé
@@ -64,10 +64,10 @@ with col_prov:
 
     current_provider = st.session_state.get("llm_provider", backend_provider)
     provider_choice = st.radio(
-        "Sélectionnez l'infrastructure d'infrence LLM :",
-        ["Ollama (local)", "SSPCloud (API ENSAI)"],
+        "Sélectionnez l'infrastructure d'inférence LLM :",
+        ["Ollama (local)", "Cloud souverain"],
         index=0 if current_provider == "Ollama (local)" else 1,
-        help="Ollama s'execute sur votre machine. Le SSPCloud utilise les clusters GPU de l'ecole.",
+        help="Ollama s'exécute sur votre machine. Le Cloud souverain utilise une infrastructure distante sécurisée.",
     )
     st.session_state["llm_provider"] = provider_choice
 
@@ -156,7 +156,7 @@ with col_prov:
         target_url = ollama_url
 
     else:
-        st.info("Mode SSPCloud : Utilisation du service d'inférence securise de la plateforme Onyxia.")
+        st.info("Mode Cloud souverain : Utilisation d'un service d'inférence distant sécurisé.")
         default_ssp_url = (
             active_url
             if ("sspcloud" in active_url.lower() or "onyxia" in active_url.lower())

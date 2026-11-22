@@ -68,8 +68,8 @@ def test_config_page_renders_with_sspcloud_backend():
 
     assert not at.exception
     radio = at.radio[0]
-    assert radio.value == "SSPCloud (API ENSAI)"
-    assert at.session_state["llm_provider"] == "SSPCloud (API ENSAI)"
+    assert radio.value == "Cloud souverain"
+    assert at.session_state["llm_provider"] == "Cloud souverain"
 
     # Vérifie que les champs textuels reprennent bien la config SSPCloud du backend
     text_values = [ti.value for ti in at.text_input]
@@ -117,7 +117,7 @@ def test_config_page_save_sspcloud():
 
     assert not at.exception
     assert at.success
-    assert at.session_state["llm_provider"] == "SSPCloud (API ENSAI)"
+    assert at.session_state["llm_provider"] == "Cloud souverain"
 
 
 def test_config_page_reset_button():

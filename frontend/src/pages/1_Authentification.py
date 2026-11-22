@@ -7,35 +7,6 @@ from utils.api_client import api_client
 from utils.auth_guard import get_current_user, is_authenticated, logout, render_user_sidebar
 from utils.log_init import get_page_logger
 
-# Variable d'environnement pour activer ou masquer le mode démonstration
-# DEMO_MODE désactivé par défaut en environnement standard (ER3-1)
-DEMO_MODE = os.getenv("DEMO_MODE", "false").lower() in ("true", "1", "yes")
-
-# Profils de test préconfigurés pour environnement de développement
-DEMO_ACCOUNTS = {
-    "utilisateur": {
-        "label": "Mode Utilisateur",
-        "email": "agent.redaction@ensai.fr",
-        "mdp": "Anonymia!Agent2026#Secure",
-        "role": "utilisateur",
-        "description": "Agent de rédaction (Anonymisation standard)",
-    },
-    "superviseur": {
-        "label": "Mode Superviseur",
-        "email": "superviseur.dpo@ensai.fr",
-        "mdp": "Anonymia!Super2026#Secure",
-        "role": "superviseur",
-        "description": "DPO / Superviseur (Accès aux audits globaux)",
-    },
-    "administrateur": {
-        "label": "Mode Administrateur",
-        "email": "admin@anonymia.ensai.fr",
-        "mdp": "Anonymia!Admin2026#Secure",
-        "role": "administrateur",
-        "description": "Administrateur technique (DAO et habilitations)",
-    },
-}
-
 st.set_page_config(
     page_title="Anonymia - Authentification",
     layout="centered",
@@ -57,7 +28,8 @@ if is_authenticated():
         )
         st.write(f"**Rôle :** `{current_user.get('role')}`")
     with col2:
-        st.write(f"**Organisation :** {current_user.get('organisation', 'ENSAI')}")
+        org_display = current_user.get('organisation') or "—"
+        st.write(f"**Organisation :** {org_display}")
         st.write(f"**Identifiant :** `{current_user.get('user_id')}`")
 
     with st.expander("🔒 Modifier mon mot de passe", expanded=False):
@@ -135,7 +107,7 @@ if is_system_uninitialized:
             adm_nom = st.text_input("Nom", placeholder="Dupont")
         with col_s2:
             adm_email = st.text_input("Adresse e-mail professionnelle (Admin)", placeholder="admin@mon-organisation.fr")
-            adm_org = st.text_input("Organisation / Administration", placeholder="ENSAI")
+            adm_org = st.text_input("Organisation / Entreprise", placeholder="Nom de l'organisation")
 
         adm_pass = st.text_input("Mot de passe administrateur", type="password", help="8 caractères minimum, avec au moins une lettre et un chiffre.")
         adm_pass_confirm = st.text_input("Confirmer le mot de passe", type="password")
@@ -181,19 +153,14 @@ if is_system_uninitialized:
                     st.error(f"Échec de l'initialisation : {err_detail or 'Erreur serveur.'}")
     st.stop()
 
-if DEMO_MODE:
-    tab_login, tab_register, tab_demo = st.tabs(
-        ["Connexion", "Création de compte", "Comptes de test (Démo)"]
-    )
-else:
-    tab_login, tab_register = st.tabs(
-        ["Connexion", "Création de compte"]
-    )
+tab_login, tab_register = st.tabs(
+    ["Connexion", "Création de compte"]
+)
 
 with tab_login:
     st.subheader("Connexion à Anonymia")
     with st.form("login_form"):
-        email = st.text_input("Adresse e-mail", placeholder="utilisateur@ensai.fr")
+        email = st.text_input("Adresse e-mail", placeholder="utilisateur@entreprise.fr")
         password = st.text_input("Mot de passe", type="password")
         submitted = st.form_submit_button("Se connecter", type="primary", use_container_width=True)
 
@@ -218,7 +185,7 @@ with tab_login:
                         "role": data.get("role", "utilisateur"),
                         "prenom": data.get("prenom", "Utilisateur"),
                         "nom": data.get("nom", "Anonymia"),
-                        "organisation": data.get("organisation", "ENSAI"),
+                        "organisation": data.get("organisation") or "—",
                     }
                     st.success("Connexion réussie !")
                     st.rerun()
@@ -241,9 +208,9 @@ with tab_register:
             reg_nom = st.text_input("Nom", placeholder="Dupont")
         with col_r2:
             reg_email = st.text_input(
-                "Adresse e-mail professionnelle", placeholder="jean.dupont@ensai.fr"
+                "Adresse e-mail professionnelle", placeholder="jean.dupont@entreprise.fr"
             )
-            reg_org = st.text_input("Organisation / Administration", placeholder="ENSAI")
+            reg_org = st.text_input("Organisation / Entreprise", placeholder="Nom de votre organisation")
 
         reg_pass = st.text_input("Mot de passe", type="password")
         reg_pass_confirm = st.text_input("Confirmer le mot de passe", type="password")
@@ -274,48 +241,3 @@ with tab_register:
                     st.error(
                         f"Echec de la création de compte : {err_msg or 'Erreur lors de l\'inscription.'}"
                     )
-
-if DEMO_MODE:
-    with tab_demo:
-        st.subheader("Connexion rapide aux comptes de test (Démo)")
-        st.caption(
-            "Ces profils préconfigurés utilisent les comptes réels de la base de données (`pop_db.sql`). "
-            "L'authentification s'effectue réellement auprès de l'API backend."
-        )
-        col_d1, col_d2, col_d3 = st.columns(3)
-
-        for col, (role_key, acc) in zip([col_d1, col_d2, col_d3], DEMO_ACCOUNTS.items(), strict=True):
-            with col:
-                st.markdown(f"**{acc['label']}**")
-                st.caption(acc["description"])
-                st.caption(f"Identifiant : `{acc['email']}`")
-                if st.button(
-                    f"Connexion {acc['role'].capitalize()}",
-                    key=f"demo_login_btn_{role_key}",
-                    use_container_width=True,
-                ):
-                    logger.info(f"Tentative de connexion démo initiée ({acc['label']})")
-                    demo_resp = api_client.post(
-                        "/auth/login",
-                        json={"email": acc["email"], "password": acc["mdp"]},
-                    )
-                    if demo_resp.get("status_code") == 200 and isinstance(demo_resp.get("data"), dict):
-                        d_data = demo_resp.get("data")
-                        st.session_state.clear()
-                        st.session_state["access_token"] = d_data.get("access_token", "token_demo")
-                        st.session_state["user_role"] = d_data.get("role", acc["role"])
-                        st.session_state["current_user"] = {
-                            "user_id": d_data.get("user_id"),
-                            "email": d_data.get("email", acc["email"]),
-                            "role": d_data.get("role", acc["role"]),
-                            "prenom": d_data.get("prenom"),
-                            "nom": d_data.get("nom"),
-                            "organisation": d_data.get("organisation"),
-                        }
-                        st.success(f"Connecte avec succes en tant que {acc['role']} !")
-                        st.rerun()
-                    else:
-                        d_err = demo_resp.get("data")
-                        if isinstance(d_err, dict):
-                            d_err = d_err.get("detail", str(d_err))
-                        st.error(f"Echec de la connexion demo : {d_err or 'Serveur indisponible'}")

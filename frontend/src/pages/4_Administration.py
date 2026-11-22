@@ -2,7 +2,7 @@ import pandas as pd
 import streamlit as st
 
 from utils.api_client import api_client
-from utils.auth_guard import check_authentication, render_user_sidebar
+from utils.auth_guard import check_authentication, get_current_user, render_user_sidebar
 from utils.log_init import get_page_logger
 
 st.set_page_config(
@@ -18,8 +18,8 @@ check_authentication(allowed_roles=["administrateur"])
 
 st.title("Administration & Gestion de la Base de Données")
 st.markdown(
-    "Supervision des comptes utilisateurs, consultation directe des tables de la base PostgreSQL "
-    "via le DAO et administration des habilitations."
+    "Supervision des comptes collaborateurs, consultation des tables d'audit "
+    "et administration du moteur de base de données."
 )
 
 st.markdown("---")
@@ -177,12 +177,14 @@ with tab_database:
 
 with tab_create:
     st.subheader("Créer un compte habilité")
+    cur_admin = get_current_user()
+    admin_org = cur_admin.get("organisation") or "Organisation"
     with st.form("admin_create_user_form"):
         c1, c2 = st.columns(2)
         with c1:
-            new_prenom = st.text_input("Prenom")
-            new_nom = st.text_input("Nom")
-            new_email = st.text_input("Adresse e-mail")
+            new_prenom = st.text_input("Prenom", placeholder="Jean")
+            new_nom = st.text_input("Nom", placeholder="Dupont")
+            new_email = st.text_input("Adresse e-mail", placeholder="jean.dupont@entreprise.fr")
         with c2:
             new_role_create = st.selectbox(
                 "Rôle assigné", ["utilisateur", "superviseur", "administrateur"]
@@ -194,14 +196,14 @@ with tab_create:
             if not new_email or not temp_password:
                 st.error("Email et mot de passe temporaire sont obligatoires.")
             else:
-                # Appel API pour persistance dans la base de donnees via le DAO
+                # Appel API pour persistance dans la base de données
                 reg_payload = {
                     "email": new_email,
                     "mdp_hash": temp_password,
                     "prenom": new_prenom,
                     "nom": new_nom,
                     "role": new_role_create,
-                    "organisation": "ENSAI",
+                    "organisation": admin_org,
                 }
                 reg_res = api_client.post("/admin/users", json=reg_payload)
                 if reg_res.get("status_code") in (200, 201):
