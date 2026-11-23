@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Any, Literal
 
 import psycopg2
-from psycopg2.extras import RealDictCursor
 from pydantic import BaseModel, Field, field_validator
 
 from src.business_object.user import User
@@ -219,8 +218,8 @@ class DbConfigService:
         try:
             fd = os.open(str(target_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
             os.close(fd)
-        except FileExistsError:
-            raise ValueError(f"Le fichier '{target_path.name}' existe déjà.")
+        except FileExistsError as exc:
+            raise ValueError(f"Le fichier '{target_path.name}' existe déjà.") from exc
         except Exception as exc:
             raise RuntimeError(f"Impossible de créer le fichier '{target_path.name}' : {exc}") from exc
 

@@ -4,8 +4,8 @@ import dotenv
 
 
 def load_environment_variables():
-    """Loads environment variables from the .env file."""
-    succes = dotenv.load_dotenv(override=True)
+    """Loads environment variables from the .env file (preserves existing env vars)."""
+    succes = dotenv.load_dotenv(override=False)
     logging.info(f"Load environment variables: {'SUCCES' if succes else 'FAIL'}")
 
 

@@ -789,7 +789,7 @@ def test_admin_db_engine_sqlite_list_and_create_flow():
 
         mock_create_res = {"status_code": 201, "data": {"filename": "dev_test.db", "created": True}}
         with patch("utils.api_client.api_client.post", return_value=mock_create_res) as mock_post, \
-             patch("streamlit.rerun") as mock_rerun:
+             patch("streamlit.rerun"):
             create_btn = next(b for b in at.button if "Créer la base" in b.label)
             create_btn.click().run()
 

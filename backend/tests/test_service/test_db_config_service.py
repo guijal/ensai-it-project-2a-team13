@@ -6,17 +6,16 @@ from unittest.mock import MagicMock, patch
 import psycopg2
 import pytest
 from pydantic import ValidationError
-
 from src.business_object.user import User
 from src.dao.db_connection import DBConnection, validate_db_host
 from src.dao.sqlite_adapter import SQLiteConnectionAdapter
 from src.service.db_config_service import (
-    CHUNK_SIZE,
     DATA_DIR,
     DbConfigService,
     DbTargetConfig,
     resolve_safe_sqlite_path,
 )
+
 from utils.security import hash_password
 
 

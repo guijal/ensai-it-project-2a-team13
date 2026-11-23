@@ -613,6 +613,7 @@ def test_gen_3_global_timeout_falls_back_to_degraded_mode(monkeypatch):
 def test_api_sanitize_stream_success():
     """Vérifie que la route /api/v1/sanitize/stream émet les événements NDJSON attendus."""
     import json
+
     from fastapi.testclient import TestClient
     from src.main import app
 

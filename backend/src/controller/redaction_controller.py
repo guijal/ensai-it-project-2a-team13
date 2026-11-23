@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from src.business_object.document import Document, RedactionContext
 from src.controller.dependencies import require_authenticated_user
 from src.service.audit_service import AuditService
-from src.service.detection_service import DetectionService
+from src.service.detection_service import DetectionOutcome, DetectionService
 from src.service.llm.injection_prefilter import InjectionPrefilter
 from src.service.llm.llm_direct_redactor import LlmDirectRedactor
 from src.service.llm.llm_judge import LlmJudge
@@ -345,7 +345,6 @@ async def sanitize_document(request: SanitizeRequest, current_user=Depends(requi
             request.filename,
         )
         regex_entities = await asyncio.to_thread(detection_service.regex_detector.detect, text)
-        from src.service.detection_service import DetectionOutcome
         outcome = DetectionOutcome(
             entities=regex_entities,
             detectors_used=[detection_service.regex_detector.name],

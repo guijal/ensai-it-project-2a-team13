@@ -178,12 +178,33 @@ uv run --project frontend pytest frontend/tests
 python scripts/update_readme_tests.py --run --clean
 ```
 
+### Multi-Process Dual-Frontend System Test (Isolated Architecture Validation)
+
+An automated, isolated, and reproducible system test verifies the complete client-server architecture with concurrent real processes:
+- **1 Centralized Backend** (FastAPI / Uvicorn on dynamic port).
+- **2 Distinct Real Frontends** (Streamlit on separate dynamic ports: `PORT_ADMIN` and `PORT_USER`).
+- **Isolated SQLite Sandbox**: generated in an ephemeral temporary directory, leaving `data/anonymia.db` completely untouched.
+- **Dynamic Onboarding via Setup Wizard**: initializes the first administrator dynamically (`admin.systeme@entreprise.fr`) then creates the user account (`collaborateur.redaction@entreprise.fr`), ensuring zero hardcoded credentials.
+- **5 Multi-Threaded Concurrent Phases**:
+  1. Dynamic Setup Wizard onboarding & credential provisioning.
+  2. Concurrent document redaction (User) & real-time audit log surveillance (Admin).
+  3. Global local LLM reconfiguration (Admin) with non-blocking concurrent redaction (User).
+  4. RBAC privilege segregation check (100% rejection on unauthorized user calls, 100% success for admin).
+  5. Simultaneous HTTP responsiveness probes on both Streamlit frontend servers.
+- **Strictly Offline & Zero LLM Dependency**: uses regex-based redaction and config endpoints, requiring no Ollama or cloud LLM inference.
+- **Clean Teardown**: automatically terminates all process trees (`taskkill` / `SIGTERM`) and deletes the temporary sandbox.
+
+To run this dedicated system test independently from the unit test suite:
+```bash
+python scripts/test_dual_frontend_system.py
+```
+
 Pipeline status can be viewed in the **Actions** tab of the GitHub repository. On every *push* to the main branch, the pipeline executes the full test suite and automatically updates the tables below.
 
 <!-- TESTS_REPORT_START -->
 ## Test Execution and Coverage Report
 
-> *Last automated update: **2026-11-23 at 00:47**.*
+> *Last automated update: **2026-11-23 at 14:42**.*
 
 ### 1. Summary by Directory
 
@@ -308,12 +329,12 @@ Pipeline status can be viewed in the **Actions** tab of the GitHub repository. O
 | `src/pages/3_Historique_Audit.py` | — | — | — | — | — | **95%** |
 | `src/pages/4_Administration.py` | — | — | — | — | — | **90%** |
 | `src/pages/5_Configuration.py` | — | — | — | — | — | **90%** |
-| `src/utils/api_client.py` | — | — | — | — | — | **68%** |
+| `src/utils/api_client.py` | — | — | — | — | — | **65%** |
 | `src/utils/auth_guard.py` | — | — | — | — | — | **91%** |
 | `src/utils/env_variables.py` | — | — | — | — | — | **100%** |
 | `src/utils/log_init.py` | — | — | — | — | — | **100%** |
 | **📁 frontend/tests** | | | | | | |
-| `test_api_client.py` | 11 | 11 | 0 | 0 | 100% | 68% (`api_client.py`) |
+| `test_api_client.py` | 11 | 11 | 0 | 0 | 100% | 65% (`api_client.py`) |
 | `test_app.py` | 9 | 9 | 0 | 0 | 100% | 96% (`app.py`) |
 | `test_auth_guard.py` | 11 | 11 | 0 | 0 | 100% | 91% (`auth_guard.py`) |
 | `test_caviardage_detector_highlight.py` | 4 | 4 | 0 | 0 | 100% | — |
