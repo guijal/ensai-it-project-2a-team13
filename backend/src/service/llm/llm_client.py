@@ -209,6 +209,8 @@ class LlmClient:
             "options": {"num_ctx": 8192, "num_predict": 8192},
             "stream": False,
         }
+        if "sspcloud" in self._base_url or "qwen3" in self._model.lower():
+            payload["reasoning_effort"] = "none"
         if json_schema is not None:
             payload["response_format"] = {
                 "type": "json_schema",
@@ -217,9 +219,9 @@ class LlmClient:
         try:
             response = self._post_with_retries(payload)
         except LlmResponseError as exc:
-            # Repli sur json_object si le serveur d'inférence ne supporte pas json_schema strict (INJ-4)
+            # Repli si le serveur d'inférence rejette reasoning_effort ou json_schema strict (HTTP 400, INJ-4)
             if json_schema is not None and "HTTP 400" in str(exc):
-                payload_fallback = dict(payload)
+                payload_fallback = {k: v for k, v in payload.items() if k != "reasoning_effort"}
                 payload_fallback["response_format"] = {"type": "json_object"}
                 response = self._post_with_retries(payload_fallback)
             else:

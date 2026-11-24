@@ -53,8 +53,9 @@ from benchmarks.scorer import BenchmarkScorer
 from src.business_object.pii_type import PiiType
 from src.dao.user_llm_config_dao import UserLlmConfigDao
 from src.service.detection_service import DetectionService
+from src.service.llm.llm_client import LlmClient
 from src.service.ner_detector import NerDetector
-from src.utils.crypto_utils import decrypt_secret, mask_secret
+from src.utils.crypto_utils import mask_secret
 
 logging.basicConfig(
     level=logging.INFO,
@@ -64,11 +65,23 @@ logging.basicConfig(
 logger = logging.getLogger("run_benchmark")
 
 
-def fetch_local_ollama_models(base_url: str = "http://127.0.0.1:11434") -> list[str]:
-    """Interroge l'API Ollama locale pour lister les modèles installés."""
+def fetch_local_ollama_models(
+    base_url: str = "http://localhost:11434/v1",
+    api_key: str | None = None,
+) -> list[str]:
+    """Interroge l'API LLM (SSPCloud ou Ollama) pour lister les modèles disponibles."""
     try:
-        url = f"{base_url.rstrip('/')}/api/tags"
-        resp = requests.get(url, timeout=2.0)
+        models = LlmClient(base_url=base_url, api_key=api_key).list_models()
+        if models:
+            return models
+    except Exception as exc:
+        logger.debug("Impossible de lister les modèles via /models sur %s : %s", base_url, exc)
+
+    try:
+        root_url = base_url.rstrip("/")
+        if root_url.endswith("/v1"):
+            root_url = root_url[:-3]
+        resp = requests.get(f"{root_url}/api/tags", timeout=2.0)
         if resp.status_code == 200:
             data = resp.json()
             return [m["name"] for m in data.get("models", []) if "name" in m]
@@ -198,6 +211,7 @@ def print_per_type_table(res_partial: dict, label: str = "Défaut"):
 def resolve_models_to_test(
     args: argparse.Namespace,
     default_model: str,
+    eval_method: str = "hybrid",
 ) -> tuple[list[str], str, float, str | None]:
     """
     Détermine la liste des modèles à évaluer, l'URL, le timeout et la clé API
@@ -212,15 +226,14 @@ def resolve_models_to_test(
         logger.info(f"Chargement de la configuration utilisateur (user_id={args.user_id})...")
         user_config = UserLlmConfigDao().get_by_user_id(args.user_id)
         if user_config:
-            base_url = user_config.url_api
-            timeout = user_config.timeout_secondes
-            if user_config.cle_api_chiffree:
-                api_key = decrypt_secret(user_config.cle_api_chiffree)
-            model_to_use = user_config.modele
+            base_url = user_config.base_url
+            timeout = user_config.timeout
+            api_key = user_config.api_key
+            model_to_use = user_config.model
             masked_key = mask_secret(api_key) if api_key else "Aucune"
             logger.info(
                 f"Configuration utilisateur chargée : Modèle='{model_to_use}', "
-                f"Fournisseur='{user_config.fournisseur}', Clé={masked_key}, Timeout={timeout}s"
+                f"Fournisseur='{user_config.provider}', Clé={masked_key}, Timeout={timeout}s"
             )
             return [model_to_use], base_url, timeout, api_key
         else:
@@ -234,11 +247,11 @@ def resolve_models_to_test(
         return args.models, base_url, timeout, api_key
 
     if args.compare_all_local:
-        installed = fetch_local_ollama_models(base_url)
+        installed = fetch_local_ollama_models(base_url, api_key=api_key)
         if installed:
-            logger.info(f"Mode comparaison de tous les modèles locaux : {', '.join(installed)}")
+            logger.info(f"Mode comparaison de tous les modèles disponibles : {', '.join(installed)}")
             return installed, base_url, timeout, api_key
-        logger.warning("Aucun modèle local détecté pour --compare-all-local. Utilisation du modèle par défaut.")
+        logger.warning("Aucun modèle détecté pour --compare-all-local. Utilisation du modèle par défaut.")
         return [default_model], base_url, timeout, api_key
 
     # Si l'utilisateur a passé explicitement --model en CLI
@@ -246,20 +259,21 @@ def resolve_models_to_test(
         return [args.model], base_url, timeout, api_key
 
     # 3. Menu interactif en console si TTY
-    if args.method == "hybrid" and sys.stdin.isatty():
-        installed = fetch_local_ollama_models(base_url)
+    if eval_method in ("hybrid", "llm") and sys.stdin.isatty():
+        installed = fetch_local_ollama_models(base_url, api_key=api_key)
+        provider_label = "Ollama (local)" if ("localhost" in base_url or "127.0.0.1" in base_url) else "SSPCloud (vLLM)"
         print("\n" + "=" * 65)
         print("          SÉLECTION DU MODÈLE LLM POUR LE BENCHMARK")
         print("=" * 65)
-        print(f"Fournisseur détecté : Ollama ({base_url})")
+        print(f"Fournisseur détecté : {provider_label} ({base_url})")
         if installed:
-            print("Modèles disponibles localement :")
+            print("Modèles disponibles :")
             for i, m in enumerate(installed, start=1):
                 print(f"  [{i}] {m}")
             compare_opt = len(installed) + 1
             from_ui_opt = len(installed) + 2
             custom_opt = len(installed) + 3
-            print(f"  [{compare_opt}] Comparer TOUS ces modèles locaux (Multi-modèles)")
+            print(f"  [{compare_opt}] Comparer TOUS ces modèles (Multi-modèles)")
             print(f"  [{from_ui_opt}] Utiliser ma configuration du frontend (--from-ui)")
             print(f"  [{custom_opt}] Saisie manuelle d'un autre modèle")
             print("-" * 65)
@@ -275,14 +289,14 @@ def resolve_models_to_test(
                     return installed, base_url, timeout, api_key
                 elif c_idx == from_ui_opt:
                     args.from_ui = True
-                    return resolve_models_to_test(args, default_model)
+                    return resolve_models_to_test(args, default_model, eval_method=eval_method)
                 elif c_idx == custom_opt:
                     name = input("Entrez le nom du modèle : ").strip()
                     return [name or default_model], base_url, timeout, api_key
             except ValueError:
                 pass
         else:
-            print("Aucun modèle détecté sur l'instance locale Ollama.")
+            print(f"Aucun modèle détecté sur {provider_label}.")
             custom_name = input(f"Nom du modèle à évaluer (défaut: {default_model}) : ").strip()
             return [custom_name or default_model], base_url, timeout, api_key
 
@@ -315,8 +329,8 @@ def main():
         help="Limiter l'évaluation aux N premiers documents",
     )
 
-    default_base_url = os.getenv("LLM_BASE_URL", "http://127.0.0.1:11434")
-    default_model = os.getenv("LLM_MODEL", "qwen3.5:2b")
+    default_base_url = os.getenv("LLM_BASE_URL", "http://localhost:11434/v1")
+    default_model = os.getenv("LLM_MODEL", "gemma4:e4b")
     default_api_key = os.getenv("LLM_API_KEY", None)
     default_timeout = float(os.getenv("LLM_TIMEOUT", "180.0"))
 
@@ -468,7 +482,9 @@ def main():
 
     else:
         # Résolution des modèles à tester
-        models_to_test, base_url, timeout, api_key = resolve_models_to_test(args, default_model)
+        models_to_test, base_url, timeout, api_key = resolve_models_to_test(
+            args, default_model, eval_method=eval_method
+        )
 
         # Baseline Regex systématique pour la comparaison
         logger.info("Exécution de la Baseline Regex comme référence...")
@@ -498,7 +514,7 @@ def main():
             llm_cfg = detection_service.configure_llm(
                 base_url=base_url,
                 model=model_name,
-                timeout=timeout,
+                timeout=min(timeout, 600.0),
                 api_key=api_key,
             )
 

@@ -77,3 +77,41 @@ def test_scorer_partial_overlap():
     assert res_partial["global"]["fp"] == 0
     assert res_partial["global"]["fn"] == 0
     assert res_partial["global"]["f1"] == 1.0
+
+
+def test_resolve_models_from_ui(monkeypatch):
+    import argparse
+    from unittest.mock import MagicMock
+    from src.business_object.user_llm_config import UserLlmConfig
+    from benchmarks import run_redact_benchmark
+
+    mock_cfg = UserLlmConfig(
+        id_utilisateur=1,
+        provider="SSPCloud (vLLM)",
+        base_url="https://llm.lab.sspcloud.fr/api",
+        model="qwen3-8-27b",
+        timeout=120.0,
+        api_key="secret-token",
+    )
+    mock_dao = MagicMock()
+    mock_dao.get_by_user_id.return_value = mock_cfg
+    monkeypatch.setattr(run_redact_benchmark, "UserLlmConfigDao", lambda: mock_dao)
+
+    args = argparse.Namespace(
+        from_ui=True,
+        user_id=1,
+        base_url="http://localhost:11434/v1",
+        timeout=60.0,
+        api_key=None,
+        models=None,
+        compare_all_local=False,
+        model_explicitly_set=False,
+        model="gemma4:e4b",
+    )
+    models, base_url, timeout, api_key = run_redact_benchmark.resolve_models_to_test(
+        args, "gemma4:e4b", eval_method="hybrid"
+    )
+    assert models == ["qwen3-8-27b"]
+    assert base_url == "https://llm.lab.sspcloud.fr/api"
+    assert timeout == 120.0
+    assert api_key == "secret-token"

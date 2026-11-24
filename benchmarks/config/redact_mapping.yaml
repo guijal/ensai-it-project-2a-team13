@@ -87,3 +87,4 @@ unsupported_in_redact:
   - "PLAQUE_IMMATRICULATION"
   - "NUMERO_ETUDIANT"
   - "CARTE_IDENTITE"
+  - "AUTRE_IDENTIFIANT"

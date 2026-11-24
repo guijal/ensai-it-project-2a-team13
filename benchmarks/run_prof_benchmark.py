@@ -348,8 +348,8 @@ def main():
         default=None,
         help="Limiter l'évaluation aux N premiers documents",
     )
-    default_base_url = os.getenv("LLM_BASE_URL", "http://127.0.0.1:11434")
-    default_model = os.getenv("LLM_MODEL", "qwen3.5:2b")
+    default_base_url = os.getenv("LLM_BASE_URL", "http://localhost:11434/v1")
+    default_model = os.getenv("LLM_MODEL", "gemma4:e4b")
     default_api_key = os.getenv("LLM_API_KEY", None)
     default_timeout = float(os.getenv("LLM_TIMEOUT", "180.0"))
 
@@ -442,12 +442,19 @@ def main():
     ner_detector = NerDetector()
     ds = DetectionService(ner_detector=ner_detector)
     if eval_method in ("hybrid", "llm"):
-        ds.configure_llm(
+        llm_cfg = ds.configure_llm(
             base_url=args.base_url,
             model=args.model,
             timeout=min(args.timeout, 600.0),
             api_key=args.api_key,
         )
+        if not llm_cfg.get("is_available"):
+            installed = llm_cfg.get("installed_models", [])
+            logger.warning(
+                f"[ATTENTION] Le modèle '{args.model}' n'est pas joignable ou absent sur {args.base_url}.\n"
+                f"Modèles détectés : {', '.join(installed) if installed else 'Aucun'}.\n"
+                "Bascule en mode dégradé (Regex + NER) prévisible pour ce run."
+            )
     t_start = time.time()
     pred_docs, latencies, degraded_count = run_anonymia_detection(
         gold_docs, method=eval_method, detection_service=ds

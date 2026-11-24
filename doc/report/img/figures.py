@@ -511,6 +511,110 @@ def schema_bdd():
     save(fig, "schema_bdd")
 
 
+def pyramide_tests():
+    W, H = 15.5, 7.2
+    fig, ax = new_fig(W, H)
+
+    # 1. Sommet (Triangle) : Tests E2E (Jaune / Orange pastel)
+    top_poly = [(5.6, 6.7), (7.3, 4.8), (3.9, 4.8)]
+    ax.add_patch(Polygon(top_poly, closed=True, fc=ORANGE, ec=LINE, lw=0.9))
+    text(ax, 5.6, 5.75, "Tests E2E", weight="bold", size=7.8)
+    text(ax, 5.6, 5.35, "Bout en bout", size=7.0, weight="bold")
+    text(ax, 5.6, 5.02, "Parcours agent complet", size=6.2, style="italic")
+
+    # 2. Milieu (Trapèze) : Tests Intégration & API (Vert pastel)
+    mid_poly = [(3.8, 4.65), (7.4, 4.65), (8.15, 2.85), (3.05, 2.85)]
+    ax.add_patch(Polygon(mid_poly, closed=True, fc=GREEN, ec=LINE, lw=0.9))
+    text(ax, 5.6, 4.05, "Tests d'intégration & API (FastAPI TestClient)", weight="bold", size=7.6)
+    text(ax, 5.6, 3.55, "Assemblage contrôleurs, services, DAO et base SQLite/PostgreSQL", size=6.8)
+    text(ax, 5.6, 3.12, "Contrôle d'accès par rôle, codes HTTP et intégrité de session", size=6.3, style="italic")
+
+    # 3. Base (Grand Trapèze) : Tests Unitaires (Bleu pastel)
+    base_poly = [(2.95, 2.7), (8.25, 2.7), (9.05, 0.6), (2.15, 0.6)]
+    ax.add_patch(Polygon(base_poly, closed=True, fc=BLUE, ec=LINE, lw=0.9))
+    text(ax, 5.6, 2.05, "Tests unitaires isolés & déterministes (pytest)", weight="bold", size=8.0)
+    text(ax, 5.6, 1.55, "693 tests (577 back + 116 front) : Regex, clés, préfiltre, RBAC", size=6.6)
+    text(ax, 5.6, 1.15, "Doublures (mocks) pour LLM et spaCy : étanchéité face aux hallucinations", size=6.5)
+    text(ax, 5.6, 0.80, "Validation systématique des cas limites et de non-régression", size=6.2, style="italic")
+
+    # 4. Bloc latéral : Benchmarks empiriques hors-code
+    bx, by, bw, bh = 10.3, 1.8, 4.8, 3.2
+    box(ax, bx, by, bw, bh, fill=GREY, edge=LINE, lw=0.8, ls="--", rounded=True)
+    text(ax, bx + bw / 2, by + bh - 0.5, "Benchmarks empiriques", weight="bold", size=7.8)
+    text(ax, bx + bw / 2, by + bh - 0.95, "(Évaluation hors-code)", size=6.8, style="italic")
+    text(ax, bx + bw / 2, by + 1.65, "Corpus enseignant (68 docs)", size=6.8)
+    text(ax, bx + bw / 2, by + 1.25, "Corpus synthétique REDACT", size=6.8)
+    text(ax, bx + bw / 2, by + 0.85, "Mesures réelles : Rappel, F1, F2", size=6.5, weight="bold")
+    text(ax, bx + bw / 2, by + 0.45, "Vérité terrain non biaisée", size=6.2, style="italic")
+
+    # Flèche de liaison en pointillés vers la pyramide
+    arrow(ax, [(bx, by + bh / 2), (8.6, by + bh / 2)], head="->", ls="--", lw=0.8, color=LINE,
+          label="Validation\nexterne", label_pos=0.5, label_dy=0.35)
+
+    save(fig, "pyramide_tests")
+
+
+def ihm_apercu():
+    """Schéma fonctionnel de l'interface web Streamlit (5 pages, vue Caviardage & Admin)."""
+    W, H = 17.0, 6.2
+    fig, ax = new_fig(W, H)
+
+    # Fenêtre gauche : Page 2_Caviardage.py
+    box(ax, 0.1, 0.2, 10.6, 5.8, fill="white", edge=LINE, lw=0.9, rounded=True)
+    box(ax, 0.1, 5.45, 10.6, 0.55, fill=BLUE, edge=LINE, lw=0.8, rounded=False)
+    text(ax, 5.4, 5.72, "Interface Streamlit — Page Caviardage bimodal (2_Caviardage.py)", weight="bold", size=7.8)
+
+    # Sidebar
+    box(ax, 0.25, 0.35, 2.55, 4.95, fill=GREY, edge=LINE, lw=0.6)
+    text(ax, 1.52, 5.0, "Navigation RBAC", weight="bold", size=7.2)
+    pages = ["1. Authentification", "2. Caviardage (actif)", "3. Historique Audit", "4. Administration", "5. Configuration IA"]
+    for i, p in enumerate(pages):
+        fc = BLUE if i == 1 else "white"
+        box(ax, 0.38, 4.35 - i * 0.62, 2.28, 0.48, fill=fc, edge=LINE, lw=0.5)
+        text(ax, 1.52, 4.59 - i * 0.62, p, size=6.5, weight="bold" if i == 1 else "normal")
+    text(ax, 1.52, 1.15, "AuthGuard :", weight="bold", size=6.6)
+    text(ax, 1.52, 0.78, "Vérifie rôle & session\navant affichage", size=6.2, style="italic")
+
+    # Zone principale Caviardage
+    box(ax, 3.0, 4.55, 7.5, 0.75, fill=ORANGE, edge=LINE, lw=0.6)
+    text(ax, 6.75, 4.92, "Contrôles : Méthode (Hybride / LLM / NER / Regex / Direct)\n+ Upload .txt ou saisie + Bouton « Caviarder » (streaming NDJSON)", size=6.6)
+
+    box(ax, 3.0, 3.75, 7.5, 0.65, fill=RED, edge=LINE, lw=0.6)
+    text(ax, 6.75, 4.07, "Bandeau sécurité : Alerte Juge LLM (FO3) / Mode dégradé / k-anonymat", size=6.6, weight="bold")
+
+    # Colonnes Avant / Après
+    box(ax, 3.0, 1.15, 3.6, 2.45, fill=GREY, edge=LINE, lw=0.6)
+    text(ax, 4.8, 3.35, "Texte source", weight="bold", size=7.0)
+    text(ax, 4.8, 2.25, "« Mme Claire Leroy,\n06 12 34 56 78,\nhabite à Rennes... »", size=6.5)
+
+    box(ax, 6.9, 1.15, 3.6, 2.45, fill=GREEN, edge=LINE, lw=0.6)
+    text(ax, 8.7, 3.35, "Résultat bimodal", weight="bold", size=7.0)
+    text(ax, 8.7, 2.75, "Radio : [Masqué | Pseudo]", size=6.3, style="italic")
+    text(ax, 8.7, 1.95, "« Mme [PRENOM_1] [NOM_1],\n[TELEPHONE_1]... »\n(bascule instantanée)", size=6.4)
+
+    box(ax, 3.0, 0.35, 7.5, 0.65, fill=BLUE, edge=LINE, lw=0.6)
+    text(ax, 6.75, 0.67, "Export direct (.txt) + Empreinte SHA-256 + Compteur de PII détectées", size=6.6)
+
+    # Fenêtre droite : Page 4_Administration.py & 3_Historique_Audit.py
+    box(ax, 11.1, 0.2, 5.8, 5.8, fill="white", edge=LINE, lw=0.9, rounded=True)
+    box(ax, 11.1, 5.45, 5.8, 0.55, fill=ORANGE, edge=LINE, lw=0.8, rounded=False)
+    text(ax, 14.0, 5.72, "Console Admin & Audit (RBAC)", weight="bold", size=7.6)
+
+    box(ax, 11.3, 4.0, 5.4, 1.3, fill=GREY, edge=LINE, lw=0.6)
+    text(ax, 14.0, 5.02, "Gestionnaire dynamique BDD", weight="bold", size=7.0)
+    text(ax, 14.0, 4.45, "Bascule à chaud SQLite <-> PostgreSQL\nModes : Preserve / Clone / Clean Slate\nInspection pré-vol & anti-lockout", size=6.4)
+
+    box(ax, 11.3, 2.3, 5.4, 1.5, fill=GREEN, edge=LINE, lw=0.6)
+    text(ax, 14.0, 3.52, "Gestion des comptes & Modèle IA", weight="bold", size=7.0)
+    text(ax, 14.0, 2.9, "Création, rôles, désactivation\nPropagation du LLM d'organisation\nSetup Wizard au 1er lancement", size=6.4)
+
+    box(ax, 11.3, 0.35, 5.4, 1.75, fill=BLUE, edge=LINE, lw=0.6)
+    text(ax, 14.0, 1.82, "Historique d'audit (Superviseur+)", weight="bold", size=7.0)
+    text(ax, 14.0, 1.05, "Tableau filtrable paginé :\nDate, agent, empreinte SHA-256,\ntypes PII, latence, verdict Juge\n(aucun texte brut ni PII stocké)", size=6.3)
+
+    save(fig, "ihm_apercu")
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     architecture()
@@ -519,4 +623,6 @@ if __name__ == "__main__":
     classes_caviardage()
     llm_pipeline()
     schema_bdd()
+    pyramide_tests()
+    ihm_apercu()
     print("\n".join(WARN) or "aucun débordement")

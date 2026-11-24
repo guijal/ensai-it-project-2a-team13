@@ -29,7 +29,7 @@ def ensure_env_file_exists() -> Path:
     return ENV_FILE
 
 
-def get_current_model(default: str = "qwen3.5:2b") -> str:
+def get_current_model(default: str = "gemma4:e4b") -> str:
     """Récupère le modèle actuellement configuré dans l'environnement ou .env."""
     ensure_env_file_exists()
     dotenv.load_dotenv(ENV_FILE, override=False)

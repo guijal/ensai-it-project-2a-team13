@@ -78,14 +78,16 @@ def interactive_selection() -> tuple[str, str, str | None]:
 
     selected_model: str | None = None
     if selected_method in ("llm", "hybrid"):
-        current_env_model = get_current_model("qwen3.5:2b")
-        base_url = os.getenv("LLM_BASE_URL", "http://127.0.0.1:11434")
-        installed_models = fetch_local_ollama_models(base_url)
+        current_env_model = get_current_model("gemma4:e4b")
+        base_url = os.getenv("LLM_BASE_URL", "http://localhost:11434/v1")
+        api_key = os.getenv("LLM_API_KEY") or None
+        installed_models = fetch_local_ollama_models(base_url, api_key=api_key)
 
         print(f"\n3. Choix du modèle LLM :")
         print(f"Modèle actuel dans .env : '{current_env_model}'")
         if installed_models:
-            print("Modèles disponibles sur votre Ollama local :")
+            provider_label = "Ollama local" if ("localhost" in base_url or "127.0.0.1" in base_url) else "SSPCloud"
+            print(f"Modèles disponibles sur {provider_label} ({base_url}) :")
             for i, m in enumerate(installed_models, start=1):
                 marker = " (actuel)" if m == current_env_model else ""
                 print(f"  [{i}] {m}{marker}")
@@ -202,7 +204,7 @@ def main():
     if args.method:
         args.method = method_alias_map.get(args.method.lower(), args.method)
 
-    current_model = args.model or get_current_model("qwen3.5:2b")
+    current_model = args.model or get_current_model("gemma4:e4b")
     timeout = args.timeout or float(os.getenv("LLM_TIMEOUT", "180.0"))
 
     method_display_names = {

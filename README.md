@@ -127,8 +127,8 @@ To launch any benchmark using the interactive terminal interface:
 ```bash
 uv run --project backend python -m benchmarks
 ```
-- **Interactive menu**: immediate selection of the benchmark (Instructor Corpus or REDACT) and detection method (Regex or Hybrid).
-- **Automatic persistence in `.env`**: the chosen model (e.g., `qwen3.5:2b`, `ibm/granite4.2:3b`) is automatically saved to the `LLM_MODEL` variable in your `.env` file and reused in subsequent runs.
+- **Interactive menu**: immediate selection of the benchmark (Instructor Corpus or REDACT), detection method (`regex`, `ner`, `llm`, or `hybrid`), and sovereign LLM model (auto-discovered from local Ollama or SSP Cloud).
+- **Automatic persistence in `.env`**: the chosen model (e.g., `gemma4:e4b`, `qwen3-8-27b`) is automatically saved to the `LLM_MODEL` variable in your `.env` file and reused in subsequent runs.
 - **Automated Markdown reports**: generated in `doc/rapport_benchmark_prof.md` and `doc/rapport_benchmark_redact.md` (comparative tables, F1/F2 scores, latency, degradation analysis).
 
 ### Direct Command-Line Execution (One-liners)
@@ -137,7 +137,7 @@ uv run --project backend python -m benchmarks
 uv run --project backend python -m benchmarks --benchmark prof
 
 # 2. Change the LLM model and save it to .env:
-uv run --project backend python -m benchmarks --benchmark prof --model ibm/granite4.2:3b
+uv run --project backend python -m benchmarks --benchmark prof --model gemma4:e4b
 
 # 3. Evaluate in Regex-only mode (high speed, < 1s):
 uv run --project backend python -m benchmarks --benchmark prof --method regex
@@ -145,8 +145,11 @@ uv run --project backend python -m benchmarks --benchmark prof --method regex
 # 4. Evaluate the REDACT benchmark (sample of 40 FR documents):
 uv run --project backend python -m benchmarks --benchmark redact --split sample
 
-# 5. Quickly test on a restricted sample (e.g., 5 documents):
-uv run --project backend python -m benchmarks --benchmark prof --limit 5
+# 5. Evaluate the FULL REDACT corpus (543 FR documents) with LLM (Hybrid: Regex + LLM + NER):
+uv run --project backend python -m benchmarks --benchmark redact --split full --method hybrid
+
+# 6. Quickly test on a restricted sample (e.g., 2 documents in hybrid mode):
+uv run --project backend python -m benchmarks --benchmark redact --split sample --method hybrid --limit 2
 ```
 
 ### Downloading External REDACT Data (Optional)

@@ -16,8 +16,8 @@ uv run --project backend python -m benchmarks
 
 ### Interactive Workflow:
 1. **Benchmark selection**: `1` for the Instructor Corpus (recommended locally), `2` for REDACT, or `3` for both.
-2. **Detection method**: `1` for Regex only (instantaneous), `2` for Hybrid (Regex + LLM).
-3. **LLM model selection**: the script detects locally installed Ollama models (`qwen3.5:2b`, `ibm/granite4.2:3b`, etc.) and displays the currently remembered model.
+2. **Detection method**: `1` for Regex only (instantaneous), `2` for Regex + NER (local spaCy), `3` for Regex + LLM (sovereign LLM without NER), or `4` for Hybrid (Regex + LLM + NER).
+3. **LLM model selection**: the script queries the configured sovereign provider (local Ollama via `http://localhost:11434/v1` or SSP Cloud via `https://llm.lab.sspcloud.fr/api`) to list available models (e.g. `gemma4:e4b`, `qwen3-8-27b`) and displays the currently remembered model.
 4. **Automatic persistence in `.env`**: once you select a model, it is automatically written to the `LLM_MODEL` variable in your `.env` file and reused in subsequent runs without re-prompting.
 
 ---
@@ -34,13 +34,19 @@ uv run --project backend python -m benchmarks --benchmark prof
 uv run --project backend python -m benchmarks --benchmark prof --method regex
 
 # 3. Change the LLM model, save it to .env, and run the benchmark:
-uv run --project backend python -m benchmarks --benchmark prof --model ibm/granite4.2:3b
+uv run --project backend python -m benchmarks --benchmark prof --model gemma4:e4b
 
 # 4. Evaluate the REDACT benchmark (sample of 40 FR documents):
 uv run --project backend python -m benchmarks --benchmark redact --split sample
 
-# 5. Quickly test on a restricted sample (e.g., 5 documents):
-uv run --project backend python -m benchmarks --benchmark prof --limit 5
+# 5. Evaluate the FULL REDACT corpus (543 FR documents) in Hybrid mode (Regex + LLM + NER):
+uv run --project backend python -m benchmarks --benchmark redact --split full --method hybrid
+
+# 6. Evaluate REDACT using the LLM configuration saved in the frontend UI:
+uv run --project backend python -m benchmarks.run_redact_benchmark --split sample --method hybrid --from-ui
+
+# 7. Quickly test on a restricted sample (e.g., 2 documents):
+uv run --project backend python -m benchmarks --benchmark redact --split sample --method hybrid --limit 2
 ```
 
 ---
@@ -76,12 +82,13 @@ Raw, timestamped JSON exports are also archived in `benchmarks/reports/`.
 
 ---
 
-## 5. Context Window and Local Model Handling
+## 5. Context Window, Reasoning Control, and Model Handling
 
-* To ensure system stability during local model execution, the maximum context window is set to **8,192 tokens (8k)** and the per-document timeout is capped at **10 minutes (600s)**.
+* To ensure system stability during local or sovereign API execution, the maximum context window is set to **8,192 tokens (8k)** and the per-document timeout is capped at **10 minutes (600s)**.
+* For reasoning models on **SSP Cloud** or **Qwen3** (e.g., `qwen3-8-27b`), `LlmClient` automatically sends `reasoning_effort: "none"` (with an automatic fallback on HTTP 400) so the model outputs structured JSON directly without spending thousands of thinking tokens.
 * If a document exceeds these physical limits (oversized content or prolonged reasoning loop), an explicit warning is reported:
   > *“Truncated response: the document is likely too large for this local model”*
-  and the pipeline falls back automatically to degraded mode (Regex only) for that specific document without aborting the entire run.
+  and the pipeline falls back automatically to degraded mode (Regex / NER) for that specific document without aborting the entire run.
 
 ---
 
