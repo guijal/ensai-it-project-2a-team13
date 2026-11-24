@@ -157,7 +157,7 @@ with tab_database:
         horizontal=True,
     )
 
-    col_t1, col_t2 = st.columns([4, 1])
+    _, col_t2 = st.columns([4, 1])
     with col_t2:
         if st.button("🔄 Rafraîchir les données", use_container_width=True):
             st.rerun()
