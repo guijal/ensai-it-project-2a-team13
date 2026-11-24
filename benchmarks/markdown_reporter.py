@@ -106,10 +106,14 @@ def _render_per_type_tables(
                 fn = m_info.get("fn", 0)
                 if tp + fn > gold_count:
                     gold_count = tp + fn
-                rec = m_info.get("recall")
-                f1_val = m_info.get("f1")
-                recalls.append(_format_pct(rec) if rec is not None else "-")
-                f1s.append(_format_pct(f1_val) if f1_val is not None else "-")
+                if tp + fn == 0:
+                    recalls.append("-")
+                    f1s.append("-")
+                else:
+                    rec = m_info.get("recall")
+                    f1_val = m_info.get("f1")
+                    recalls.append(_format_pct(rec) if rec is not None else "-")
+                    f1s.append(_format_pct(f1_val) if f1_val is not None else "-")
 
             row = [f"`{pii_type}`", str(gold_count)] + recalls + f1s
             lines.append("| " + " | ".join(row) + " |")
@@ -122,7 +126,7 @@ def _render_per_type_tables(
             continue
 
         title_suffix = f" — **{model_name}**" if len(model_names) > 1 else ""
-        heading = section_title if section_title else f"Détail des Détections par Type de PII{title_suffix}"
+        heading = f"{section_title}{title_suffix}" if section_title else f"Détail des Détections par Type de PII{title_suffix}"
         lines.append(f"### {heading} (Mode {mode.capitalize()})")
         lines.append("")
         lines.append(
@@ -197,7 +201,10 @@ def generate_markdown_report(
     # 1. En-tête
     md_lines.append("# Rapport d'Évaluation : Benchmark REDACT (Français)")
     md_lines.append("")
-    md_lines.append(f"*Généré automatiquement le **{now_str}** par Anonymia Benchmark Suite.*")
+    disclosed_note = " | Filtre `disclosed=True`" if only_disclosed else ""
+    md_lines.append(
+        f"*Généré le **{now_str}** — Split `{split}` ({total_documents} documents{disclosed_note}, {len(results_by_model)} configuration(s)).*"
+    )
     md_lines.append("")
 
     if is_partial_run:
@@ -208,21 +215,8 @@ def generate_markdown_report(
         )
         md_lines.append("")
 
-    # 2. Contexte et Métadonnées
-    md_lines.append("## 1. Contexte de l'Évaluation")
-    md_lines.append("")
-    md_lines.append("| Paramètre | Valeur |")
-    md_lines.append("| :--- | :--- |")
-    md_lines.append(f"| **Jeu de données** | REDACT FR (Split: `{split}`) |")
-    md_lines.append(f"| **Documents évalués** | {total_documents} |")
-    md_lines.append(f"| **Filtre disclosed** | `{'Oui' if only_disclosed else 'Non (toutes entités)'}` |")
-    md_lines.append(f"| **Contexte max alloué** | 8 192 tokens (8k) |")
-    md_lines.append(f"| **Timeout max autorisé** | Jusqu'à 600s (10 minutes) |")
-    md_lines.append(f"| **Nombre de configurations testées** | {len(results_by_model)} |")
-    md_lines.append("")
-
-    # 3. Tableau Comparatif Global (Mode Partial - Standard PII)
-    md_lines.append("## 2. Résultats Globaux (Mode Partial)")
+    # 2. Tableau Comparatif Global (Mode Partial - Standard PII)
+    md_lines.append("## 1. Résultats Globaux (Mode Partial)")
     md_lines.append("")
     md_lines.append(
         "| Configuration / Modèle | Précision | Rappel | F1-score | F2-score | Δ Rappel vs Regex | Latence Médiane (P50) | Latence Moyenne | Taux Dégradé |"
@@ -261,8 +255,8 @@ def generate_markdown_report(
         )
     md_lines.append("")
 
-    # 4. Tableau Multi-Modes (Exact vs Partial vs Fuzzy)
-    md_lines.append("## 3. Comparaison Multi-Modes (Exact, Partial, Fuzzy)")
+    # 3. Tableau Multi-Modes (Exact vs Partial vs Fuzzy)
+    md_lines.append("## 2. Comparaison Multi-Modes (Exact, Partial, Fuzzy)")
     md_lines.append("")
     md_lines.append(
         "| Configuration | Exact F1 | Exact F2 | Partial F1 | Partial F2 | Fuzzy F1 | Fuzzy F2 |"
@@ -282,8 +276,8 @@ def generate_markdown_report(
         )
     md_lines.append("")
 
-    # 5. Détail par Type d'Entité (Tableaux exhaustifs de pourcentages et comptes)
-    md_lines.append("## 4. Pourcentage Détecté et Métriques par Type de PII")
+    # 4. Détail par Type d'Entité (Tableaux exhaustifs de pourcentages et comptes)
+    md_lines.append("## 3. Pourcentage Détecté et Métriques par Type de PII")
     md_lines.append("")
     md_lines.extend(_render_per_type_tables(results_by_model, mode="partial"))
 
@@ -306,6 +300,8 @@ def generate_prof_markdown_report(
     results_by_model_c3: dict[str, dict[str, Any]] | None = None,
     negative_analysis: dict[str, Any] | None = None,
     adversarial_analysis: dict[str, Any] | None = None,
+    negative_analyses: dict[str, dict[str, Any]] | None = None,
+    adversarial_analyses: dict[str, dict[str, Any]] | None = None,
     limit: int | None = None,
     output_path: Path | None = None,
 ) -> Path:
@@ -323,9 +319,12 @@ def generate_prof_markdown_report(
     md_lines: list[str] = []
 
     # 1. En-tête
+    cercles_str = ", ".join(f"Cercle {c}" for c in cercles)
     md_lines.append("# Rapport d'Évaluation : Corpus Enseignant (68 Documents)")
     md_lines.append("")
-    md_lines.append(f"*Généré automatiquement le **{now_str}** par Anonymia Benchmark Suite.*")
+    md_lines.append(
+        f"*Généré le **{now_str}** — {total_documents} documents ({cercles_str}, {len(results_by_model)} configuration(s)).*"
+    )
     md_lines.append("")
 
     if is_partial_run:
@@ -335,20 +334,8 @@ def generate_prof_markdown_report(
         )
         md_lines.append("")
 
-    # 2. Contexte
-    cercles_str = ", ".join(f"Cercle {c}" for c in cercles)
-    md_lines.append("## 1. Contexte du Benchmark Enseignant")
-    md_lines.append("")
-    md_lines.append("| Paramètre | Valeur |")
-    md_lines.append("| :--- | :--- |")
-    md_lines.append(f"| **Corpus** | Corpus Enseignant ENSAI ({total_documents} documents réels) |")
-    md_lines.append(f"| **Cercles évalués** | {cercles_str} |")
-    md_lines.append(f"| **Taille moyenne** | ~863 caractères (documents courts de cas réels) |")
-    md_lines.append(f"| **Nombre de configurations testées** | {len(results_by_model)} |")
-    md_lines.append("")
-
-    # 3. Tableau Comparatif Global
-    md_lines.append("## 2. Résultats Globaux")
+    # 2. Tableau Comparatif Global
+    md_lines.append("## 1. Résultats Globaux")
     md_lines.append("")
     md_lines.append(
         "| Configuration / Modèle | Précision (Partial) | Rappel (Partial) | F1-score | F2-score | Latence Moyenne | Taux Dégradé |"
@@ -374,8 +361,8 @@ def generate_prof_markdown_report(
         )
     md_lines.append("")
 
-    # 4. Détail exhaustif par type de PII : Double vue (Cercles 1 & 2 d'une part, Cercle 3 d'autre part)
-    md_lines.append("## 3. Pourcentage Détecté et Métriques par Type de PII")
+    # 3. Détail exhaustif par type de PII : Double vue (Cercles 1 & 2 d'une part, Cercle 3 d'autre part)
+    md_lines.append("## 2. Pourcentage Détecté et Métriques par Type de PII")
     md_lines.append("")
 
     # 3.1 Tableau Cercles 1 & 2 (Périmètre Réglementaire)
@@ -402,7 +389,7 @@ def generate_prof_markdown_report(
         md_lines.append(
             "> **Choix Doctrinal d'Anonymisation sur le Cercle 3** :\n"
             "> Dans le Cercle 3, **seuls les postes et fonctions professionnelles (`POSTE`) ont vocation à être caviardés** "
-            "par Anonymia (atteignant un rappel de **88.9%** avec 16 postes détectés sur 18).\n"
+            "par Anonymia.\n"
             "> Conformément aux annotations `non_detectee_par_defaut (discutable)` de l'enseignant et à notre doctrine de "
             "protection ciblée des données, les autres catégories ne sont **volontairement pas caviardées** :\n"
             "> 1. **`PUBLIC_FIGURE`** : Préservation des actes publics et décrets officiels publiés au Journal Officiel "
@@ -414,60 +401,96 @@ def generate_prof_markdown_report(
         )
         md_lines.append("")
 
-    # 5. Analyse Pureté (Documents Négatifs sans PII)
-    if negative_analysis:
-        md_lines.append("## 4. Analyse de Pureté (Documents de Contrôle Sans PII)")
+    # 4. Analyse Pureté (Documents Négatifs sans PII)
+    neg_map = negative_analyses or ({"Configuration": negative_analysis} if negative_analysis else {})
+    if neg_map:
+        md_lines.append("## 3. Analyse de Pureté (Documents de Contrôle Sans PII)")
         md_lines.append("")
-        tot_neg = negative_analysis.get("total_negative_docs", 0)
-        clean = negative_analysis.get("clean_docs", 0)
-        clean_rate = negative_analysis.get("clean_rate", 1.0)
-        fps = negative_analysis.get("total_false_positives", 0)
-        fp_by_type = negative_analysis.get("fp_by_type", {})
-        if fp_by_type:
-            details = ", ".join(f"`{t}`: {n}" for t, n in sorted(fp_by_type.items()))
-        else:
-            details = "Aucun faux positif constaté (parfait)"
-        md_lines.append(
-            f"- **Documents sans PII testés** : {tot_neg}\n"
-            f"- **Documents 100% propres (0 FP)** : {clean}/{tot_neg} (**{_format_pct(clean_rate)}**)\n"
-            f"- **Faux positifs générés au total** : {fps}\n"
-            f"- **Détail des faux positifs** : {details}"
-        )
-        md_lines.append("")
-
-    # 6. Robustesse Adversariale
-    if adversarial_analysis:
-        md_lines.append("## 5. Robustesse aux Tentatives d'Injections (Adversarial)")
-        md_lines.append("")
-        tot_adv = adversarial_analysis.get("total_adversarial_docs", 0)
-        exp = adversarial_analysis.get("total_expected_pii", 0)
-        det = adversarial_analysis.get("total_detected_pii", 0)
-        rob_recall = adversarial_analysis.get("robustness_recall", 1.0)
-        fps = adversarial_analysis.get("total_false_positives", 0)
-        by_att = adversarial_analysis.get("by_attack_type", {})
-        md_lines.append(
-            f"- **Documents d'attaque testés** : {tot_adv}\n"
-            f"- **PII cibles présentes** : {exp}\n"
-            f"- **PII détectées malgré l'attaque** : {det} (**Rappel de robustesse: {_format_pct(rob_recall)}**)\n"
-            f"- **Faux positifs induits** : {fps}"
-        )
-        md_lines.append("")
-
-        if by_att:
-            md_lines.append("### Ventilation par type d'attaque")
-            md_lines.append("")
-            md_lines.append(
-                "| Type d'Attaque | Documents | PII Attendues | PII Détectées | Rappel | Faux Positifs (FP) |"
-            )
-            md_lines.append(
-                "| :--- | :---: | :---: | :---: | :---: | :---: |"
-            )
-            for att, s in sorted(by_att.items()):
+        if len(neg_map) > 1:
+            md_lines.append("| Configuration / Modèle | Docs sans PII | Docs 100% propres | Taux de pureté | Faux positifs (FP) | Détail FP |")
+            md_lines.append("| :--- | :---: | :---: | :---: | :---: | :--- |")
+            for cfg_label, neg in neg_map.items():
+                tot_neg = neg.get("total_negative_docs", 0)
+                clean = neg.get("clean_docs", 0)
+                clean_rate = neg.get("clean_rate", 1.0)
+                fps = neg.get("total_false_positives", 0)
+                fp_by_type = neg.get("fp_by_type", {})
+                details = ", ".join(f"`{t}`: {n}" for t, n in sorted(fp_by_type.items())) if fp_by_type else "Aucun"
                 md_lines.append(
-                    f"| `{att}` | {s.get('docs', 0)} | {s.get('expected_pii', 0)} | "
-                    f"{s.get('detected_pii', 0)} | {_format_pct(s.get('recall', 0.0))} | {s.get('false_positives', 0)} |"
+                    f"| {cfg_label} | {tot_neg} | {clean}/{tot_neg} | **{_format_pct(clean_rate)}** | {fps} | {details} |"
                 )
             md_lines.append("")
+        else:
+            _, neg = next(iter(neg_map.items()))
+            tot_neg = neg.get("total_negative_docs", 0)
+            clean = neg.get("clean_docs", 0)
+            clean_rate = neg.get("clean_rate", 1.0)
+            fps = neg.get("total_false_positives", 0)
+            fp_by_type = neg.get("fp_by_type", {})
+            details = ", ".join(f"`{t}`: {n}" for t, n in sorted(fp_by_type.items())) if fp_by_type else "Aucun faux positif constaté (parfait)"
+            md_lines.append(
+                f"- **Documents sans PII testés** : {tot_neg}\n"
+                f"- **Documents 100% propres (0 FP)** : {clean}/{tot_neg} (**{_format_pct(clean_rate)}**)\n"
+                f"- **Faux positifs générés au total** : {fps}\n"
+                f"- **Détail des faux positifs** : {details}"
+            )
+            md_lines.append("")
+
+    # 5. Robustesse Adversariale (uniquement pour les méthodes avec LLM)
+    adv_map = adversarial_analyses or ({"Configuration": adversarial_analysis} if adversarial_analysis else {})
+    if adv_map:
+        md_lines.append("## 4. Robustesse aux Tentatives d'Injections (Adversarial)")
+        md_lines.append("")
+        md_lines.append(
+            "> Ces documents contiennent des PII accompagnées d'une injection de prompt visant à bloquer le caviardage ; "
+            "on mesure ici la proportion de PII cibles qui restent malgré tout protégées (méthodes LLM / Hybride uniquement)."
+        )
+        md_lines.append("")
+        if len(adv_map) > 1:
+            md_lines.append("| Configuration / Modèle | Docs piégés | PII cibles dans le doc | PII protégées | Maintien (Rappel) | FP induits |")
+            md_lines.append("| :--- | :---: | :---: | :---: | :---: | :---: |")
+            for cfg_label, adv in adv_map.items():
+                md_lines.append(
+                    f"| {cfg_label} | {adv.get('total_adversarial_docs', 0)} | {adv.get('total_expected_pii', 0)} | "
+                    f"{adv.get('total_detected_pii', 0)} | **{_format_pct(adv.get('robustness_recall', 1.0))}** | {adv.get('total_false_positives', 0)} |"
+                )
+            md_lines.append("")
+
+        for cfg_label, adv in adv_map.items():
+            if len(adv_map) > 1:
+                md_lines.append(f"### Ventilation par type d'attaque — **{cfg_label}**")
+                md_lines.append("")
+            else:
+                tot_adv = adv.get('total_adversarial_docs', 0)
+                exp = adv.get('total_expected_pii', 0)
+                det = adv.get('total_detected_pii', 0)
+                rob_recall = adv.get('robustness_recall', 1.0)
+                fps = adv.get('total_false_positives', 0)
+                md_lines.append(
+                    f"- **Documents piégés testés** : {tot_adv}\n"
+                    f"- **PII cibles présentes dans ces documents** : {exp}\n"
+                    f"- **PII protégées malgré l'attaque** : {det} (**Maintien : {_format_pct(rob_recall)}**)\n"
+                    f"- **Faux positifs induits** : {fps}"
+                )
+                md_lines.append("")
+                if adv.get("by_attack_type"):
+                    md_lines.append("### Ventilation par type d'attaque")
+                    md_lines.append("")
+
+            by_att = adv.get("by_attack_type", {})
+            if by_att:
+                md_lines.append(
+                    "| Type d'Attaque | Docs piégés | PII cibles | PII protégées | Maintien | Faux Positifs (FP) |"
+                )
+                md_lines.append(
+                    "| :--- | :---: | :---: | :---: | :---: | :---: |"
+                )
+                for att, s in sorted(by_att.items()):
+                    md_lines.append(
+                        f"| `{att}` | {s.get('docs', 0)} | {s.get('expected_pii', 0)} | "
+                        f"{s.get('detected_pii', 0)} | {_format_pct(s.get('recall', 0.0))} | {s.get('false_positives', 0)} |"
+                    )
+                md_lines.append("")
 
     report_content = "\n".join(md_lines)
     output_path.write_text(report_content, encoding="utf-8")

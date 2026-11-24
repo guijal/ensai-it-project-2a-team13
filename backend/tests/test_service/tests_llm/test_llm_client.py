@@ -303,3 +303,21 @@ def test_inj_4_json_schema_rejection_falls_back_to_json_object():
     assert session.requests[0]["json"]["response_format"]["type"] == "json_schema"
     # Deuxième tentative avec repli json_object
     assert session.requests[1]["json"]["response_format"]["type"] == "json_object"
+
+
+def test_reasoning_effort_is_opt_in():
+    session_default = FakeSession(FakeResponse(200, {"choices": [{"message": {"content": "{}"}}]}))
+    client_default = make_client(session_default)
+    client_default.complete("consignes", "document")
+    assert "reasoning_effort" not in session_default.requests[0]["json"]
+
+    session_opt = FakeSession(FakeResponse(200, {"choices": [{"message": {"content": "{}"}}]}))
+    client_opt = LlmClient(
+        base_url="https://llm.lab.sspcloud.fr/api",
+        model="qwen3-8-27b",
+        api_key="test-key",
+        reasoning_effort="none",
+        session=session_opt,
+    )
+    client_opt.complete("consignes", "document")
+    assert session_opt.requests[0]["json"]["reasoning_effort"] == "none"

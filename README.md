@@ -136,20 +136,30 @@ uv run --project backend python -m benchmarks
 # 1. Evaluate the Instructor Corpus (68 short documents - recommended locally):
 uv run --project backend python -m benchmarks --benchmark prof
 
-# 2. Change the LLM model and save it to .env:
-uv run --project backend python -m benchmarks --benchmark prof --model gemma4:e4b
+# 2. Change the LLM model, save it to .env, and run in Hybrid mode:
+uv run --project backend python -m benchmarks --benchmark prof --method hybrid --model gemma4:e4b
 
-# 3. Evaluate in Regex-only mode (high speed, < 1s):
-uv run --project backend python -m benchmarks --benchmark prof --method regex
+# 3. Evaluate in Regex-only mode (high speed, < 1s) or compare saved prof runs:
+uv run --project backend python -m benchmarks.prof run --method regex
+uv run --project backend python -m benchmarks.prof list
+uv run --project backend python -m benchmarks.prof report
 
 # 4. Evaluate the REDACT benchmark (sample of 40 FR documents):
 uv run --project backend python -m benchmarks --benchmark redact --split sample
 
-# 5. Evaluate the FULL REDACT corpus (543 FR documents) with LLM (Hybrid: Regex + LLM + NER):
-uv run --project backend python -m benchmarks --benchmark redact --split full --method hybrid
+# 5. Evaluate the FULL REDACT corpus (543 FR documents) with LLM (incremental checkpoint + resume):
+uv run --project backend python -m benchmarks.redact run --split full --method hybrid --workers 2
 
-# 6. Quickly test on a restricted sample (e.g., 2 documents in hybrid mode):
-uv run --project backend python -m benchmarks --benchmark redact --split sample --method hybrid --limit 2
+# 6. Compare all saved REDACT runs (methods & models) in doc/rapport_benchmark_redact.md:
+uv run --project backend python -m benchmarks.redact list --split full
+uv run --project backend python -m benchmarks.redact report --split full
+
+# 7. Run with native model reasoning enabled (--reasoning-effort default, or low/medium/high) vs disabled (none, default in benchmarks):
+uv run --project backend python -m benchmarks.prof run --method hybrid --reasoning-effort default
+uv run --project backend python -m benchmarks.redact run --split sample --method hybrid --reasoning-effort default
+
+# 8. Quickly test on a restricted sample (e.g., 2 documents in hybrid mode):
+uv run --project backend python -m benchmarks.redact run --split sample --method hybrid --limit 2
 ```
 
 ### Downloading External REDACT Data (Optional)

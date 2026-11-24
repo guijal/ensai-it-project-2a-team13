@@ -221,34 +221,35 @@ def main():
         print(f"Modèle configuré (.env) : {current_model} | Timeout max : {timeout}s")
     print("=" * 65 + "\n")
 
-    # 2. Exécution du benchmark Corpus Enseignant
+    # 2. Exécution du benchmark Corpus Enseignant (nouveau runner modulaire avec checkpointing)
     if args.benchmark in {"prof", "all"}:
         logger.info("--- Démarrage du Benchmark Corpus Enseignant (68 documents courts) ---")
-        from benchmarks.run_prof_benchmark import main as run_prof
+        from benchmarks.prof.__main__ import main as run_prof_modular
 
-        # Injection des arguments pour le script prof
-        prof_argv = ["run_prof_benchmark.py", "--method", args.method, "--cercles", args.cercles]
+        prof_argv = ["run", "--method", args.method]
         if args.method in ("llm", "hybrid"):
             prof_argv += ["--model", current_model, "--timeout", str(timeout)]
         if args.limit:
             prof_argv += ["--limit", str(args.limit)]
 
-        sys.argv = prof_argv + extra_args
-        run_prof()
+        exit_code = run_prof_modular(prof_argv + extra_args)
+        if exit_code != 0:
+            sys.exit(exit_code)
 
-    # 3. Exécution du benchmark REDACT
+    # 3. Exécution du benchmark REDACT (nouveau runner modulaire avec checkpointing)
     if args.benchmark in {"redact", "all"}:
         logger.info("--- Démarrage du Benchmark REDACT (Corpus international) ---")
-        from benchmarks.run_redact_benchmark import main as run_redact
+        from benchmarks.redact.__main__ import main as run_redact_modular
 
-        redact_argv = ["run_redact_benchmark.py", "--split", args.split, "--method", args.method]
+        redact_argv = ["run", "--split", args.split, "--method", args.method]
         if args.method in ("llm", "hybrid"):
             redact_argv += ["--model", current_model, "--timeout", str(timeout)]
         if args.limit:
             redact_argv += ["--limit", str(args.limit)]
 
-        sys.argv = redact_argv + extra_args
-        run_redact()
+        exit_code = run_redact_modular(redact_argv + extra_args)
+        if exit_code != 0:
+            sys.exit(exit_code)
 
 
 if __name__ == "__main__":

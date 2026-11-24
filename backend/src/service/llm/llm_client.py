@@ -81,6 +81,7 @@ class LlmClient:
         max_retries: int = 2,
         backoff: float = 0.5,
         availability_ttl: float = 30.0,
+        reasoning_effort: str | None = None,
         session: Any = requests,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
@@ -113,6 +114,7 @@ class LlmClient:
         self._max_retries = max_retries
         self._backoff = backoff
         self._availability_ttl = availability_ttl
+        self._reasoning_effort = reasoning_effort
         self._session = session
         self._sleep = sleep
         self._clock = clock
@@ -209,8 +211,8 @@ class LlmClient:
             "options": {"num_ctx": 8192, "num_predict": 8192},
             "stream": False,
         }
-        if "sspcloud" in self._base_url or "qwen3" in self._model.lower():
-            payload["reasoning_effort"] = "none"
+        if self._reasoning_effort is not None:
+            payload["reasoning_effort"] = self._reasoning_effort
         if json_schema is not None:
             payload["response_format"] = {
                 "type": "json_schema",

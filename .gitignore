@@ -179,6 +179,7 @@ doc/report/.quarto/
 # Datasets externes et resultats volumineux
 data/external/
 benchmarks/reports/
+benchmarks/results/
 
 # OS artifacts (GEN-7, GEN-8)
 .DS_Store

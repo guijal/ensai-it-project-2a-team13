@@ -27,26 +27,49 @@ uv run --project backend python -m benchmarks
 For automated scripts, CI pipelines, or quick non-interactive testing:
 
 ```bash
-# 1. Evaluate the Instructor Corpus (68 short documents) using the model saved in .env:
-uv run --project backend python -m benchmarks --benchmark prof
+# 1. Evaluate the Instructor Corpus (68 short documents) in Hybrid mode using the model saved in .env:
+uv run --project backend python -m benchmarks --benchmark prof --method hybrid
 
 # 2. Evaluate in Regex-only mode (high speed, < 1s):
 uv run --project backend python -m benchmarks --benchmark prof --method regex
 
 # 3. Change the LLM model, save it to .env, and run the benchmark:
-uv run --project backend python -m benchmarks --benchmark prof --model gemma4:e4b
+uv run --project backend python -m benchmarks --benchmark prof --method hybrid --model gemma4:e4b
 
-# 4. Evaluate the REDACT benchmark (sample of 40 FR documents):
+# 4. Modular Instructor Corpus CLI (checkpointing, automatic resume, multi-model/method comparison):
+uv run --project backend python -m benchmarks.prof run --method regex
+uv run --project backend python -m benchmarks.prof run --method ner
+uv run --project backend python -m benchmarks.prof run --method hybrid --workers 2
+uv run --project backend python -m benchmarks.prof list
+uv run --project backend python -m benchmarks.prof report
+
+# 5. Evaluate the REDACT benchmark (sample of 40 FR documents):
 uv run --project backend python -m benchmarks --benchmark redact --split sample
 
-# 5. Evaluate the FULL REDACT corpus (543 FR documents) in Hybrid mode (Regex + LLM + NER):
-uv run --project backend python -m benchmarks --benchmark redact --split full --method hybrid
+# 6. Modular REDACT CLI (checkpointing, automatic resume, multi-model/method comparison):
+uv run --project backend python -m benchmarks.redact run --split sample --method regex
+uv run --project backend python -m benchmarks.redact run --split sample --method ner
+uv run --project backend python -m benchmarks.redact run --split full --method hybrid --workers 2
+uv run --project backend python -m benchmarks.redact list --split full
+uv run --project backend python -m benchmarks.redact report --split full
 
-# 6. Evaluate REDACT using the LLM configuration saved in the frontend UI:
-uv run --project backend python -m benchmarks.run_redact_benchmark --split sample --method hybrid --from-ui
+# 7. Resume / retry only failed documents, or reset a run:
+uv run --project backend python -m benchmarks.redact run --split full --method hybrid --retry-failed
+uv run --project backend python -m benchmarks.redact run --split full --method hybrid --force
 
-# 7. Quickly test on a restricted sample (e.g., 2 documents):
-uv run --project backend python -m benchmarks --benchmark redact --split sample --method hybrid --limit 2
+# 8. Recalculate scores without calling the LLM (e.g. after updating redact_mapping.yaml):
+uv run --project backend python -m benchmarks.redact score --split full
+
+# 9. Evaluate REDACT using the LLM configuration saved in the frontend UI:
+uv run --project backend python -m benchmarks.redact run --split sample --method hybrid --from-ui
+
+# 10. Enable or disable model reasoning (--reasoning-effort: none [default], default, low, medium, high):
+uv run --project backend python -m benchmarks.prof run --method hybrid --reasoning-effort default
+uv run --project backend python -m benchmarks.redact run --split sample --method hybrid --reasoning-effort default
+uv run --project backend python -m benchmarks.redact run --split sample --method hybrid --reasoning-effort none
+
+# 11. Quickly test on a restricted sample (e.g., 2 documents):
+uv run --project backend python -m benchmarks.redact run --split sample --method hybrid --limit 2
 ```
 
 ---
@@ -85,7 +108,9 @@ Raw, timestamped JSON exports are also archived in `benchmarks/reports/`.
 ## 5. Context Window, Reasoning Control, and Model Handling
 
 * To ensure system stability during local or sovereign API execution, the maximum context window is set to **8,192 tokens (8k)** and the per-document timeout is capped at **10 minutes (600s)**.
-* For reasoning models on **SSP Cloud** or **Qwen3** (e.g., `qwen3-8-27b`), `LlmClient` automatically sends `reasoning_effort: "none"` (with an automatic fallback on HTTP 400) so the model outputs structured JSON directly without spending thousands of thinking tokens.
+* **Reasoning control in benchmarks (`--reasoning-effort`)**:
+  - In the main application (`LlmClient`), `reasoning_effort` is **not set by default** so models use their full native reasoning for maximum accuracy.
+  - In the benchmarks (`benchmarks.redact` and `benchmarks.prof`), `--reasoning-effort` defaults to `none` (disabling thinking tokens for fast benchmarking) and can be set to `default` (native reasoning), `low`, `medium`, or `high` to compare both modes side by side in the generated report.
 * If a document exceeds these physical limits (oversized content or prolonged reasoning loop), an explicit warning is reported:
   > *“Truncated response: the document is likely too large for this local model”*
   and the pipeline falls back automatically to degraded mode (Regex / NER) for that specific document without aborting the entire run.
@@ -100,8 +125,16 @@ benchmarks/
 ├── env_helper.py             # Automatic variable persistence in .env
 ├── markdown_reporter.py      # Markdown report generator in doc/
 ├── run_prof_benchmark.py     # Instructor Corpus evaluation runner
-├── run_redact_benchmark.py   # REDACT evaluation runner
+├── run_redact_benchmark.py   # Legacy REDACT runner (kept for backward compatibility)
 ├── scorer.py                 # Pivot metric evaluator (Exact, Partial, Fuzzy)
+├── prof/                     # Modular Instructor Corpus suite (checkpointing & multi-run comparison)
+│   ├── __main__.py           # Subcommands: run, score, report, list
+│   └── reporter.py           # Cercles 1-2/3, purity & adversarial multi-run reporter
+├── redact/                   # Modular REDACT suite (checkpointing & multi-run comparison)
+│   ├── __main__.py           # Subcommands: run, score, report, list
+│   ├── store.py              # Incremental JSONL checkpoint store per (split, method, model)
+│   ├── runner.py             # Resume-capable execution engine with ETA & workers
+│   └── reporter.py           # Decoupled scorer & multi-run comparative Markdown generator
 ├── adapters/
 │   ├── base_adapter.py       # BenchmarkDocument & BenchmarkEntity pivot classes
 │   ├── prof_adapter.py       # Instructor Corpus adapter
@@ -110,5 +143,6 @@ benchmarks/
 │   ├── prof_mapping.yaml     # Instructor corpus entity mapping
 │   └── redact_mapping.yaml   # REDACT 51-entity mapping
 ├── tests/                    # Benchmark unit tests
+├── results/                  # Incremental REDACT checkpoints & cached scores (ignored by Git)
 └── reports/                  # Generated raw JSON reports (ignored by Git)
 ```

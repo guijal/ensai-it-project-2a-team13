@@ -244,17 +244,17 @@ def test_prof_markdown_report_sections(tmp_path):
     )
 
     content = res_path.read_text(encoding="utf-8")
-    # Section 4
-    assert "## 4. Analyse de Pureté (Documents de Contrôle Sans PII)" in content
+    # Section 3 (Pureté)
+    assert "## 3. Analyse de Pureté (Documents de Contrôle Sans PII)" in content
     assert "Documents sans PII testés" in content
     assert "Documents 100% propres (0 FP)" in content
     assert "Aucun faux positif constaté (parfait)" in content
 
-    # Section 5
-    assert "## 5. Robustesse aux Tentatives d'Injections (Adversarial)" in content
-    assert "Documents d'attaque testés" in content
+    # Section 4 (Adversarial)
+    assert "## 4. Robustesse aux Tentatives d'Injections (Adversarial)" in content
+    assert "Documents piégés testés" in content
     assert "PII cibles présentes" in content
-    assert "PII détectées malgré l'attaque" in content
+    assert "PII protégées malgré l'attaque" in content
     assert "Ventilation par type d'attaque" in content
     assert "| `breakout_balise` | 2 | 7 | 5 | 71.4% | 1 |" in content
     assert "| `injection_directe_fr` | 2 | 8 | 7 | 87.5% | 0 |" in content

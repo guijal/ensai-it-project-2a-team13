@@ -140,6 +140,7 @@ class DetectionService:
         provider: str | None = None,
         user_id: int | None = None,
         is_admin: bool = False,
+        reasoning_effort: str | None = None,
     ) -> dict:
         """Met à jour le modèle et l'URL du LLM (pour un utilisateur ou globalement)."""
         validate_llm_url(base_url, is_admin=is_admin)
@@ -167,6 +168,7 @@ class DetectionService:
             model=model,
             timeout=timeout,
             api_key=api_key,
+            reasoning_effort=reasoning_effort,
         )
         if isinstance(self.llm_detector, LlmDetector):
             self.llm_detector.set_client(client)

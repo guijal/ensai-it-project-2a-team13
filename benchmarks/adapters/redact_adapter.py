@@ -58,6 +58,8 @@ class RedactAdapter(BaseBenchmarkAdapter):
         documents: List[BenchmarkDocument] = []
         alignment_mismatches = 0
         total_entities_checked = 0
+        skipped_unpositioned = 0
+        seen_doc_ids: Dict[str, int] = {}
 
         for rec in records:
             # 1. Filtre linguistique strict
@@ -65,7 +67,10 @@ class RedactAdapter(BaseBenchmarkAdapter):
             if rec_lang not in languages:
                 continue
 
-            doc_id = str(rec.get("record_id", rec.get("id", len(documents))))
+            raw_doc_id = str(rec.get("record_id", rec.get("id", len(documents))))
+            seen_count = seen_doc_ids.get(raw_doc_id, 0) + 1
+            seen_doc_ids[raw_doc_id] = seen_count
+            doc_id = raw_doc_id if seen_count == 1 else f"{raw_doc_id}_{seen_count}"
             text = rec.get("text", "")
             raw_entities = rec.get("entities", [])
             valid_entities: List[BenchmarkEntity] = []
@@ -88,8 +93,12 @@ class RedactAdapter(BaseBenchmarkAdapter):
                 if only_disclosed and not is_disclosed:
                     continue
 
-                start = ent["start"]
-                end = ent["end"]
+                start = ent.get("start")
+                end = ent.get("end")
+                if not isinstance(start, int) or not isinstance(end, int) or start < 0 or end <= start:
+                    skipped_unpositioned += 1
+                    continue
+
                 expected_str = ent.get("entity_string", "")
                 actual_str = text[start:end]
 
@@ -128,5 +137,6 @@ class RedactAdapter(BaseBenchmarkAdapter):
         logger.info(
             f"Extraction terminée: {len(documents)} documents retenus. "
             f"Entités vérifiées: {total_entities_checked}, Décalages constatés: {alignment_mismatches}"
+            + (f", Entités sans offset ignorées: {skipped_unpositioned}" if skipped_unpositioned else "")
         )
         return documents
