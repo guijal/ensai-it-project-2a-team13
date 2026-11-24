@@ -401,7 +401,12 @@ L'outil reste un outil d'assistance. Aucun détecteur n'atteint un rappel de 100
 
 ### Pablo Morier {.unnumbered}
 
-*Note à rédiger par Pablo (une page au plus) : participation effective, vécu du projet en groupe avec des exemples concrets, ce qu'il en retient et ce qu'il ferait autrement.*
+Tout au long du projet, j'ai assuré le rôle de chef de projet en organisant le calendrier et les réunions d'équipe, en animant la cohésion du groupe par des relances régulières et en servant de relais privilégié avec notre tuteur pour le suivi des livrables et la prise de notes. En phase initiale de conception, j'ai participé à la modélisation du schéma de la base de données relationnelle et mené le caviardage manuel du corpus de référence avec Elouan. J'ai ensuite contribué à l'assurance qualité logicielle en rédigeant les suites de tests unitaires et d'intégration pour le RegexDetector ainsi que pour la partie LLM, notamment sur la gestion du mode dégradé. Enfin, j'ai géré l'évaluation de l'application face à l'état de l'art : veille et sélection du benchmark international REDACT (_EMNLP 2026_), conception d'une architecture d'évaluation découplée sur un format pivot commun, implémentation du mapping des 22 types de PII sur le corpus français (543 documents), développement du moteur de scoring multi-critères (`scorer.py` avec appariement exact, partiel et flou, précision, rappel, F1 et F2) et automatisation du téléchargement sécurisé via Git LFS dans le strict respect des licences de distribution.
+
+
+J'ai été très content de l'atmosphère de travail au sein du groupe. Se coordonner entre nos  obligations et nos compétences diverses a été un défi que nous avons, je pense, bien relevé.
+C'est ainsi que j'ai pu apprendre au contact des plus à l'aise en programmation et que j'ai pu mené à bien des tâches qui demeuraient, pour moi, obscures à l'origine. En particulier, s'occuper du benchmark à été challengeant tant cette partie suppose une connaissance fine de tous les mécanismes d'Anonymia et de ce qu'y se fait de mieux dans le domaine. La tâche la plus ardu a été de concevoir un pont robuste entre la taxonomie internationale à 51 classes de REDACT et nos 22 types cibles, en neutralisant les entités hors-scope pour ne pas biaiser la métrologie, tout en isolant une architecture pivot garantissant l'évaluation équitable de nos deux corpus de test.
+C'est pour des cas comme celui-là que le dialogue avec notre tuteur a été fructueux. Pour des étudiants issus de filières non-informatiques comme moi, disposer d'un cadre pédagogique et d'une solidarité avec les autres du groupe a été déterminant. Finalement, je retire de ce projet une meilleur compréhension des LLM, de python et de la gestion d'un groupe de travail.
 
 {{< pagebreak >}}
 
