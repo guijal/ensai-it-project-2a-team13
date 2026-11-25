@@ -66,7 +66,7 @@
 
   // Table des matières (pleine page 2, sans table des figures)
   pagebreak()
-  set page(fill: none, margin: (x: 1.6cm, top: 2.0cm, bottom: 2.0cm))
+  set page(fill: none, margin: (x: 2.54cm, top: 2.1cm, bottom: 2.1cm))
   {
     show outline.entry.where(level: 1): it => {
       v(0.95em, weak: true)
@@ -76,7 +76,7 @@
       v(0.42em, weak: true)
       it
     }
-    set text(size: 10pt)
+    set text(size: 10.6pt)
     set par(leading: 0.65em)
     outline(indent: 1.2em, depth: 2, title: [Table des matières])
   }

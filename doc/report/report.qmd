@@ -49,7 +49,7 @@ C'est pour répondre à ce besoin qu'a été conçue **Anonymia**, une applicati
 
 Confier des documents sensibles à un modèle de langage soulève toutefois deux exigences incontournables dans un cadre public. La première tient à la souveraineté des données : aucun texte ne devant quitter l'infrastructure maîtrisée par l'administration, Anonymia s'appuie exclusivement sur des modèles auto-hébergés, en local avec Ollama [@ollama] ou sur la plateforme SSP Cloud de l'INSEE [@sspcloud]. La seconde relève de la robustesse face aux documents hostiles : un texte soumis par un tiers peut dissimuler des instructions malveillantes destinées à détourner le modèle, une attaque connue sous le nom d'injection de prompt [@owasp_llm01]. L'application protège donc le modèle par plusieurs barrières logicielles déterministes et des contrôles stricts sur ses entrées et sorties. À ces défenses autour de l'IA s'ajoutent une gestion rigoureuse des droits d'accès et un journal d'audit sans rétention des textes bruts, destinés à cloisonner l'exploitation et à prévenir toute accumulation inutile de données personnelles.
 
-Dans la suite de ce rapport, nous posons d'abord le cadre métier, les profils d'utilisateurs et les jeux de données qui ont guidé la conception, avant de présenter l'architecture client-serveur retenue. Nous entrons ensuite au cœur du fonctionnement de l'application pour détailler le pipeline de caviardage, ses défenses anti-injection et les campagnes d'évaluation menées sur deux corpus distincts. Les dernières sections exposent les choix de persistance relationnelle, l'organisation de l'équipe sur les douze semaines du projet, ainsi que la démarche de tests et d'audit de sécurité qui garantit la fiabilité de l'ensemble.
+Dans la suite de ce rapport, nous posons d'abord le cadre métier, les profils d'utilisateurs et les jeux de données qui ont guidé la conception, avant de présenter l'architecture client-serveur retenue. Nous entrons ensuite au cœur du fonctionnement de l'application pour détailler le pipeline de caviardage, ses défenses anti-injection et les campagnes d'évaluation menées sur deux corpus distincts. Les dernières sections exposent les choix de persistance relationnelle, l'organisation de l'équipe sur les treize semaines du projet, ainsi que la démarche de tests et d'audit de sécurité qui garantit la fiabilité de l'ensemble.
 
 {{< pagebreak >}}
 
@@ -78,7 +78,7 @@ Lors du tout premier lancement sur une base vierge, un **assistant d'initialisat
 
 ## Les données traitées et les corpus d'évaluation
 
-Anonymia reçoit des textes bruts (saisie directe ou fichier `.txt` en UTF-8) et en extrait jusqu'à **24 types de données personnelles** (@tbl-types-pii).
+Anonymia reçoit des textes bruts (saisie directe ou fichier `.txt` en UTF-8) et en extrait jusqu'à **24 types de données à caractère personnel** (*Personally Identifiable Information*, ou PII ; @tbl-types-pii).
 
 | Catégorie | Types de PII reconnus | Détecteur principal |
 |:---|:---|:---|
@@ -90,7 +90,7 @@ Anonymia reçoit des textes bruts (saisie directe ou fichier `.txt` en UTF-8) et
 
 Un **corpus de référence de 68 documents** (863 caractères en moyenne : courriers, courriels, notes, attestations, bulletins de paie) accompagné de sa vérité terrain nous a été fourni par l'équipe enseignante [@sujet_projet]. Il inclut notamment **13 documents négatifs** (sans aucune PII, pour contrôler les faux positifs) et **17 documents adversariaux** (injections de prompt).
 
-Bien que cela n'ait pas été demandé dans le cahier des charges initial, l'équipe a choisi de développer un **outil de benchmark automatisé** dédié afin de mesurer quantitativement la précision, le rappel et les scores F1/F2 de chaque détecteur sur ce corpus fourni. Pour valider ces résultats à plus grande échelle et sur des textes nettement plus longs, nous avons également intégré à ce benchmark un **jeu de données externe trouvé en ligne, la partition francophone de REDACT** (*EMNLP 2026*), qui rassemble **543 documents synthétiques** de 4 000 à 15 000 caractères (11 794 entités annotées).
+Bien que cela n'ait pas été demandé dans le cahier des charges initial, l'équipe a choisi de développer un **outil de benchmark automatisé** dédié afin de mesurer quantitativement la précision, le rappel et les scores F1/F2 de chaque détecteur sur ce corpus fourni. Pour valider ces résultats à plus grande échelle et sur des textes nettement plus longs, nous avons également intégré à ce benchmark un **jeu de données externe trouvé en ligne, la partition francophone de REDACT** (*EMNLP 2026*) [@redact], qui rassemble **543 documents synthétiques** de 4 000 à 15 000 caractères (11 794 entités annotées).
 
 ## Contraintes structurantes et hypothèses
 
@@ -122,13 +122,15 @@ Au sein du backend, le flux de dépendances est strictement unidirectionnel (`co
 
 - **Objets métier (`business_object`) :** structures Python pures circulant entre les couches sans dépendance technique.
 
+**Extensibilité par interfaces abstraites (patron Stratégie) :** le cœur métier repose sur deux contrats abstraits, `PiiDetector` pour la détection et `RedactionStrategy` pour le caviardage. Ce découplage garantit qu'un nouveau moteur (comme le détecteur local `NerDetector` sous spaCy ajouté en semaine d'immersion) ou une nouvelle stratégie de substitution se branche sans modifier l'orchestration de `DetectionService` ni de `RedactionService`. Sur le plan de la qualité logicielle, ces interfaces permettent également d'injecter facilement des doublures déterministes (*mocks*) lors des tests unitaires isolés.
+
 ## Justification des choix technologiques
 
 - **API REST (`FastAPI`, `Uvicorn`, `Pydantic`) [@fastapi] :** exécution asynchrone ASGI native, validation stricte des entrées/sorties et documentation OpenAPI générée automatiquement (`/docs`, `/redoc`).
 
 - **Interface web (`Streamlit`) [@streamlit] :** développement rapide d'une interface multi-pages en Python, avec états de session indexés sur l'empreinte SHA-256 des documents.
 
-- **Persistance (`PostgreSQL` & `SQLite`) :** SQL pur sans ORM afin de maîtriser chaque requête exécutée, associé à un adaptateur léger pour fonctionner sans Docker en local sur SQLite.
+- **Persistance (`PostgreSQL` & `SQLite`) :** requêtes SQL paramétrées écrites à la main avec `psycopg2` sans ORM afin de maîtriser chaque requête exécutée, associées à un adaptateur léger pour fonctionner sans Docker en local sur SQLite.
 
 - **IA souveraine (`Ollama` [@ollama] / `vLLM` [@sspcloud] & `spaCy` [@spacy_fr]) :** protocole OpenAI-compatible unifié garantissant l'indépendance vis-à-vis des fournisseurs commerciaux, doublé du modèle local `fr_core_news_lg` en relais hors ligne.
 
@@ -138,7 +140,7 @@ Au sein du backend, le flux de dépendances est strictement unidirectionnel (`co
 
 Les appels réseau au LLM et les calculs spaCy sont des opérations bloquantes. Pour éviter qu'un traitement long ne gèle le serveur FastAPI pour les autres utilisateurs, `DetectionService` déporte chaque détecteur dans un fil d'exécution dédié (`asyncio.to_thread`) et les lance en parallèle (`asyncio.gather`). La durée d'attente correspond ainsi au détecteur le plus lent et non à leur somme, tout en étant bornée par un *timeout* global.
 
-Côté interface, l'application Streamlit (@fig-ihm-apercu) propose un tableau de bord d'accueil et cinq pages protégées par un garde applicatif (`AuthGuard`), dont les accès sont systématiquement revérifiés côté serveur sur chaque point d'entrée de l'API (@tbl-api-routes).
+Côté interface, l'application Streamlit (@fig-ihm-apercu) propose un tableau de bord d'accueil — doté de sondes d'état en direct (`/health`, session active, moteur LLM), d'une détection proactive de premier démarrage et d'un guide de prise en main — ainsi que cinq pages protégées par un garde applicatif (`AuthGuard`), dont les accès sont systématiquement revérifiés côté serveur sur chaque point d'entrée de l'API (@tbl-api-routes).
 
 ![Organisation fonctionnelle de l'interface web Streamlit (caviardage bimodal et administration).](img/ihm_apercu.svg){#fig-ihm-apercu width=96%}
 
@@ -152,9 +154,7 @@ Côté interface, l'application Streamlit (@fig-ihm-apercu) propose un tableau d
 | `/api/v1/admin/users` | GET, POST, PUT | Administrateur | Création, changement de rôle et désactivation (anti-auto-verrouillage). |
 | `/api/v1/admin/db/*` | GET, POST | Administrateur | Exploration des tables, inspection *pre-flight* et bascule à chaud BDD. |
 
-: Principaux points d'entrée de l'API REST d'Anonymia. {#tbl-api-routes}
-
-{{< pagebreak >}}
+: Principaux points d'entrée de l'API REST d'Anonymia. {#tbl-api-routes tbl-colwidths="[24,14,16,46]"}
 
 # Réponse aux besoins : le caviardage d'un document
 
@@ -180,7 +180,7 @@ Tous les détecteurs implémentent une interface commune (`PiiDetector`, @fig-cl
 ![Diagramme de classes du sous-système de détection.](img/classes_detection.svg){#fig-classes-detection width=100%}
 
 - **Expressions régulières (`RegexDetector`) :** couvre 12 identifiants normés avec validation mathématique (modulo 97 pour NIR/IBAN, algorithme de Luhn pour cartes bancaires). Si une clé de contrôle est erronée, la confiance est abaissée plutôt que d'ignorer l'entité, évitant qu'une faute de frappe ne laisse fuiter un vrai numéro.
-- **Détecteur LLM (`LlmDetector`) :** les modèles de langage comptant mal les caractères, le modèle cite uniquement les segments sensibles ; un ancrage déterministe côté Python retrouve leurs positions exactes (@fig-chaine-llm). Les textes longs sont découpés en blocs ($\le 4\,000$ caractères) encadrés par des balises aléatoires non prédictibles. La sortie JSON est vérifiée par `OutputValidator`, et toute omission suspecte déclenche le mode dégradé.
+- **Détecteur LLM (`LlmDetector`) :** les modèles de langage comptant mal les caractères, le modèle cite uniquement les segments sensibles ; un ancrage déterministe côté Python retrouve leurs positions exactes (@fig-chaine-llm). Les textes longs sont découpés en blocs ($\le 4\,000$ caractères) encadrés par des balises aléatoires non prédictibles. La sortie JSON est vérifiée par `OutputValidator` (contrôle des types autorisés, plafonds de longueur par type de 40 à 250 caractères, et rejet des mots non identifiants tels que civilités, articles ou pronoms). Enfin, une détection d'omission suspecte (`INJ-1`) déclenche le mode dégradé si le LLM renvoie zéro entité alors que le NER local en détecte au moins une ou qu'un motif de civilité française suivie d'un nom propre (`M.`, `Mme`, `Dr`...) est présent dans le texte.
 - **Caviardage direct (`LlmDirectRedactor`, FO2) :** réécrit directement le document caviardé en une passe pour les textes très narratifs.
 - **Détecteur NER (`NerDetector`, FO1) :** s'appuie localement sur `fr_core_news_lg` de spaCy (< 10 ms/doc) et sert de relais immédiat si le LLM est indisponible.
 
@@ -190,15 +190,15 @@ Tous les détecteurs implémentent une interface commune (`PiiDetector`, @fig-cl
 
 ## Décision, double génération bimodale et audit
 
-`DecisionRule` sélectionne les entités à caviarder : les identifiants directs sont toujours occultés, tandis que les communes de moins de 10 000 habitants sont masquées selon le *k*-anonymat territorial (@fig-classes-caviardage).
+`DecisionRule` sélectionne les entités à caviarder : les identifiants directs sont toujours occultés, tandis que les quasi-identifiants génériques (`VILLE`, `NATIONALITE`) peuvent être conservés lorsque le contexte du document indique une grande population (`population_size > 500`), afin de préserver la lisibilité tout en garantissant le *k*-anonymat territorial (@fig-classes-caviardage).
 
 ![Diagramme de classes du sous-système de caviardage.](img/classes_caviardage.svg){#fig-classes-caviardage width=96%}
 
-Le backend génère ensuite **simultanément en mémoire (< 0,1 ms)** les deux versions du document en substituant les entités de droite à gauche (pour préserver les index) tout en maintenant la cohérence des personnes (@tbl-caviardage-exemples). L'agent peut ainsi commuter instantanément entre les deux vues dans l'interface sans rappeler le modèle. Enfin, `AuditService` enregistre les métadonnées (empreinte SHA-256, compteurs, types, latence, statut dégradé, verdict du juge) sans jamais stocker le texte brut.
+Le backend génère ensuite **simultanément en mémoire (< 0,1 ms)** les deux versions du document en substituant les entités de droite à gauche (pour préserver les index) tout en maintenant la cohérence des personnes (@tbl-caviardage-exemples). En pseudonymisation, `PseudonymizationStrategy` associe à chaque valeur originale distincte un substitut tiré d'un réservoir synthétique par type (`_fakes_pool`), garantissant qu'une même personne ou donnée conserve le même pseudonyme d'un bout à l'autre du texte (sans toutefois inférer le genre à partir de la civilité, une limite identifiée pour de futures évolutions). L'agent peut ainsi commuter instantanément entre les deux vues dans l'interface sans rappeler le modèle. Enfin, `AuditService` enregistre les métadonnées (empreinte SHA-256, compteurs, types, latence, statut dégradé, verdict du juge) sans jamais stocker le texte brut.
 
 | Texte d'origine | Masquage indexé | Pseudonymisation cohérente |
 |:---|:---|:---|
-| Mme Claire Leroy, joignable au 06 12 34 56 78, conteste la décision. Mme Leroy demande un rendez-vous. | Mme `[PRENOM_1]` `[NOM_1]`, joignable au `[TELEPHONE_1]`, conteste la décision. Mme `[NOM_1]` demande un rendez-vous. | Mme Alexandre Martin, joignable au 01 99 00 11 22, conteste la décision. Mme Martin demande un rendez-vous. |
+| Mme Claire Leroy, joignable au 06 12 34 56 78, conteste la décision. Mme Leroy demande un rendez-vous. | Mme `[PRENOM_1]` `[NOM_1]`, joignable au `[TELEPHONE_1]`, conteste la décision. Mme `[NOM_1]` demande un rendez-vous. | Mme Camille Martin, joignable au 01 99 00 11 22, conteste la décision. Mme Martin demande un rendez-vous. |
 
 : Exemple de caviardage comparé selon les deux stratégies. {#tbl-caviardage-exemples}
 
@@ -236,11 +236,15 @@ L'évaluation examine également deux cas particuliers indispensables en product
 
 L'analyse comparée de ces configurations met en lumière le rôle complémentaire de chaque brique. Les expressions régulières seules n'engendrent aucune fausse alerte, avec 100 % de précision et les 13 documents négatifs laissés intacts, mais elles ne couvrent que 23,3 % des entités du corpus parce que les noms propres, les adresses et les informations contextuelles échappent à tout motif fixe. L'ajout du modèle NER local `spaCy` corrige ce manque de couverture en portant le rappel à 84,2 % en 0,07 s par document et sans serveur externe, ce qui en fait un relais fiable lorsque le LLM est indisponible. En contrepartie, il introduit des faux positifs sur certains noms de lieux ou expressions courantes, abaissant la précision à 70,6 % et altérant 4 des 13 documents neutres.
 
-Le recours au LLM souverain `qwen3-8-27b` offre le meilleur équilibre global (@fig-benchmark). L'association des expressions régulières et du LLM atteint 95,7 % de précision, 92,9 % de rappel et le meilleur score F2 (93,5 %), tout en préservant intégralement les 13 documents négatifs et en maintenant 85,7 % des entités protégées face aux attaques (jusqu'à 87,8 % avec `reasoning=high`). L'activation conjointe du NER en mode hybride permet de pousser le rappel global jusqu'à 95,0 % (et 91,8 % sous injection de prompt, soit 45 entités sur 49), au prix des faux positifs hérités du NER.
+Le recours au LLM souverain `qwen3-8-27b` offre le meilleur équilibre global (@fig-benchmark). L'association des expressions régulières et du LLM atteint 95,7 % de précision, 92,9 % de rappel et le meilleur score F2 (93,5 %), tout en préservant intégralement les 13 documents négatifs et en maintenant 85,7 % des entités protégées face aux attaques (87,8 % avec `reasoning=high`). L'activation conjointe du NER en mode hybride permet de pousser le rappel global jusqu'à 95,0 % (et 91,8 % sous injection de prompt, soit 45 entités sur 49), au prix des faux positifs hérités du NER.
+
+**Analyse d'erreurs par type et impact du raisonnement :** la ventilation détaillée par type de PII sur les 240 entités réglementaires montre que tous les identifiants normés (`EMAIL`, `IBAN`, `PASSEPORT`, `PLAQUE_IMMATRICULATION`, `SECURITE_SOCIALE`, `TELEPHONE`) ainsi que `ADRESSE_POSTALE` et `DATE_NAISSANCE` atteignent **100 % de rappel** en mode hybride. Les **12 faux négatifs** restants se concentrent sur trois catégories contextuelles : `ENTREPRISE` (6 oublis, 83,3 % de rappel), `PERSON` (5 oublis, 94,2 %) et `LOCATION` (1 oubli, 95,7 %). Symétriquement, les **66 faux positifs** du mode hybride proviennent presque exclusivement du composant NER sur `LOCATION` (31 FP, contre 52 en NER seul), `ENTREPRISE` (18 FP) et `PERSON` (16 FP), ainsi que des 5 faux positifs sur les documents négatifs (`PERSON` : 3, `LOCATION` : 1, `ENTREPRISE` : 1). Sur les 51 cas limites du troisième cercle, conformément à notre doctrine d'anonymisation, seul le poste/fonction (`POSTE`) est caviardé (88,9 % de rappel en hybride, 100 % en LLM avec `reasoning=high`), tandis que les personnalités publiques, références internes et liens de parenté sont volontairement préservés. Enfin, la comparaison des niveaux de raisonnement en mode hybride montre que `reasoning=low` améliore marginalement le rappel à 95,8 % (F2 = 91,7 %) mais triple la latence moyenne (19,81 s/doc), tandis que `reasoning=high` régresse à 93,8 % (F2 = 89,8 %, 19,31 s/doc et 1 bascule dégradée), ce qui justifie le choix de `reasoning=none` par défaut.
 
 ## Évaluation à grande échelle sur REDACT (543 documents) et temps de traitement
 
-Afin de vérifier que la chaîne de détection conserve sa robustesse sur des textes longs et variés, nous avons étendu l'évaluation à l'intégralité de la partition francophone de **REDACT**, soit 543 documents de 4 000 à 15 000 caractères regroupant 11 794 entités annotées. Sur ce corpus exigeant, le mode hybride appuyé sur `qwen3-8-27b` (sans raisonnement étendu) fait progresser le rappel de 13,5 % à 75,3 %, soit un gain de 61,8 points par rapport aux expressions régulières seules, pour un score F2 de 67,5 % et aucune bascule en mode dégradé sur l'ensemble des 543 documents (@tbl-benchmark-redact). La précision apparente de 47,6 % s'explique principalement par un écart de périmètre : Anonymia détecte légitimement des informations telles que les noms d'entreprises, les villes ou les dates, qui ne sont pas annotées dans le schéma de référence de REDACT et sont donc comptabilisées à tort comme des faux positifs.
+Afin de vérifier que la chaîne de détection conserve sa robustesse sur des textes longs et variés, nous avons étendu l'évaluation à l'intégralité de la partition francophone de **REDACT**, soit 543 documents de 4 000 à 15 000 caractères regroupant 11 794 entités annotées. Sur ce corpus exigeant, le mode hybride appuyé sur `qwen3-8-27b` (sans raisonnement étendu) fait progresser le rappel de 13,5 % à 75,3 %, soit un gain de 61,8 points par rapport aux expressions régulières seules, pour un score F2 de 67,5 % en mode *Partial* (62,1 % en *Exact*, 65,5 % en *Fuzzy*) et aucune bascule en mode dégradé sur l'ensemble des 543 documents (@tbl-benchmark-redact). La précision apparente de 47,6 % s'explique principalement par un écart de périmètre : Anonymia détecte légitimement des informations telles que les noms d'entreprises, les villes ou les dates, qui ne sont pas annotées dans le schéma de référence de REDACT et sont donc comptabilisées à tort comme des faux positifs.
+
+L'analyse par type sur REDACT met aussi en lumière les limites actuelles sur des données synthétiques : si `DATE_NAISSANCE` (98,6 %), `ADRESSE_POSTALE` (98,0 %), `NOM_COMPLET` (97,9 %), `EMAIL` (95,6 %) et `TELEPHONE` (93,4 %) sont très bien couverts, le rappel reste plus faible sur `CARTE_BANCAIRE` (5,0 %, les numéros générés synthétiquement ne respectant pas toujours la clé de Luhn), `PERMIS_CONDUIRE` (20,0 %), `NOM` isolé (28,7 %) et `VILLE` (49,5 %). Par ailleurs, les fonctionnalités optionnelles `LlmDirectRedactor` (FO2) et `LlmJudge` (FO3), ainsi que la comparaison chiffrée avec un modèle local Ollama plus léger, n'ont pas encore fait l'objet d'une campagne de benchmark dédiée et constituent un prolongement naturel de ces mesures.
 
 | Configuration / Modèle | Précision | Rappel | Score F1 | Score F2 | Latence Médiane | Taux Dégradé |
 |:---|---:|---:|---:|---:|---:|---:|
@@ -253,26 +257,29 @@ L'exécution de campagnes sur plus de 500 documents longs a également nécessit
 
 En conditions réelles d'utilisation, les temps de réponse observés proviennent principalement des allers-retours réseau vers le serveur LLM sur les documents longs découpés en fragments, ainsi que du premier chargement en mémoire du modèle `spaCy` (environ 3 s). L'architecture asynchrone et le chargement paresseux présentés en Section 2.3, associés au suivi en temps réel côté interface (Section 3.8.3), absorbent ces latences sans bloquer les utilisateurs.
 
-## Fonctionnalités complémentaires et justifications de conception
-
-Au-delà du pipeline de caviardage, cinq modules structurent l'exploitation quotidienne et illustrent les choix de conception de l'équipe :
+## Fonctionnalités transverses et justifications de conception
 
 ### Assistant de premier démarrage (*Setup Wizard*)
 Au lancement sur une base vierge (ou après réinitialisation *Clean Slate*), l'API détecte l'absence d'administrateur actif et l'interface bloque toute navigation pour imposer la création dynamique du premier compte administrateur. Ce choix élimine la faille critique des identifiants statiques par défaut (type `admin/admin` codés en dur dans les scripts SQL) et garantit que chaque déploiement est sécurisé dès sa mise en ligne.
 
-### Authentification, sessions révocables et anti-bruteforce
+### Authentification, sessions révocables et anti-bruteforce (F1)
 Les agents s'inscrivent avec le rôle `utilisateur`, se connectent avec limitation de débit et verrouillage de **15 minutes après 5 échecs consécutifs**, et peuvent modifier leur mot de passe. À la connexion, le serveur remet un jeton valide **8 heures** dont seule l'empreinte SHA-256 est conservée en base. Contrairement à un jeton JWT *stateless* difficile à invalider avant expiration, ce mécanisme permet une **révocation immédiate** lors de la déconnexion ou désactivation d'un compte, tout en empêchant qu'une fuite de la base ne permette d'usurper une session.
 
 ### Ergonomie du caviardage, streaming et confirmation en mode dégradé
-Sur la page *Caviardage*, l'agent suit l'avancement en temps réel grâce au **streaming NDJSON**, bascule instantanément entre la vue masquée et la vue pseudonymisée, et télécharge le résultat. L'indexation des états Streamlit sur le hash SHA-256 du document évite toute perte d'affichage lors des rafraîchissements. Surtout, en cas de bascule en **mode dégradé** (LLM indisponible), un bandeau d'avertissement impose une confirmation explicite avant téléchargement afin qu'aucun document partiellement caviardé ne soit diffusé par erreur.
+Sur la page *Caviardage*, l'agent peut expérimenter immédiatement sur un document administratif préchargé ou téléverser un fichier `.txt` (avec décodage `UTF-8` puis repli automatique sur `Windows-1252` pour préserver les accents). Il choisit ensuite l'une des cinq méthodes de détection et ajuste, si nécessaire, les paramètres de sécurité (filtrage préventif et arbitrage par le Juge LLM). Pendant le traitement, l'interface affiche l'avancement en temps réel en quatre étapes plus l'arbitrage IA grâce au **streaming** (`/api/v1/sanitize/stream`).
+
+L'exploitation des résultats s'articule autour de trois onglets (*Comparaison Avant / Après*, *Entités PII Détectées*, *Export & Téléchargement*) :
+
+- **Surlignage bimodal et relecture facilitée :** l'agent bascule instantanément entre la vue masquée et la vue pseudonymisée sans rappeler le serveur, et peut activer un surlignage HTML (avec échappement préalable anti-XSS) selon trois grilles de lecture : *par thématique de PII*, *par niveau de confiance* (certitude normative 95–100 %, confiance contextuelle IA 80–94 %, précaution 70–79 %) ou *par type de détecteur*. Un tableau récapitule l'ensemble des entités, leurs positions et leur indice de confiance.
+- **Persistance de session cloisonnée et export sécurisé :** l'état d'affichage est indexé sur l'empreinte SHA-256 du document (évitant toute perte lors des rafraîchissements) tout en purgeant automatiquement le cache si l'identifiant `user_id` change sur le même navigateur. En cas de bascule en **mode dégradé** (LLM indisponible), un bandeau d'alerte impose une confirmation explicite avant téléchargement afin qu'aucun document partiellement caviardé ne soit diffusé par erreur.
 
 ### Configuration LLM multi-tenant et modèle d'organisation (`UserLlmPool`)
-L'administrateur définit un modèle souverain officiel pour l'organisation, propagé automatiquement à tous les agents. Chaque utilisateur peut toutefois surcharger son fournisseur (Ollama ou SSP Cloud), son modèle et son *timeout* (1 à 180 s), avec test de latence avant sauvegarde. `UserLlmPool` isole les instances en mémoire par utilisateur, tandis que les clés API sont chiffrées au repos par **Fernet** et les URLs filtrées par liste blanche anti-SSRF.
+L'administrateur définit le modèle souverain officiel de l'organisation, avec découverte automatique des modèles déjà installés sur le serveur Ollama local et actualisation à la demande. Pour les utilisateurs et superviseurs, l'interface masque la complexité technique en mode organisation tout en leur permettant de basculer vers un serveur Cloud souverain personnel (SSP Cloud), d'ajuster leur *timeout* (5 à 180 s côté curseur, 1 à 180 s côté API), de tester la connectivité et la latence avant sauvegarde, ou de réinitialiser leur profil en un clic (`DELETE /api/v1/config/llm`). `UserLlmPool` isole les instances en mémoire par utilisateur, tandis que les clés API sont chiffrées au repos par **Fernet** (et masquées à l'affichage) et les URLs filtrées par liste blanche anti-SSRF.
 
-### Supervision d'audit et administration sécurisée
-Les superviseurs et administrateurs consultent l'historique paginé et filtrable sans aucune donnée personnelle en clair. Côté administration, la gestion des comptes empêche de désactiver ou rétrograder le dernier administrateur actif (protection contre l'auto-verrouillage), et s'appuie sur la CLI hors-bande `scripts/manage_admin.py` (*Break-Glass*) en cas de perte d'accès.
+### Supervision d'audit (F4) et administration sécurisée (FO4)
+La page *Historique & Audit* offre aux superviseurs et administrateurs un tableau de bord analytique sans aucune donnée personnelle en clair : filtres multicritères (plage de dates sur 30 jours par défaut, utilisateur, mode de détection), quatre indicateurs d'activité en direct (documents traités, total de PII neutralisées, alertes du préfiltre et alertes du Juge IA) ainsi qu'un graphique en barres de répartition des types de PII caviardés.
 
-{{< pagebreak >}}
+Côté *Administration*, quatre onglets regroupent les opérations sensibles : (1) gestion des comptes existants avec blocage de l'auto-révocation et de la désactivation du dernier administrateur actif, (2) création directe de comptes habilités héritant de l'organisation, (3) explorateur de la base de données (FO4) affichant l'hôte, le schéma et la volumétrie des tables `utilisateur` et `audit_log` via la couche DAO, et (4) pilotage dynamique du moteur de base de données incluant le diagnostic de continuité *pre-flight* et la réinitialisation complète de la base active confirmée par mot de passe, doublée de la CLI hors-bande `scripts/manage_admin.py` (*Break-Glass*).
 
 # Système de stockage et persistance relationnelle
 
@@ -297,6 +304,7 @@ Les tables `utilisateur`, `session_utilisateur` et `configuration_llm_utilisateu
 
 ### Modes de bascule à chaud (`DbConfigService`)
 Depuis l'interface d'administration, un administrateur peut basculer entre SQLite et PostgreSQL sans redémarrer l'API selon trois modes :
+
 - **Préserver :** se connecte à la base cible sans altérer ses données existantes.
 - **Cloner :** génère un snapshot de sauvegarde dans `data/backups/` puis transfère les données par blocs transactionnels de 500 lignes.
 - **Clean Slate :** réinitialise le schéma cible à blanc, révoque toutes les sessions actives et relance l'assistant de premier démarrage.
@@ -304,15 +312,13 @@ Depuis l'interface d'administration, un administrateur peut basculer entre SQLit
 ### Garde-fous de sécurité
 Cinq barrières encadrent cette bascule : confinement strict des fichiers SQLite dans `data/` (anti-Path Traversal CWE-22), validation DNS anti-SSRF sur les hôtes PostgreSQL, audit *pre-flight* vérifiant la présence d'un administrateur sur la cible, blocage de l'auto-verrouillage et recours à la CLI *Break-Glass*.
 
-{{< pagebreak >}}
-
 # Organisation de l'équipe et conduite du projet
 
 ## Gouvernance, outils et chronologie (Gantt)
 
 L'équipe de cinq élèves-ingénieurs s'est appuyée sur une gouvernance claire : **Pablo Morier** a assuré le rôle de chef de projet (animation des réunions, suivi du calendrier et liaison avec le tuteur), tandis que **Guilhem Jalras** a tenu le rôle de référent technique (cohérence architecturale, arbitrage des choix d'implémentation et qualité logicielle).
 
-Au quotidien, le travail collectif s'est structuré autour de quatre outils complémentaires : des points hebdomadaires chaque jeudi formalisés par des comptes rendus de suivi, un fil WhatsApp pour l'entraide rapide et les alertes de blocage, Google Docs pour la rédaction du cadrage initial, et GitHub (dépôt, revues de code et intégration continue GitHub Actions) pour le développement.
+Au quotidien, le travail collectif s'est structuré autour de quatre outils complémentaires : des points hebdomadaires chaque jeudi formalisés par des comptes rendus de suivi, un fil WhatsApp pour l'entraide rapide et les alertes de blocage, Google Docs pour la rédaction du cadrage initial, et GitHub (dépôt totalisant 186 *commits* hors fusions, revues de code et intégration continue GitHub Actions) pour le développement.
 
 Le cycle de vie du projet s'est étalé sur **13 semaines, du 28 août au 25 novembre 2026**, rythmées par cinq jalons principaux : le dossier d'analyse (17 septembre), la V1 fonctionnelle (22 octobre), la V2 avec persistance SQL (29 octobre), l'audit de sécurité complet (12 novembre) et la livraison finale (25 novembre), comme le synthétise la @fig-gantt.
 
@@ -332,8 +338,6 @@ Les premières semaines de développement ont mis en évidence trois frictions o
 
 À partir de la semaine d'immersion, l'équipe a corrigé ces pratiques en instaurant trois règles strictes : l'interdiction de réécrire l'historique partagé sur `main`, la vérification automatique de l'alignement frontend/backend par des tests de contrat bout-en-bout (`test_e2e_contract.py`), et le maintien d'une intégration continue systématiquement verte avant toute fusion.
 
-{{< pagebreak >}}
-
 # Démarche qualité, tests et audit de sécurité
 
 ## Usage encadré de l'IA et stratégie de test
@@ -343,6 +347,7 @@ Tout au long du projet, l'équipe a fait un usage transparent et encadré des as
 ### Maîtrise des risques liés à l'IA générative
 
 L'expérience a rapidement confirmé que le recours intensif aux assistants IA expose à trois risques majeurs si aucun contrôle automatisé ne l'encadre :
+
 - **Hallucinations de syntaxe ou de bibliothèques :** appels à des méthodes inexistantes ou dépréciées dans des sous-modules de FastAPI, Pydantic ou spaCy.
 - **Fausse confiance sur les cas limites :** implémentation de validateurs négligeant des cas réels critiques (départements corses `2A`/`2B` dans les NIR, formats atypiques de plaques ou d'adresses postales).
 - **Régressions sémantiques silencieuses :** modification locale d'un service altérant subtilement le contrat JSON attendu par le frontend ou un autre module.
@@ -362,7 +367,7 @@ Pour neutraliser ces risques, l'équipe a consacré un effort majeur à bâtir u
 2. **Tests d'intégration et de contrat d'interface (`TestClient` FastAPI) :**
    Les suites `test_integration_pipeline.py` (28 tests, `100 %` sur le pipeline API) et `test_auth_admin_api.py` (28 tests) valident l'assemblage réel contrôleurs / dépendances RBAC / services / DAO sur base SQLite isolée (codes HTTP 400/401/403/422, verrouillage après 5 échecs, traçabilité d'audit). Le test `test_e2e_contract.py` garantit quant à lui l'alignement strict des contrats JSON entre frontend et API.
 3. **Tests E2E et banc système multi-processus (`test_e2e_full_chain.py` & `scripts/test_dual_frontend_system.py`) :**
-   Au sommet de la pyramide, le test système multi-processus démarre simultanément **3 processus réels** , 1 backend FastAPI/Uvicorn et 2 frontends Streamlit distincts (Admin et Utilisateur) sur ports dynamiques et sandbox SQLite éphémère, et exécute **5 phases concurrentes sans dépendance LLM externe** : (1) onboarding dynamique via *Setup Wizard* ; (2) caviardage utilisateur et surveillance d'audit administrateur simultanés ; (3) reconfiguration globale du modèle LLM ; (4) contrôle d'étanchéité RBAC (100 % de rejet sur les appels illégitimes) ; et (5) sondes HTTP suivies d'un arrêt propre des processus.
+   Au sommet de la pyramide, le test système multi-processus démarre simultanément **3 processus réels**, 1 backend FastAPI/Uvicorn et 2 frontends Streamlit distincts (Admin et Utilisateur) sur ports dynamiques et sandbox SQLite éphémère, et exécute **5 phases concurrentes sans dépendance LLM externe** : (1) onboarding dynamique via *Setup Wizard* ; (2) caviardage utilisateur et surveillance d'audit administrateur simultanés ; (3) reconfiguration globale du modèle LLM ; (4) contrôle d'étanchéité RBAC (100 % de rejet sur les appels illégitimes) ; et (5) sondes HTTP suivies d'un arrêt propre des processus.
 4. **Mesure empirique externe (`benchmarks.prof` & `benchmarks.redact`) :**
    Parce qu'un test unitaire ne mesure que ce que l'on a prévu de tester, le module `benchmarks` confronte l'application complète aux 68 documents du Corpus Enseignant et aux 543 documents REDACT.
 
@@ -386,7 +391,7 @@ L'architecture d'Anonymia a été pensée pour faciliter sa reprise et son adapt
 
 - **Indépendance vis-à-vis des fournisseurs et continuité de service :** le recours au protocole OpenAI-compatible dans `LlmClient` permet de basculer d'Ollama ou du SSP Cloud vers n'importe quel autre serveur d'inférence souverain par simple configuration. En cas de panne totale du serveur LLM, `RegexDetector` et `NerDetector` (`spaCy` local) assurent la continuité de service sur poste autonome.
 - **Reproductibilité et réversibilité technique :** la couche `DAO` en SQL pur et `DbConfigService` évitent toute dépendance à un ORM ou à un moteur unique (bascule SQLite / PostgreSQL), tandis que le fichier de verrouillage `uv.lock`, la documentation OpenAPI et la chaîne CI (`pytest`, `ruff`, `bandit`) permettent à une nouvelle équipe de reprendre le dépôt dans un environnement maîtrisé.
-- **Extensibilité de la détection et des usages :** l'interface abstraite `PiiDetector` autorise l'ajout ou le remplacement d'un moteur de détection (par exemple un modèle CamemBERT-NER) sans modifier la logique de caviardage ni l'interface web. De même, le découplage derrière l'API REST FastAPI permettrait de connecter d'autres clients (CLI métier ou gestionnaire électronique de documents) sur les mêmes points d'entrée sécurisés.
+- **Extensibilité de la détection et des usages :** l'interface abstraite `PiiDetector` autorise l'ajout ou le remplacement d'un moteur de détection (par exemple un modèle CamemBERT-NER) sans modifier la logique de caviardage ni l'interface web, ainsi que le filtrage des faux positifs du NER en mode hybride (liste d'exclusion ou arbitrage par seuil de confiance) et l'appariement de genre lors de la pseudonymisation. De même, le découplage derrière l'API REST FastAPI permettrait de connecter d'autres clients (CLI métier ou gestionnaire électronique de documents) sur les mêmes points d'entrée sécurisés.
 - **Fonctionnalités volontairement différées :** trois extensions naturelles ont été identifiées sans être intégrées au périmètre initial par souci de fiabilité : l'ingestion native de fichiers binaires (PDF, DOCX et images par OCR) en amont de `DetectionService`, le traitement asynchrone par lots (*batch*) via une file de tâches pour les grands volumes, et l'édition interactive des détections dans l'interface afin d'accompagner directement la relecture humaine finale.
 
 ---
@@ -485,26 +490,28 @@ classDiagram
     class FRONTEND {
         <<Streamlit UI>>
         +Pages: Authentification, Caviardage, Historique_Audit, Administration, Configuration
-        +Utils: ApiClient, AuthGuard
+        +Utils: APIClient, auth_guard
     }
     class CONTROLLER_LAYER {
         <<FastAPI REST>>
-        +AuthController, RedactionController, AdminController
-        +Dependencies (Sécurité & Injection RBAC)
+        +AuthController, RedactionController, AdminController, LlmConfigController
+        +Dependencies (Sécurité, RBAC, LoginAttemptTracker)
     }
     class SERVICE_LAYER {
         <<Logique Métier>>
-        +DetectionService, RedactionService, UserService, AuditService, DbConfigService
+        +DetectionService, RedactionService, UserService, AuditService
+        +DbConfigService, DbMetadataService, DbMigrationService
         +Sous-système IA: Regex, LLM, Juge FO3, Direct FO2, spaCy NER
     }
     class DATA_ACCESS_LAYER {
         <<Accès aux Données>>
         +UserDao, SessionDao, AuditLogDao, UserLlmConfigDao, DbMetadataDao
-        +DBConnection & SQLiteAdapter
+        +DBConnection & SQLiteConnectionAdapter
     }
     class BUSINESS_OBJECTS {
         <<Modèles du Domaine>>
-        +User, UserSession, UserLlmConfig, Document, PiiEntity, PiiType, AuditLog
+        +User, UserLlmConfig, Document, RedactionContext, Audience
+        +PiiEntity, PiiType, PiiCategory, AuditLog
     }
     FRONTEND ..> CONTROLLER_LAYER : HTTP REST (JSON)
     CONTROLLER_LAYER ..> SERVICE_LAYER : Délègue
@@ -534,17 +541,42 @@ classDiagram
         -RegexDetector regex_detector
         -LlmDetector llm_detector
         -NerDetector ner_detector
+        -UserLlmPool pool
         +detect_async(text, method, user_id) DetectionOutcome
         -_merge_entities(regex, llm, ner) list
     }
+    class DetectionOutcome {
+        +list~PiiEntity~ entities
+        +list~str~ detectors_used
+        +bool is_degraded
+        +dict judge_verdict
+    }
+    class UserLlmPool {
+        +get_detector(user_id) PiiDetector
+        +invalidate(user_id)
+    }
     class RegexDetector {
         +detect(text: str) list~PiiEntity~
+    }
+    class Validators {
+        +is_valid_nir(v) bool
+        +is_valid_iban(v) bool
+        +is_valid_luhn(v) bool
     }
     class NerDetector {
         +detect(text: str) list~PiiEntity~
     }
     class LlmDetector {
+        -LlmClient client
         +detect(text: str) list~PiiEntity~
+    }
+    class LlmClient {
+        +complete(system, user, schema) str
+        +is_available() bool
+    }
+    class SystemPrompt {
+        +str system
+        +build(text: str) str
     }
     class LlmJudge {
         <<arbitre FO3>>
@@ -555,19 +587,26 @@ classDiagram
         +redact_direct(text: str, strategy: str) str
     }
     class InjectionPrefilter {
-        +scan(text: str) tuple
+        +matched_rules(text: str) list
     }
     class OutputValidator {
-        +validate(entities, text) list
+        +keep_valid(text, raw) list
     }
     DetectionService --> PiiDetector : orchestre
+    DetectionService --> UserLlmPool : résout
+    DetectionService ..> DetectionOutcome : produit
     DetectionService ..> LlmJudge : parallèle
     DetectionService ..> LlmDirectRedactor : mode direct
     PiiDetector <|-- RegexDetector
     PiiDetector <|-- NerDetector
     PiiDetector <|-- LlmDetector
-    LlmDetector ..> InjectionPrefilter : préfiltre
-    LlmDetector ..> OutputValidator : valide
+    RegexDetector ..> Validators : clé de contrôle
+    LlmDetector --> LlmClient : appelle
+    LlmDetector *-- SystemPrompt : encadre
+    LlmDetector *-- InjectionPrefilter : préfiltre
+    LlmDetector *-- OutputValidator : valide
+    LlmJudge --> LlmClient : appelle
+    LlmDirectRedactor --> LlmClient : appelle
 ```
 
 {{< pagebreak >}}
@@ -581,9 +620,10 @@ classDiagram
 classDiagram
     direction TB
     class RedactionService {
-        +redact(text, entities, strategy, context) RedactionResult
+        +redact(doc, entities, strategy) RedactionResult
     }
     class DecisionRule {
+        -RedactionContext context
         +select(entities) list~PiiEntity~
     }
     class RedactionStrategy {
@@ -596,12 +636,37 @@ classDiagram
     class PseudonymizationStrategy {
         +apply(text, entities) RedactionResult
     }
+    class RedactionResult {
+        +str text
+        +int replacements
+        +dict mapping
+    }
+    class Document {
+        +str content
+        +RedactionContext context
+        +sha256() str
+    }
+    class RedactionContext {
+        +Audience audience
+        +int population_size
+    }
+    class Audience {
+        <<enumeration>>
+        PUBLIC
+        INTERNE
+    }
     class User {
         +int id
         +str email
-        +UserRole role
+        +str role
         +str organisation
         +bool is_active
+    }
+    class UserLlmConfig {
+        +int id_utilisateur
+        +str provider
+        +str model
+        +float timeout
     }
     class PiiEntity {
         +int start
@@ -609,17 +674,33 @@ classDiagram
         +PiiType pii_type
         +float confidence
     }
+    class PiiType {
+        <<enumeration>>
+        +category() PiiCategory
+    }
+    class PiiCategory {
+        <<enumeration>>
+        DIRECT
+        QUASI
+    }
     class AuditLog {
         +int id
-        +str document_hash
-        +int entities_count
-        +bool was_degraded
+        +str doc_hash
+        +int nb_pii
+        +bool mode_degrade
     }
     RedactionStrategy <|-- MaskingStrategy
     RedactionStrategy <|-- PseudonymizationStrategy
     RedactionService --> DecisionRule
     RedactionService --> RedactionStrategy
-    User "1" ..> AuditLog : génère
+    RedactionStrategy ..> RedactionResult : produit
+    Document *-- RedactionContext
+    RedactionContext --> Audience
+    DecisionRule ..> Document : lit contexte
+    PiiEntity --> PiiType
+    PiiType --> PiiCategory
+    User "1" ..> "0..1" UserLlmConfig : configure
+    User "1" ..> "0..*" AuditLog : génère
 ```
 
 {{< pagebreak >}}
@@ -628,48 +709,99 @@ classDiagram
 
 ```{mermaid}
 %%| label: fig-annexe-a4
-%%| fig-cap: "Classes des couches DAO, Contrôleurs FastAPI et Frontend Streamlit."
+%%| fig-cap: "Classes des couches DAO, Services d'exploitation, Contrôleurs FastAPI et Frontend Streamlit."
 %%| fig-width: 6.6
 classDiagram
     direction TB
-    class DBConnection {
-        <<singleton>>
-        +get_connection() Connection
-        +release_connection(conn)
-    }
-    class UserDao {
-        +create(user) User
-        +get_by_email(email) User
-    }
-    class SessionDao {
-        +create_session(...) UserSession
-        +delete_by_token_hash(hash) bool
-    }
-    class AuditLogDao {
-        +insert(log) int
-        +get_logs(...) list~AuditLog~
-    }
-    class DbConfigService {
-        +inspect_target(config) dict
-        +apply_switch(config, admin) dict
+    class APIClient {
+        <<Frontend Streamlit>>
+        +login(email, pwd)
+        +sanitize(text, method)
+        +get_audit_logs()
     }
     class AuthController {
+        -LoginAttemptTracker tracker
         +setup_admin(dto)
         +login(dto)
         +logout()
     }
     class RedactionController {
         +sanitize(dto)
-        +set_user_llm_config(dto)
+        +sanitize_stream(dto)
+    }
+    class LlmConfigController {
+        +get_config()
+        +set_user_config(dto)
+        +test_connection()
     }
     class AdminController {
         +list_users()
         +get_audit_logs()
         +switch_db(dto)
     }
+    class UserService {
+        +create_user(...)
+        +authenticate(...)
+    }
+    class AuditService {
+        +record(...)
+        +get_logs(...)
+    }
+    class DbConfigService {
+        +inspect_target(config) dict
+        +apply_switch(config, admin) dict
+    }
+    class DbMetadataService {
+        +list_tables()
+    }
+    class DbMigrationService {
+        +clone_data(...)
+    }
+    class DBConnection {
+        <<singleton>>
+        +get_connection() Connection
+        +release_connection(conn)
+    }
+    class SQLiteConnectionAdapter {
+        +cursor() SQLiteCursorAdapter
+    }
+    class UserDao {
+        +create(user) User
+        +get_by_email(email) User
+    }
+    class SessionDao {
+        +create_session(...)
+        +delete_by_token_hash(hash)
+    }
+    class AuditLogDao {
+        +insert(log) int
+        +get_logs(...) list~AuditLog~
+    }
+    class UserLlmConfigDao {
+        +upsert(...)
+        +get_by_user_id(id)
+    }
+    class DbMetadataDao {
+        +inspect_schema()
+    }
+    APIClient ..> AuthController : HTTP REST
+    APIClient ..> RedactionController : HTTP REST
+    APIClient ..> LlmConfigController : HTTP REST
+    APIClient ..> AdminController : HTTP REST
+    AuthController --> UserService
+    AdminController --> UserService
+    AdminController --> AuditService
+    AdminController --> DbConfigService
+    AdminController --> DbMetadataService
+    DbConfigService --> DbMigrationService
+    UserService --> UserDao
+    UserService --> SessionDao
+    AuditService --> AuditLogDao
+    DbMetadataService --> DbMetadataDao
     UserDao --> DBConnection
     SessionDao --> DBConnection
     AuditLogDao --> DBConnection
-    DbConfigService --> DBConnection
-    AdminController ..> DbConfigService
+    UserLlmConfigDao --> DBConnection
+    DbMetadataDao --> DBConnection
+    DBConnection ..> SQLiteConnectionAdapter : mode local
 ```

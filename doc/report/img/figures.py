@@ -179,10 +179,10 @@ def architecture():
     text(ax, 1.55, 6.75, "HTTP", ha="left", size=6.8, style="italic")
 
     # Backend
-    bx, bw = 5.2, 7.5
+    bx, bw = 5.0, 7.3
     box(ax, bx, 0.3, bw, 8.0, fill="#eef3f8", edge=BLUE_D, lw=1.0)
     text(ax, bx + bw / 2, 7.95, "Backend FastAPI (Uvicorn, asyncio)", weight="bold", size=8.5)
-    lx, lw_ = bx + 1.95, 5.3
+    lx, lw_ = bx + 1.85, 5.25
     layers = [
         ("Contrôleurs (API REST)", ["auth, redaction, admin_controller", "Pydantic, contrôle des rôles"], 5.95, 1.45),
         ("Services (logique métier)", ["DetectionService, RedactionService", "UserService, AuditService",
@@ -194,32 +194,33 @@ def architecture():
         label_box(ax, lx, y, lw_, hh, title, lines, fill="white", edge=BLUE_D, line_size=7.2)
     arrow(ax, [(lx + lw_ / 2, 5.95), (lx + lw_ / 2, 5.05)])
     arrow(ax, [(lx + lw_ / 2, 3.25), (lx + lw_ / 2, 2.05)])
-    box(ax, bx + 0.2, 0.6, 1.55, 5.0, fill=BLUE, edge=BLUE_D)
-    text(ax, bx + 0.975, 5.2, "Objets", weight="bold", size=7.5)
-    text(ax, bx + 0.975, 4.85, "métier", weight="bold", size=7.5)
-    for i, s_ in enumerate(["Document", "PiiEntity", "PiiType", "AuditLog", "User", "UserLlm-", "Config"]):
-        text(ax, bx + 0.975, 4.25 - i * 0.42 - (0.0 if i < 6 else -0.12), s_, size=6.6)
-        check("objets", s_, 6.6, "normal", 1.45)
+    box(ax, bx + 0.15, 0.6, 1.55, 5.0, fill=BLUE, edge=BLUE_D)
+    text(ax, bx + 0.925, 5.2, "Objets", weight="bold", size=7.5)
+    text(ax, bx + 0.925, 4.85, "métier", weight="bold", size=7.5)
+    for i, s_ in enumerate(["Document", "PiiEntity", "PiiType", "AuditLog", "User", "UserLlmConfig"]):
+        sz = 6.1 if s_ == "UserLlmConfig" else 6.6
+        text(ax, bx + 0.925, 4.25 - i * 0.45, s_, size=sz)
+        check("objets", s_, sz, "normal", 1.45)
 
     # Frontend <-> backend
     arrow(ax, [(3.8, 6.7), (lx, 6.7)], head="<->")
-    text(ax, 4.5, 7.05, "HTTP / JSON", size=6.8, style="italic")
-    text(ax, 4.5, 6.35, "/api/v1/…", size=6.8, style="italic")
+    text(ax, 4.4, 7.05, "HTTP / JSON", size=6.8, style="italic")
+    text(ax, 4.4, 6.35, "/api/v1/…", size=6.8, style="italic")
 
     # Base de données
-    rx = 13.4
-    label_box(ax, rx, 0.45, 3.5, 1.75, "PostgreSQL", ["(SQLite en local)", "4 tables"], fill=ORANGE)
+    rx = 13.5
+    label_box(ax, rx, 0.45, 3.4, 1.75, "PostgreSQL", ["(SQLite en local)", "4 tables"], fill=ORANGE)
     arrow(ax, [(lx + lw_, 1.3), (rx, 1.3)], head="<->")
-    text(ax, (lx + lw_ + rx) / 2, 1.6, "SQL paramétré", size=6.8, style="italic")
+    text(ax, (lx + lw_ + rx) / 2, 1.6, "SQL paramétré", size=6.6, style="italic")
 
     # LLM
-    label_box(ax, rx, 5.6, 3.5, 2.4, "Serveur LLM souverain",
+    label_box(ax, rx, 5.6, 3.4, 2.4, "Serveur LLM souverain",
               ["Ollama (local) ou", "vLLM du SSP Cloud,", "API compatible OpenAI"], fill=ORANGE)
-    arrow(ax, [(lx + lw_, 4.75), (13.05, 4.75), (13.05, 6.8), (rx, 6.8)])
-    text(ax, 13.0, 5.75, "HTTP(S),\nliste blanche", size=6.6, style="italic", ha="right")
+    arrow(ax, [(lx + lw_, 4.75), (12.9, 4.75), (12.9, 6.8), (rx, 6.8)])
+    text(ax, 12.9, 5.75, "HTTP(S),\nliste blanche", size=6.2, style="italic", ha="center", bg="white")
 
     # spaCy
-    label_box(ax, rx, 2.75, 3.5, 1.75, "Modèle spaCy", ["fr_core_news_lg,", "chargé au premier appel"],
+    label_box(ax, rx, 2.75, 3.4, 1.75, "Modèle spaCy", ["fr_core_news_lg,", "chargé au premier appel"],
               fill=ORANGE)
     arrow(ax, [(lx + lw_, 3.6), (rx, 3.6)])
     text(ax, (lx + lw_ + rx) / 2, 3.9, "NER local", size=6.8, style="italic")
@@ -319,7 +320,7 @@ def classes_detection():
                     [["+ start, end : int", "+ pii_type : PiiType", "+ confidence : float", "+ detector : str"],
                      ["+ overlaps(other) : bool", "+ get_text(text) : str"]], stereo="dataclass")
     typ = class_box(ax, 0.1, H - 9.8, 4.4, "PiiType",
-                    [["IBAN, EMAIL, NOM… (23 types)"], ["+ category() : PiiCategory"]],
+                    [["IBAN, EMAIL, NOM… (24 types)"], ["+ category() : PiiCategory"]],
                     stereo="enumeration")
 
     det = class_box(ax, 8.2, H - 0.1, 4.6, "PiiDetector",
@@ -512,33 +513,46 @@ def schema_bdd():
 
 
 def pyramide_tests():
-    W, H = 15.5, 7.2
+    W, H = 16.5, 7.2
     fig, ax = new_fig(W, H)
 
+    cx = 4.9
     # 1. Sommet (Triangle) : Tests E2E (Jaune / Orange pastel)
-    top_poly = [(5.6, 6.7), (7.3, 4.8), (3.9, 4.8)]
+    top_poly = [(cx, 6.75), (cx + 2.1, 4.8), (cx - 2.1, 4.8)]
     ax.add_patch(Polygon(top_poly, closed=True, fc=ORANGE, ec=LINE, lw=0.9))
-    text(ax, 5.6, 5.75, "Tests E2E", weight="bold", size=7.8)
-    text(ax, 5.6, 5.35, "Bout en bout", size=7.0, weight="bold")
-    text(ax, 5.6, 5.02, "Parcours agent complet", size=6.2, style="italic")
+    text(ax, cx, 5.78, "Tests E2E", weight="bold", size=7.8)
+    text(ax, cx, 5.38, "Bout en bout", size=7.0, weight="bold")
+    text(ax, cx, 5.03, "Parcours agent complet", size=6.2, style="italic")
 
     # 2. Milieu (Trapèze) : Tests Intégration & API (Vert pastel)
-    mid_poly = [(3.8, 4.65), (7.4, 4.65), (8.15, 2.85), (3.05, 2.85)]
+    mid_poly = [(cx - 2.2, 4.65), (cx + 2.2, 4.65), (cx + 3.45, 2.85), (cx - 3.45, 2.85)]
     ax.add_patch(Polygon(mid_poly, closed=True, fc=GREEN, ec=LINE, lw=0.9))
-    text(ax, 5.6, 4.05, "Tests d'intégration & API (FastAPI TestClient)", weight="bold", size=7.6)
-    text(ax, 5.6, 3.55, "Assemblage contrôleurs, services, DAO et base SQLite/PostgreSQL", size=6.8)
-    text(ax, 5.6, 3.12, "Contrôle d'accès par rôle, codes HTTP et intégrité de session", size=6.3, style="italic")
+    t_mid1 = "Tests d'intégration & API (FastAPI TestClient)"
+    t_mid2 = "Assemblage contrôleurs, services, DAO et SQLite/PostgreSQL"
+    t_mid3 = "Contrôle d'accès par rôle, codes HTTP et intégrité de session"
+    text(ax, cx, 4.08, t_mid1, weight="bold", size=6.4)
+    text(ax, cx, 3.56, t_mid2, size=5.7)
+    text(ax, cx, 3.12, t_mid3, size=5.7, style="italic")
+    check("pyramide_mid_1", t_mid1, 6.4, "bold", 5.0)
+    check("pyramide_mid_2", t_mid2, 5.7, "normal", 5.8)
+    check("pyramide_mid_3", t_mid3, 5.7, "normal", 6.4)
 
     # 3. Base (Grand Trapèze) : Tests Unitaires (Bleu pastel)
-    base_poly = [(2.95, 2.7), (8.25, 2.7), (9.05, 0.6), (2.15, 0.6)]
+    base_poly = [(cx - 3.55, 2.7), (cx + 3.55, 2.7), (cx + 4.7, 0.55), (cx - 4.7, 0.55)]
     ax.add_patch(Polygon(base_poly, closed=True, fc=BLUE, ec=LINE, lw=0.9))
-    text(ax, 5.6, 2.05, "Tests unitaires isolés & déterministes (pytest)", weight="bold", size=8.0)
-    text(ax, 5.6, 1.55, "693 tests (577 back + 116 front) : Regex, clés, préfiltre, RBAC", size=6.6)
-    text(ax, 5.6, 1.15, "Doublures (mocks) pour LLM et spaCy : étanchéité face aux hallucinations", size=6.5)
-    text(ax, 5.6, 0.80, "Validation systématique des cas limites et de non-régression", size=6.2, style="italic")
+    t_base1 = "Tests unitaires isolés & déterministes (pytest)"
+    t_base2 = "669 tests (550 back, 3 data, 116 front) : Regex, clés, préfiltre, RBAC"
+    t_base3 = "Doublures (mocks) pour LLM et spaCy : étanchéité face aux hallucinations"
+    t_base4 = "Validation systématique des cas limites et de non-régression"
+    text(ax, cx, 2.12, t_base1, weight="bold", size=7.8)
+    text(ax, cx, 1.62, t_base2, size=6.5)
+    text(ax, cx, 1.18, t_base3, size=6.3)
+    text(ax, cx, 0.78, t_base4, size=6.1, style="italic")
+    check("pyramide_base_2", t_base2, 6.5, "normal", 7.8)
+    check("pyramide_base_3", t_base3, 6.3, "normal", 8.2)
 
     # 4. Bloc latéral : Benchmarks empiriques hors-code
-    bx, by, bw, bh = 10.3, 1.8, 4.8, 3.2
+    bx, by, bw, bh = 11.4, 1.8, 4.9, 3.2
     box(ax, bx, by, bw, bh, fill=GREY, edge=LINE, lw=0.8, ls="--", rounded=True)
     text(ax, bx + bw / 2, by + bh - 0.5, "Benchmarks empiriques", weight="bold", size=7.8)
     text(ax, bx + bw / 2, by + bh - 0.95, "(Évaluation hors-code)", size=6.8, style="italic")
@@ -548,8 +562,8 @@ def pyramide_tests():
     text(ax, bx + bw / 2, by + 0.45, "Vérité terrain non biaisée", size=6.2, style="italic")
 
     # Flèche de liaison en pointillés vers la pyramide
-    arrow(ax, [(bx, by + bh / 2), (8.6, by + bh / 2)], head="->", ls="--", lw=0.8, color=LINE,
-          label="Validation\nexterne", label_pos=0.5, label_dy=0.35)
+    arrow(ax, [(bx, by + bh / 2), (cx + 3.65, by + bh / 2)], head="->", ls="--", lw=0.8, color=LINE,
+          label="Validation\nexterne", label_pos=0.5, label_dy=0.38)
 
     save(fig, "pyramide_tests")
 
