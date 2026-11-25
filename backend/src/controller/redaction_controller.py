@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from src.business_object.document import Document, RedactionContext
+from src.business_object.document import Document
 from src.controller.dependencies import require_authenticated_user
 from src.service.audit_service import AuditService
 from src.service.detection_service import DetectionOutcome, DetectionService
@@ -18,8 +18,11 @@ from src.service.llm.llm_judge import LlmJudge
 from src.service.ner_detector import NerDetector
 from src.service.redaction_service import RedactionService
 from src.service.sanitization_helpers import (
+    apply_redactions_and_format,
+    build_regex_fallback_outcome,
+    detect_prompt_injection_rules,
+    record_sanitization_audit,
     resolve_document_timeout,
-    resolve_injection_enforcement,
     run_regex_fallback_redaction,
 )
 
@@ -200,18 +203,14 @@ async def sanitize_document(request: SanitizeRequest, current_user=Depends(requi
         )
 
     # 1. Vérification sécurité Couche 2 : Interception des motifs d'injection
-    enforce_filter = resolve_injection_enforcement(
-        request.injection_filter, current_user.role, current_user.email
+    suspected_rules = detect_prompt_injection_rules(
+        injection_prefilter,
+        text,
+        request.injection_filter,
+        current_user.role,
+        current_user.email,
+        request.detection_method,
     )
-
-    suspected_rules = injection_prefilter.matched_rules(text) if enforce_filter else []
-    if suspected_rules:
-        logger.warning(
-            "Tentative de Prompt Injection détectée par le préfiltre pour méthode %s : %s. "
-            "Neutralisation active sans blocage du pipeline (conformité F5/FO3).",
-            request.detection_method,
-            sorted(suspected_rules),
-        )
 
     # 2. Détection parallèle avec délai global et gestion du mode dégradé (GEN-3)
     doc_timeout = resolve_document_timeout(detection_service.dao, request.user_id)
@@ -278,27 +277,24 @@ async def sanitize_document(request: SanitizeRequest, current_user=Depends(requi
 
         latence = int((time.perf_counter() - t_start) * 1000)
         doc_hash = Document(text).sha256()
-        verdict_str = judge_verdict.get("statut") if judge_verdict else None
-        statut_base = "Succes (Mode degrade)" if is_degraded else "Succes"
-        statut_final = f"{statut_base} (Alerte injection)" if suspected_rules else statut_base
 
         try:
-            await asyncio.to_thread(
-                audit_service.record,
+            await record_sanitization_audit(
+                audit_service,
                 doc_hash=doc_hash,
-                nom_fichier=request.filename,
-                statut=statut_final,
+                filename=request.filename,
+                is_degraded=is_degraded,
+                suspected_rules=suspected_rules,
                 nb_pii=0,
                 types_pii="Aucun (Caviardage direct sans PII)" if not is_degraded else "Partiel (Mode degrade)",
-                detecteurs=", ".join(detectors_used),
-                strategie=request.redaction_strategy,
-                methode_detection=request.detection_method,
-                mode_degrade=is_degraded,
+                detectors_used=detectors_used,
+                redaction_strategy=request.redaction_strategy,
+                detection_method=request.detection_method,
                 latence_ms=latence,
-                id_utilisateur=request.user_id,
-                email_utilisateur=request.user_email or "",
-                organisation=request.user_organisation or "",
-                verdict_juge=verdict_str,
+                user_id=request.user_id,
+                user_email=request.user_email,
+                user_organisation=request.user_organisation,
+                judge_verdict=judge_verdict,
             )
         except Exception as exc:
             raise HTTPException(
@@ -337,77 +333,46 @@ async def sanitize_document(request: SanitizeRequest, current_user=Depends(requi
             doc_timeout,
             request.filename,
         )
-        regex_entities = await asyncio.to_thread(detection_service.regex_detector.detect, text)
-        outcome = DetectionOutcome(
-            entities=regex_entities,
-            detectors_used=[detection_service.regex_detector.name],
-            is_degraded=True,
-            degraded_reason=f"Le traitement complet du document a dépassé le délai global imparti de {doc_timeout}s.",
+        outcome = await build_regex_fallback_outcome(
+            detection_service,
+            text,
+            f"Le traitement complet du document a dépassé le délai global imparti de {doc_timeout}s.",
+            DetectionOutcome,
         )
 
-    # 3. Préparation du document et contexte
-    pop_size = _parse_population_size(request.population_size)
-    context = RedactionContext(population_size=pop_size)
-    doc = Document(content=text, context=context, filename=request.filename)
-
-    # 4. Caviardage simultané des deux représentations (Balises et Pseudonymes) en mémoire locale (< 0.1 ms)
-    result_masking = redaction_service.redact(
-        doc=doc,
+    # 3 & 4. Caviardage simultané des deux représentations (Balises et Pseudonymes)
+    doc, txt_caviarde, txt_masque, txt_pseudonymise, pii_responses = apply_redactions_and_format(
+        redaction_service=redaction_service,
+        text=text,
+        filename=request.filename,
+        population_size=_parse_population_size(request.population_size),
+        redaction_strategy=request.redaction_strategy,
+        include_cleartext_pii=request.include_cleartext_pii,
         entities=outcome.entities,
-        strategy_name="masking",
+        entity_model_cls=PiiEntityResponse,
     )
-    result_pseudo = redaction_service.redact(
-        doc=doc,
-        entities=outcome.entities,
-        strategy_name="pseudonymization",
-    )
-    active_result = result_pseudo if request.redaction_strategy in {"pseudonym", "pseudonymization"} else result_masking
-
-    # 5. Formatage de la réponse conforme à l'interface Streamlit
-    pii_responses: list[PiiEntityResponse] = []
-    for entity in outcome.entities:
-        original_val = entity.get_text(text)
-        mask_val = result_masking.mapping.get(original_val, "[MASQUE]")
-        pseudo_val = result_pseudo.mapping.get(original_val, mask_val)
-        displayed_val = original_val if request.include_cleartext_pii else (original_val[:1] + "***" if len(original_val) > 1 else "***")
-        pii_responses.append(
-            PiiEntityResponse(
-                type=entity.pii_type.value,
-                valeur=displayed_val,
-                masque=mask_val,
-                pseudonyme=pseudo_val,
-                debut=entity.start,
-                fin=entity.end,
-                detecteur=entity.detector,
-                confiance=entity.confidence,
-            )
-        )
 
     latence = int((time.perf_counter() - t_start) * 1000)
 
-    # 6. Enregistrement d'audit (métadonnées uniquement)
+    # 5. Enregistrement d'audit (métadonnées uniquement)
     try:
         types_summary = ", ".join(sorted({p.type for p in pii_responses}))
-        verdict_str = outcome.judge_verdict.get("statut") if outcome.judge_verdict else None
-        statut_base = "Succes (Mode degrade)" if outcome.degraded() else "Succes"
-        statut_final = f"{statut_base} (Alerte injection)" if suspected_rules else statut_base
-
-        await asyncio.to_thread(
-            audit_service.record,
+        await record_sanitization_audit(
+            audit_service,
             doc_hash=doc.sha256(),
-            nom_fichier=request.filename,
-            statut=statut_final,
+            filename=request.filename,
+            is_degraded=outcome.degraded(),
+            suspected_rules=suspected_rules,
             nb_pii=len(pii_responses),
             types_pii=types_summary,
-            detecteurs=", ".join(outcome.detectors_used),
-            strategie=request.redaction_strategy,
-            methode_detection=request.detection_method,
-            mode_degrade=outcome.degraded(),
+            detectors_used=outcome.detectors_used,
+            redaction_strategy=request.redaction_strategy,
+            detection_method=request.detection_method,
             latence_ms=latence,
-            id_utilisateur=request.user_id,
-            email_utilisateur=request.user_email or "",
-            organisation=request.user_organisation or "",
-            verdict_juge=verdict_str,
+            user_id=request.user_id,
+            user_email=request.user_email,
+            user_organisation=request.user_organisation,
+            judge_verdict=outcome.judge_verdict,
         )
     except Exception as exc:
         raise HTTPException(
@@ -416,9 +381,9 @@ async def sanitize_document(request: SanitizeRequest, current_user=Depends(requi
         ) from exc
 
     return SanitizeResponse(
-        txt_caviarde=active_result.text,
-        txt_masque=result_masking.text,
-        txt_pseudonymise=result_pseudo.text,
+        txt_caviarde=txt_caviarde,
+        txt_masque=txt_masque,
+        txt_pseudonymise=txt_pseudonymise,
         pii_detectees=pii_responses,
         detecteurs_utilises=outcome.detectors_used,
         mode_degrade=outcome.degraded(),
@@ -462,17 +427,15 @@ async def sanitize_document_stream(
             return
 
         # 1. Vérification sécurité Couche 2 : Préfiltre
-        enforce_filter = resolve_injection_enforcement(
-            request.injection_filter, current_user.role, current_user.email
+        suspected_rules = detect_prompt_injection_rules(
+            injection_prefilter,
+            text,
+            request.injection_filter,
+            current_user.role,
+            current_user.email,
+            request.detection_method,
+            stream=True,
         )
-
-        suspected_rules = injection_prefilter.matched_rules(text) if enforce_filter else []
-        if suspected_rules:
-            logger.warning(
-                "Tentative de Prompt Injection détectée par le préfiltre (stream) pour méthode %s : %s",
-                request.detection_method,
-                sorted(suspected_rules),
-            )
 
         yield json.dumps({
             "event": "step1_prefilter",
@@ -571,27 +534,24 @@ async def sanitize_document_stream(
 
             latence = int((time.perf_counter() - t_start) * 1000)
             doc_hash = Document(text).sha256()
-            verdict_str = judge_verdict.get("statut") if judge_verdict else None
-            statut_base = "Succes (Mode degrade)" if is_degraded else "Succes"
-            statut_final = f"{statut_base} (Alerte injection)" if suspected_rules else statut_base
 
             try:
-                await asyncio.to_thread(
-                    audit_service.record,
+                await record_sanitization_audit(
+                    audit_service,
                     doc_hash=doc_hash,
-                    nom_fichier=request.filename,
-                    statut=statut_final,
+                    filename=request.filename,
+                    is_degraded=is_degraded,
+                    suspected_rules=suspected_rules,
                     nb_pii=0,
                     types_pii="Aucun (Caviardage direct sans PII)" if not is_degraded else "Partiel (Mode degrade)",
-                    detecteurs=", ".join(detectors_used),
-                    strategie=request.redaction_strategy,
-                    methode_detection=request.detection_method,
-                    mode_degrade=is_degraded,
+                    detectors_used=detectors_used,
+                    redaction_strategy=request.redaction_strategy,
+                    detection_method=request.detection_method,
                     latence_ms=latence,
-                    id_utilisateur=request.user_id,
-                    email_utilisateur=request.user_email or "",
-                    organisation=request.user_organisation or "",
-                    verdict_juge=verdict_str,
+                    user_id=request.user_id,
+                    user_email=request.user_email,
+                    user_organisation=request.user_organisation,
+                    judge_verdict=judge_verdict,
                 )
             except Exception as exc:
                 logger.error("Erreur enregistrement audit stream: %s", exc)
@@ -661,20 +621,18 @@ async def sanitize_document_stream(
                         try:
                             outcome = task.result()
                         except TimeoutError:
-                            regex_entities = await asyncio.to_thread(detection_service.regex_detector.detect, text)
-                            outcome = DetectionOutcome(
-                                entities=regex_entities,
-                                detectors_used=[detection_service.regex_detector.name],
-                                is_degraded=True,
-                                degraded_reason=f"Le traitement complet du document a dépassé le délai global imparti de {doc_timeout}s.",
+                            outcome = await build_regex_fallback_outcome(
+                                detection_service,
+                                text,
+                                f"Le traitement complet du document a dépassé le délai global imparti de {doc_timeout}s.",
+                                DetectionOutcome,
                             )
                         except Exception as exc:
-                            regex_entities = await asyncio.to_thread(detection_service.regex_detector.detect, text)
-                            outcome = DetectionOutcome(
-                                entities=regex_entities,
-                                detectors_used=[detection_service.regex_detector.name],
-                                is_degraded=True,
-                                degraded_reason=f"Erreur d'inférence ({exc}), repli sur Regex.",
+                            outcome = await build_regex_fallback_outcome(
+                                detection_service,
+                                text,
+                                f"Erreur d'inférence ({exc}), repli sur Regex.",
+                                DetectionOutcome,
                             )
                         yield json.dumps({
                             "event": "step_detection",
@@ -695,64 +653,45 @@ async def sanitize_document_stream(
         yield json.dumps({"event": "step_validation", "status": "completed"}) + "\n"
 
         # Étape 4 : Caviardage simultané
-        pop_size = _parse_population_size(request.population_size)
-        context = RedactionContext(population_size=pop_size)
-        doc = Document(content=text, context=context, filename=request.filename)
-
-        result_masking = redaction_service.redact(doc=doc, entities=outcome.entities, strategy_name="masking")
-        result_pseudo = redaction_service.redact(doc=doc, entities=outcome.entities, strategy_name="pseudonymization")
-        active_result = result_pseudo if request.redaction_strategy in {"pseudonym", "pseudonymization"} else result_masking
-
-        pii_responses: list[PiiEntityResponse] = []
-        for entity in outcome.entities:
-            original_val = entity.get_text(text)
-            mask_val = result_masking.mapping.get(original_val, "[MASQUE]")
-            pseudo_val = result_pseudo.mapping.get(original_val, mask_val)
-            displayed_val = original_val if request.include_cleartext_pii else (original_val[:1] + "***" if len(original_val) > 1 else "***")
-            pii_responses.append(
-                PiiEntityResponse(
-                    type=entity.pii_type.value,
-                    valeur=displayed_val,
-                    masque=mask_val,
-                    pseudonyme=pseudo_val,
-                    debut=entity.start,
-                    fin=entity.end,
-                    detecteur=entity.detector,
-                    confiance=entity.confidence,
-                )
-            )
+        doc, txt_caviarde, txt_masque, txt_pseudonymise, pii_responses = apply_redactions_and_format(
+            redaction_service=redaction_service,
+            text=text,
+            filename=request.filename,
+            population_size=_parse_population_size(request.population_size),
+            redaction_strategy=request.redaction_strategy,
+            include_cleartext_pii=request.include_cleartext_pii,
+            entities=outcome.entities,
+            entity_model_cls=PiiEntityResponse,
+        )
 
         latence = int((time.perf_counter() - t_start) * 1000)
         types_summary = ", ".join(sorted({p.type for p in pii_responses}))
-        verdict_str = outcome.judge_verdict.get("statut") if outcome.judge_verdict else None
-        statut_base = "Succes (Mode degrade)" if outcome.degraded() else "Succes"
-        statut_final = f"{statut_base} (Alerte injection)" if suspected_rules else statut_base
 
         try:
-            await asyncio.to_thread(
-                audit_service.record,
+            await record_sanitization_audit(
+                audit_service,
                 doc_hash=doc.sha256(),
-                nom_fichier=request.filename,
-                statut=statut_final,
+                filename=request.filename,
+                is_degraded=outcome.degraded(),
+                suspected_rules=suspected_rules,
                 nb_pii=len(pii_responses),
                 types_pii=types_summary,
-                detecteurs=", ".join(outcome.detectors_used),
-                strategie=request.redaction_strategy,
-                methode_detection=request.detection_method,
-                mode_degrade=outcome.degraded(),
+                detectors_used=outcome.detectors_used,
+                redaction_strategy=request.redaction_strategy,
+                detection_method=request.detection_method,
                 latence_ms=latence,
-                id_utilisateur=request.user_id,
-                email_utilisateur=request.user_email or "",
-                organisation=request.user_organisation or "",
-                verdict_juge=verdict_str,
+                user_id=request.user_id,
+                user_email=request.user_email,
+                user_organisation=request.user_organisation,
+                judge_verdict=outcome.judge_verdict,
             )
         except Exception as exc:
             logger.error("Erreur enregistrement audit stream: %s", exc)
 
         resp = SanitizeResponse(
-            txt_caviarde=active_result.text,
-            txt_masque=result_masking.text,
-            txt_pseudonymise=result_pseudo.text,
+            txt_caviarde=txt_caviarde,
+            txt_masque=txt_masque,
+            txt_pseudonymise=txt_pseudonymise,
             pii_detectees=pii_responses,
             detecteurs_utilises=outcome.detectors_used,
             mode_degrade=outcome.degraded(),

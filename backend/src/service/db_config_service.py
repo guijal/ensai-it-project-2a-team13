@@ -107,6 +107,7 @@ class DbTargetConfig(BaseModel):
     @field_validator("host")
     @classmethod
     def validate_host_security(cls, v: str) -> str:
+        """Valide que l'hôte cible respecte les garde-fous anti-SSRF."""
         validate_db_host(v)
         return v
 

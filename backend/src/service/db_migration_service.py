@@ -55,6 +55,7 @@ def migrate_data_to_postgres(config) -> dict[str, int]:
 
     try:
         with conn_pg.cursor() as cur_pg:
+            # Réinitialise le schéma cible avant d'importer les données avec leurs IDs d'origine
             init_sql = (DATA_DIR / "init_db.sql").read_text(encoding="utf-8")
             cur_pg.execute(init_sql)
             cur_pg.execute(
@@ -130,6 +131,7 @@ def migrate_data_to_postgres(config) -> dict[str, int]:
             offset += len(chunk)
             counts["audit_log"] += len(chunk)
 
+        # Resynchronise les séquences SERIAL après insertion explicite des IDs
         if counts["audit_log"] > 0:
             with conn_pg.cursor() as cur_pg:
                 cur_pg.execute(
@@ -155,6 +157,7 @@ def migrate_data_to_sqlite(target_path: Path) -> dict[str, int]:
     conn_sqlite = sqlite3.connect(str(target_path))
     try:
         with conn_sqlite:
+            # Désactive temporairement les clés étrangères pour supprimer les tables dans n'importe quel ordre
             conn_sqlite.execute("PRAGMA foreign_keys = OFF")
             conn_sqlite.execute("DROP TABLE IF EXISTS configuration_llm_utilisateur")
             conn_sqlite.execute("DROP TABLE IF EXISTS audit_log")

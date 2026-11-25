@@ -45,7 +45,7 @@ The dependency flow is strictly unidirectional: `controller` → `service` → `
 Dependencies are managed using [uv](https://docs.astral.sh/uv/):
 
 ```bash
-uv sync --project backend
+uv sync --project backend --all-extras
 uv sync --project frontend --all-extras
 ```
 
@@ -76,13 +76,13 @@ For system administrators operating directly on the server or in local developme
 
 ```bash
 # List all accounts in the currently active database
-python scripts/manage_admin.py list
+uv run --project backend python scripts/manage_admin.py list
 
 # Create an emergency administrator account
-python scripts/manage_admin.py create --email admin@ensai.fr --password "MonPass2026!" --prenom Admin --nom Secours
+uv run --project backend python scripts/manage_admin.py create --email admin@ensai.fr --password "MonPass2026!" --prenom Admin --nom Secours
 
 # Reset the password of an existing administrator account
-python scripts/manage_admin.py reset-password --email admin@anonymia.ensai.fr --password "NouveauPass2026!"
+uv run --project backend python scripts/manage_admin.py reset-password --email admin@anonymia.ensai.fr --password "NouveauPass2026!"
 ```
 
 ## Running the Application
@@ -103,7 +103,7 @@ On first startup, the SQLite database is initialized automatically and the **Set
 
 The Anonymia REST API offers multiple tiers of documentation:
 - **Comprehensive Technical Documentation:** [REST API Guide (`doc/api_documentation.md`)](doc/api_documentation.md) — route specifications, request/response schemas, PII catalog, prompt injection defenses, and code examples (`curl`, Python).
-- **Interactive Swagger UI:** Accessible at `http://localhost:5000/docs` as soon as the backend is started.
+- **Interactive Swagger UI:** Accessible at `http://localhost:5000/docs` as soon as the backend is started (note: if using `.env.example`, set `ENABLE_DOCS=true` in `.env` to enable Swagger/ReDoc).
 - **Alternative ReDoc Documentation:** Accessible at `http://localhost:5000/redoc`.
 
 ### On SSP Cloud (Onyxia)

@@ -64,10 +64,12 @@ class LlmDirectRedactor:
 
     @property
     def client(self) -> LlmClient:
+        """Retourne le client LLM sous-jacent."""
         return self._client
 
     @property
     def name(self) -> str:
+        """Retourne l'identifiant du détecteur/caviardeur direct."""
         return "LlmDirectRedactor"
 
     def is_available(self) -> bool:

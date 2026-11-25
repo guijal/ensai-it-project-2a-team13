@@ -183,6 +183,50 @@ class DetectionService:
         self.pool.invalidate(user_id)
         return self.get_llm_config(user_id=user_id)
 
+    def _assemble_llm_outcome(
+        self,
+        text: str,
+        detector: PiiDetector,
+        regex_entities: list[PiiEntity],
+        llm_res: list[PiiEntity] | BaseException,
+        ner_entities: list[PiiEntity],
+        ner_failure: str | None,
+        use_ner: bool,
+        judge_verdict: dict | None = None,
+    ) -> DetectionOutcome:
+        """Assemble, validate (INJ-1), and merge results for LLM/hybrid detection."""
+        detectors_used = [self.regex_detector.name]
+        is_degraded = False
+        degraded_reason: str | None = None
+
+        if isinstance(llm_res, list):
+            llm_entities = llm_res
+            detectors_used.append(detector.name)
+        else:
+            logger.warning("Échec de l'appel LLM (%s). Bascule automatique en mode dégradé (sans LLM).", llm_res)
+            llm_entities = []
+            is_degraded = True
+            degraded_reason = str(llm_res)
+
+        if use_ner and ner_failure is None and self.ner_detector is not None:
+            detectors_used.append(self.ner_detector.name)
+
+        if not is_degraded:
+            suspicious, reason = self._detect_suspicious_omission(text, llm_entities, ner_entities, regex_entities)
+            if suspicious:
+                is_degraded = True
+                degraded_reason = reason
+                logger.warning("Alerte INJ-1 - %s", reason)
+
+        merged_entities = self._merge_entities(regex_entities, llm_entities, ner_entities)
+        return DetectionOutcome(
+            entities=merged_entities,
+            detectors_used=detectors_used,
+            is_degraded=is_degraded,
+            degraded_reason=degraded_reason,
+            judge_verdict=judge_verdict,
+        )
+
     def detect(self, text: str, method: str = "hybrid", user_id: int | None = None) -> DetectionOutcome:
         """
         Détecte les PII dans le texte selon la méthode choisie : 'hybrid' (Regex, LLM et NER), 'llm' (Regex et LLM, sans NER),
@@ -204,91 +248,33 @@ class DetectionService:
             return self._ner_outcome(self.regex_detector.detect(text), self._detect_ner(text))
 
         detector = self._resolve_llm_detector(user_id)
+        use_ner = method != "llm"
 
-        if method == "llm":
-            regex_entities: list[PiiEntity] = []
-            llm_entities: list[PiiEntity] = []
-            is_degraded = False
-            detectors_used = [self.regex_detector.name]
-
-            try:
-                regex_entities = self.regex_detector.detect(text)
-            except Exception as e:
-                logger.error("Erreur inattendue lors de la détection Regex: %s", e)
-
-            degraded_reason = None
-            if not detector.is_available():
-                logger.warning("Le modèle LLM est indisponible. Bascule automatique en mode dégradé (sans LLM).")
-                is_degraded = True
-                degraded_reason = "Le service LLM est indisponible ou le modèle n'est pas encore téléchargé dans Ollama."
-            else:
-                try:
-                    llm_entities = detector.detect(text)
-                    detectors_used.append(detector.name)
-                except Exception as e:
-                    logger.warning(
-                        "Échec de l'appel LLM (%s). Bascule automatique en mode dégradé (sans LLM).", e
-                    )
-                    is_degraded = True
-                    degraded_reason = str(e)
-
-            if not is_degraded:
-                suspicious, reason = self._detect_suspicious_omission(text, llm_entities, [], regex_entities)
-                if suspicious:
-                    is_degraded = True
-                    degraded_reason = reason
-                    logger.warning("Alerte INJ-1 - %s", reason)
-
-            merged_entities = self._merge_entities(regex_entities, llm_entities, [])
-            return DetectionOutcome(
-                entities=merged_entities,
-                detectors_used=detectors_used,
-                is_degraded=is_degraded,
-                degraded_reason=degraded_reason,
-            )
-
-        # Méthode hybride
         regex_entities: list[PiiEntity] = []
-        llm_entities: list[PiiEntity] = []
-        is_degraded = False
-        detectors_used = [self.regex_detector.name]
-
-        # 1. Détection Regex (toujours disponible et déterministe)
         try:
             regex_entities = self.regex_detector.detect(text)
         except Exception as e:
             logger.error("Erreur inattendue lors de la détection Regex: %s", e)
 
-        # 2. Détection LLM avec gestion du mode dégradé
-        degraded_reason = None
+        llm_res: list[PiiEntity] | BaseException
         if not detector.is_available():
             logger.warning("Le modèle LLM est indisponible. Bascule automatique en mode dégradé (sans LLM).")
-            is_degraded = True
-            degraded_reason = "Le service LLM est indisponible ou le modèle n'est pas encore téléchargé dans Ollama."
+            llm_res = RuntimeError("Le service LLM est indisponible ou le modèle n'est pas encore téléchargé dans Ollama.")
         else:
             try:
-                llm_entities = detector.detect(text)
-                detectors_used.append(detector.name)
+                llm_res = detector.detect(text)
             except Exception as e:
-                logger.warning(
-                    "Échec de l'appel LLM (%s). Bascule automatique en mode dégradé (sans LLM).", e
-                )
-                is_degraded = True
-                degraded_reason = str(e)
+                llm_res = e
 
-        # 3. Détection NER, si elle est configurée : elle complète le LLM ou le relaie
-        ner_entities, ner_failure = self._detect_ner(text)
-        if ner_failure is None and self.ner_detector is not None:
-            detectors_used.append(self.ner_detector.name)
-
-        # 4. Fusion et résolution des chevauchements
-        merged_entities = self._merge_entities(regex_entities, llm_entities, ner_entities)
-
-        return DetectionOutcome(
-            entities=merged_entities,
-            detectors_used=detectors_used,
-            is_degraded=is_degraded,
-            degraded_reason=degraded_reason,
+        ner_entities, ner_failure = self._detect_ner(text) if use_ner else ([], None)
+        return self._assemble_llm_outcome(
+            text=text,
+            detector=detector,
+            regex_entities=regex_entities,
+            llm_res=llm_res,
+            ner_entities=ner_entities,
+            ner_failure=ner_failure,
+            use_ner=use_ner,
         )
 
     async def detect_async(
@@ -322,79 +308,25 @@ class DetectionService:
             )
             return self._ner_outcome(regex_entities, ner_result)
 
-        if method == "llm":
-            detector = self._resolve_llm_detector(user_id)
-            is_avail = await asyncio.to_thread(detector.is_available)
-            if not is_avail:
-                logger.warning("LLM non disponible au démarrage de l'analyse, mode dégradé.")
-                regex_entities = await asyncio.to_thread(self.regex_detector.detect, text)
-                return DetectionOutcome(
-                    entities=regex_entities,
-                    detectors_used=[self.regex_detector.name],
-                    is_degraded=True,
-                    degraded_reason="Le service LLM est injoignable ou le modèle n'est pas installé dans Ollama.",
-                    judge_verdict={"est_suspect": False, "confiance": 0.0, "motif": "Juge non sollicité (LLM indisponible)", "statut": "Indisponible"},
-                )
-
-            regex_task = asyncio.to_thread(self.regex_detector.detect, text)
-            llm_task = asyncio.to_thread(detector.detect, text)
-            tasks = [regex_task, llm_task]
-
-            judge_client = getattr(detector, "client", None)
-            should_run_judge = enable_judge and (judge_client is not None or isinstance(detector, LlmDetector))
-            if should_run_judge:
-                judge = LlmJudge(client=judge_client)
-                tasks.append(asyncio.to_thread(judge.evaluate, text))
-
-            results = await asyncio.gather(*tasks, return_exceptions=True)
-            regex_res = results[0]
-            llm_res = results[1]
-            judge_res = results[2] if should_run_judge else None
-            judge_verdict = judge_res if isinstance(judge_res, dict) else None
-
-            regex_entities = regex_res if isinstance(regex_res, list) else []
-            detectors_used = [self.regex_detector.name]
-            is_degraded = False
-            degraded_reason = None
-
-            if isinstance(llm_res, list):
-                llm_entities = llm_res
-                detectors_used.append(detector.name)
-            else:
-                logger.warning("Erreur lors de l'appel LLM asynchrone (%s), bascule en mode dégradé.", llm_res)
-                llm_entities = []
-                is_degraded = True
-                degraded_reason = str(llm_res)
-
-            if not is_degraded:
-                suspicious, reason = self._detect_suspicious_omission(text, llm_entities, [], regex_entities)
-                if suspicious:
-                    is_degraded = True
-                    degraded_reason = reason
-                    logger.warning("Alerte INJ-1 - %s", reason)
-
-            merged_entities = self._merge_entities(regex_entities, llm_entities, [])
-            return DetectionOutcome(
-                entities=merged_entities,
-                detectors_used=detectors_used,
-                is_degraded=is_degraded,
-                degraded_reason=degraded_reason,
-                judge_verdict=judge_verdict,
-            )
-
         detector = self._resolve_llm_detector(user_id)
+        use_ner = method != "llm"
 
-        # Mode Hybride : vérification de disponibilité préalable
         is_avail = await asyncio.to_thread(detector.is_available)
         if not is_avail:
             logger.warning("LLM non disponible au démarrage de l'analyse, mode dégradé.")
-            regex_entities, (ner_entities, ner_failure) = await asyncio.gather(
-                asyncio.to_thread(self.regex_detector.detect, text),
-                asyncio.to_thread(self._detect_ner, text),
-            )
+            if use_ner:
+                regex_entities, (ner_entities, ner_failure) = await asyncio.gather(
+                    asyncio.to_thread(self.regex_detector.detect, text),
+                    asyncio.to_thread(self._detect_ner, text),
+                )
+            else:
+                regex_entities = await asyncio.to_thread(self.regex_detector.detect, text)
+                ner_entities, ner_failure = [], None
+
             detectors_used = [self.regex_detector.name]
-            if ner_failure is None:
+            if use_ner and ner_failure is None and self.ner_detector is not None:
                 detectors_used.append(self.ner_detector.name)
+
             return DetectionOutcome(
                 entities=self._merge_entities(regex_entities, [], ner_entities),
                 detectors_used=detectors_used,
@@ -403,11 +335,13 @@ class DetectionService:
                 judge_verdict={"est_suspect": False, "confiance": 0.0, "motif": "Juge non sollicité (LLM indisponible)", "statut": "Indisponible"},
             )
 
-        # Exécution concurrente non-bloquante (Regex + LLM + NER + Juge FO3)
-        regex_task = asyncio.to_thread(self.regex_detector.detect, text)
-        llm_task = asyncio.to_thread(detector.detect, text)
-        ner_task = asyncio.to_thread(self._detect_ner, text)
-        tasks = [regex_task, llm_task, ner_task]
+        # Exécution concurrente non-bloquante (Regex + LLM + NER optionnel + Juge FO3)
+        tasks: list = [
+            asyncio.to_thread(self.regex_detector.detect, text),
+            asyncio.to_thread(detector.detect, text),
+        ]
+        if use_ner:
+            tasks.append(asyncio.to_thread(self._detect_ner, text))
 
         judge_client = getattr(detector, "client", None)
         should_run_judge = enable_judge and (judge_client is not None or isinstance(detector, LlmDetector))
@@ -418,41 +352,26 @@ class DetectionService:
         results = await asyncio.gather(*tasks, return_exceptions=True)
         regex_res = results[0]
         llm_res = results[1]
-        ner_res = results[2]
-        judge_res = results[3] if should_run_judge else None
-        judge_verdict = judge_res if isinstance(judge_res, dict) else None
-
-        regex_entities = regex_res if isinstance(regex_res, list) else []
-        detectors_used = [self.regex_detector.name]
-        is_degraded = False
-        degraded_reason = None
-
-        if isinstance(llm_res, list):
-            llm_entities = llm_res
-            detectors_used.append(detector.name)
+        idx = 2
+        if use_ner:
+            ner_res = results[idx]
+            idx += 1
+            ner_entities, ner_failure = ner_res if isinstance(ner_res, tuple) else ([], str(ner_res))
         else:
-            logger.warning("Erreur lors de l'appel LLM asynchrone (%s), bascule en mode dégradé.", llm_res)
-            llm_entities = []
-            is_degraded = True
-            degraded_reason = str(llm_res)
+            ner_entities, ner_failure = [], None
 
-        ner_entities, ner_failure = ner_res if isinstance(ner_res, tuple) else ([], str(ner_res))
-        if ner_failure is None and self.ner_detector is not None:
-            detectors_used.append(self.ner_detector.name)
+        judge_res = results[idx] if should_run_judge else None
+        judge_verdict = judge_res if isinstance(judge_res, dict) else None
+        regex_entities = regex_res if isinstance(regex_res, list) else []
 
-        if not is_degraded:
-            suspicious, reason = self._detect_suspicious_omission(text, llm_entities, ner_entities, regex_entities)
-            if suspicious:
-                is_degraded = True
-                degraded_reason = reason
-                logger.warning("Alerte INJ-1 - %s", reason)
-
-        merged_entities = self._merge_entities(regex_entities, llm_entities, ner_entities)
-        return DetectionOutcome(
-            entities=merged_entities,
-            detectors_used=detectors_used,
-            is_degraded=is_degraded,
-            degraded_reason=degraded_reason,
+        return self._assemble_llm_outcome(
+            text=text,
+            detector=detector,
+            regex_entities=regex_entities,
+            llm_res=llm_res,
+            ner_entities=ner_entities,
+            ner_failure=ner_failure,
+            use_ner=use_ner,
             judge_verdict=judge_verdict,
         )
 

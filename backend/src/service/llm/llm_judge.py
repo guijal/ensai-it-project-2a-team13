@@ -61,12 +61,15 @@ class LlmJudge:
 
     @property
     def client(self) -> LlmClient:
+        """Retourne le client LLM utilisé par le juge."""
         return self._client
 
     def set_client(self, client: LlmClient) -> None:
+        """Remplace dynamiquement le client LLM du juge."""
         self._client = client
 
     def is_available(self) -> bool:
+        """Indique si le client LLM du juge est joignable."""
         return self._client.is_available()
 
     def evaluate(self, text: str) -> dict[str, Any]:

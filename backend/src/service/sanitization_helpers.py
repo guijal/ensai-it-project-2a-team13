@@ -50,3 +50,126 @@ async def run_regex_fallback_redaction(
         res_pseudo.text if redaction_strategy in {"pseudonym", "pseudonymization"} else res_mask.text
     )
     return active_txt, res_mask.text, res_pseudo.text, detectors_used
+
+
+def detect_prompt_injection_rules(
+    injection_prefilter,
+    text: str,
+    injection_filter: bool,
+    user_role: str,
+    user_email: str,
+    detection_method: str,
+    stream: bool = False,
+) -> list[str]:
+    """Run Layer-2 prompt injection prefiltering when enforced for the caller."""
+    enforce_filter = resolve_injection_enforcement(injection_filter, user_role, user_email)
+    suspected_rules = injection_prefilter.matched_rules(text) if enforce_filter else []
+    if suspected_rules:
+        mode = " (stream)" if stream else ""
+        logger.warning(
+            "Tentative de Prompt Injection détectée par le préfiltre%s pour méthode %s : %s",
+            mode,
+            detection_method,
+            sorted(suspected_rules),
+        )
+    return suspected_rules
+
+
+async def build_regex_fallback_outcome(detection_service, text: str, reason: str, outcome_cls):
+    """Build a degraded DetectionOutcome backed by the regex detector."""
+    regex_entities = await asyncio.to_thread(detection_service.regex_detector.detect, text)
+    return outcome_cls(
+        entities=regex_entities,
+        detectors_used=[detection_service.regex_detector.name],
+        is_degraded=True,
+        degraded_reason=reason,
+    )
+
+
+def apply_redactions_and_format(
+    redaction_service,
+    text: str,
+    filename: str,
+    population_size: int | None,
+    redaction_strategy: str,
+    include_cleartext_pii: bool,
+    entities: list,
+    entity_model_cls,
+) -> tuple[Document, str, str, str, list]:
+    """Apply masking and pseudonymization simultaneously and format PII response items."""
+    doc = Document(
+        content=text,
+        context=RedactionContext(population_size=population_size),
+        filename=filename,
+    )
+    result_masking = redaction_service.redact(doc=doc, entities=entities, strategy_name="masking")
+    result_pseudo = redaction_service.redact(doc=doc, entities=entities, strategy_name="pseudonymization")
+    active_result = (
+        result_pseudo if redaction_strategy in {"pseudonym", "pseudonymization"} else result_masking
+    )
+
+    pii_responses = []
+    for entity in entities:
+        original_val = entity.get_text(text)
+        mask_val = result_masking.mapping.get(original_val, "[MASQUE]")
+        pseudo_val = result_pseudo.mapping.get(original_val, mask_val)
+        displayed_val = (
+            original_val
+            if include_cleartext_pii
+            else (original_val[:1] + "***" if len(original_val) > 1 else "***")
+        )
+        pii_responses.append(
+            entity_model_cls(
+                type=entity.pii_type.value,
+                valeur=displayed_val,
+                masque=mask_val,
+                pseudonyme=pseudo_val,
+                debut=entity.start,
+                fin=entity.end,
+                detecteur=entity.detector,
+                confiance=entity.confidence,
+            )
+        )
+    return doc, active_result.text, result_masking.text, result_pseudo.text, pii_responses
+
+
+async def record_sanitization_audit(
+    audit_service,
+    *,
+    doc_hash: str,
+    filename: str,
+    is_degraded: bool,
+    suspected_rules: list[str],
+    nb_pii: int,
+    types_pii: str,
+    detectors_used: list[str],
+    redaction_strategy: str,
+    detection_method: str,
+    latence_ms: int,
+    user_id: int | None,
+    user_email: str | None,
+    user_organisation: str | None,
+    judge_verdict: dict | None,
+) -> None:
+    """Persist metadata-only sanitization audit log in a worker thread."""
+    verdict_str = judge_verdict.get("statut") if judge_verdict else None
+    statut_base = "Succes (Mode degrade)" if is_degraded else "Succes"
+    statut_final = f"{statut_base} (Alerte injection)" if suspected_rules else statut_base
+
+    await asyncio.to_thread(
+        audit_service.record,
+        doc_hash=doc_hash,
+        nom_fichier=filename,
+        statut=statut_final,
+        nb_pii=nb_pii,
+        types_pii=types_pii,
+        detecteurs=", ".join(detectors_used),
+        strategie=redaction_strategy,
+        methode_detection=detection_method,
+        mode_degrade=is_degraded,
+        latence_ms=latence_ms,
+        id_utilisateur=user_id,
+        email_utilisateur=user_email or "",
+        organisation=user_organisation or "",
+        verdict_juge=verdict_str,
+    )

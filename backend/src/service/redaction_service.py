@@ -67,6 +67,7 @@ class MaskingStrategy(RedactionStrategy):
         super().__init__(name="masking")
 
     def apply(self, text: str, entities: list[PiiEntity]) -> RedactionResult:
+        """Remplace chaque entité détectée par une balise indexée cohérente."""
         if not entities or not text:
             return RedactionResult(text=text, replacements=0, mapping={})
 
@@ -150,6 +151,7 @@ class PseudonymizationStrategy(RedactionStrategy):
         }
 
     def apply(self, text: str, entities: list[PiiEntity]) -> RedactionResult:
+        """Remplace chaque entité détectée par un pseudonyme réaliste et cohérent."""
         if not entities or not text:
             return RedactionResult(text=text, replacements=0, mapping={})
 

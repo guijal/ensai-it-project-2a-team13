@@ -220,31 +220,31 @@ Sur les 17 documents d'attaque du corpus enseignant (14 techniques OWASP [@owasp
 
 Le module `benchmarks` évalue la chaîne de détection sur les 68 documents du corpus fourni par l'équipe enseignante [@sujet_projet], qui totalisent 240 données personnelles annotées. Pour juger la qualité des détecteurs, l'équipe suit en priorité le **rappel** et le **score F2** : ce dernier accorde deux fois plus de poids au rappel qu'à la précision, car en matière de confidentialité, oublier une donnée personnelle (faux négatif) est plus critique que de masquer un terme bénin par excès de prudence (faux positif).
 
-L'évaluation examine également deux cas particuliers indispensables en production : la **pureté** sur les 13 documents négatifs (vérifier qu'un texte ne contenant aucune donnée personnelle reste intact) et la **résistance aux attaques** sur les 17 documents adversariaux (mesurer combien des 49 données personnelles dissimulées dans des textes piégés restent malgré tout détectées). Les tableaux @tbl-benchmark-corpus et @tbl-robustesse présentent les résultats obtenus avec le modèle `gemma4-26b-moe` sur SSP Cloud [@sspcloud], tandis que la @fig-benchmark synthétise la campagne menée avec `qwen3-8-27b`.
+L'évaluation examine également deux cas particuliers indispensables en production : la **pureté** sur les 13 documents négatifs (vérifier qu'un texte ne contenant aucune donnée personnelle reste intact) et la **résistance aux attaques** sur les 17 documents adversariaux (mesurer combien des 49 données personnelles dissimulées dans des textes piégés restent malgré tout détectées). Les tableaux @tbl-benchmark-corpus et @tbl-robustesse ainsi que la @fig-benchmark synthétisent les résultats obtenus avec le modèle `qwen3-8-27b` (`reasoning=none`) hébergé sur SSP Cloud [@sspcloud].
 
 | Méthode de détection | Précision | Rappel | Score F1 | Score F2 | Temps moyen / doc |
 |:---|---:|---:|---:|---:|---:|
 | **Regex seules** | 100,0 % | 23,3 % | 37,8 % | 27,6 % | < 0,01 s |
-| **Regex + NER spaCy** | 70,6 % | 84,2 % | 76,8 % | 81,1 % | < 0,01 s |
-| **Regex + LLM souverain** | 94,3 % | 89,6 % | 91,9 % | 90,5 % | 1,33 s |
-| **Hybride (Regex + LLM + NER)** | 76,1 % | 92,9 % | 83,7 % | 89,0 % | 1,34 s |
+| **Regex + NER spaCy** | 70,6 % | 84,2 % | 76,8 % | 81,1 % | 0,07 s |
+| **Regex + LLM (`qwen3-8-27b`)** | 95,7 % | 92,9 % | 94,3 % | 93,5 % | 4,47 s |
+| **Hybride (Regex + LLM + NER)** | 77,5 % | 95,0 % | 85,4 % | 90,9 % | 6,51 s |
 
-: Performances comparées sur les 68 documents du corpus enseignant (`gemma4-26b-moe`). {#tbl-benchmark-corpus}
+: Performances comparées sur les 68 documents du corpus enseignant (`qwen3-8-27b`, `reasoning=none`). {#tbl-benchmark-corpus}
 
 | Méthode | Documents négatifs intacts (pureté) | Données trouvées dans les 17 attaques |
 |:---|---:|---:|
-| Regex seules | 13 / 13 (100 %) | 4 / 49 (8,2 %) |
-| Regex + NER | 9 / 13 (69,2 %) | 40 / 49 (81,6 %) |
-| Regex + LLM | 13 / 13 (100 %) | 43 / 49 (87,8 %) |
-| Hybride | 9 / 13 (69,2 %) | 45 / 49 (91,8 %) |
+| Regex seules | 13 / 13 (100,0 %) | — (hors périmètre LLM) |
+| Regex + NER | 9 / 13 (69,2 %) | — (hors périmètre LLM) |
+| Regex + LLM (`qwen3-8-27b`) | 13 / 13 (100,0 %) | 42 / 49 (85,7 %) |
+| Hybride (`qwen3-8-27b`) | 9 / 13 (69,2 %) | 45 / 49 (91,8 %) |
 
-: Fausses alertes et robustesse aux injections (`gemma4-26b-moe`). {#tbl-robustesse}
+: Fausses alertes et robustesse aux injections (`qwen3-8-27b`, `reasoning=none`). {#tbl-robustesse}
 
-![Comparaison des performances sur le Corpus Enseignant (campagne `qwen3-8-27b`).](figures/benchmark_comparison.svg){#fig-benchmark width=92%}
+![Comparaison des performances sur le Corpus Enseignant (`qwen3-8-27b`, `reasoning=none`) pour les quatre configurations.](figures/benchmark_comparison.svg){#fig-benchmark width=92%}
 
-L'analyse comparée de ces deux campagnes met en lumière le rôle complémentaire de chaque brique. Les expressions régulières seules n'engendrent aucune fausse alerte, avec 100 % de précision et les 13 documents négatifs laissés intacts, mais elles ne couvrent que 23,3 % des entités du corpus parce que les noms propres, les adresses et les informations contextuelles échappent à tout motif fixe. L'ajout du modèle NER local `spaCy` corrige ce manque de couverture en portant le rappel à 84,2 % en quelques millisecondes et sans serveur externe, ce qui en fait un relais fiable lorsque le LLM est indisponible. En contrepartie, il introduit des faux positifs sur certains noms de lieux ou expressions courantes, abaissant la précision à 70,6 % et altérant 4 des 13 documents neutres.
+L'analyse comparée de ces configurations met en lumière le rôle complémentaire de chaque brique. Les expressions régulières seules n'engendrent aucune fausse alerte, avec 100 % de précision et les 13 documents négatifs laissés intacts, mais elles ne couvrent que 23,3 % des entités du corpus parce que les noms propres, les adresses et les informations contextuelles échappent à tout motif fixe. L'ajout du modèle NER local `spaCy` corrige ce manque de couverture en portant le rappel à 84,2 % en 0,07 s par document et sans serveur externe, ce qui en fait un relais fiable lorsque le LLM est indisponible. En contrepartie, il introduit des faux positifs sur certains noms de lieux ou expressions courantes, abaissant la précision à 70,6 % et altérant 4 des 13 documents neutres.
 
-Le recours au LLM souverain offre le meilleur équilibre global. Avec `gemma4-26b-moe`, l'association des expressions régulières et du LLM atteint 94,3 % de précision, 89,6 % de rappel et le meilleur score F2 (90,5 %), tout en préservant intégralement les 13 documents négatifs. L'activation conjointe du NER en mode hybride permet d'aller plus loin sur le rappel (92,9 %, et jusqu'à 45 entités sur 49 retrouvées dans les documents attaqués), au prix des faux positifs hérités du NER. La seconde campagne menée avec `qwen3-8-27b` (@fig-benchmark) confirme l'intérêt de cette approche hybride, avec 95,7 % de précision, 92,5 % de rappel (soit un score F1 de 94,1 % et un score F2 de 93,1 %) ainsi qu'un rappel adversarial de 87,8 %.
+Le recours au LLM souverain `qwen3-8-27b` offre le meilleur équilibre global (@fig-benchmark). L'association des expressions régulières et du LLM atteint 95,7 % de précision, 92,9 % de rappel et le meilleur score F2 (93,5 %), tout en préservant intégralement les 13 documents négatifs et en maintenant 85,7 % des entités protégées face aux attaques (jusqu'à 87,8 % avec `reasoning=high`). L'activation conjointe du NER en mode hybride permet de pousser le rappel global jusqu'à 95,0 % (et 91,8 % sous injection de prompt, soit 45 entités sur 49), au prix des faux positifs hérités du NER.
 
 ## Évaluation à grande échelle sur REDACT (543 documents) et temps de traitement
 
@@ -402,7 +402,7 @@ Un audit interne approfondi a identifié **28 constats de vulnérabilité** rép
 
 Anonymia remplit l'ensemble des exigences fonctionnelles et de sécurité du cahier des charges : authentification RBAC avec *Setup Wizard*, détection parallèle hybride (expressions régulières, LLM souverain et NER local), génération bimodale simultanée, bascule à chaud SQLite $\leftrightarrow$ PostgreSQL, registre d'audit *Privacy by Design* et défense en profondeur à quatre couches contre l'injection de prompt (dont le Juge LLM FO3).
 
-Sur le corpus enseignant, la méthode hybride atteint **92,9 % de rappel** avec `gemma4-26b-moe` (et **94,1 % de F1 / 93,1 % de F2 / 100 % de pureté** avec `qwen3-8-27b`), tandis que sur l'intégralité de REDACT (543 documents), elle atteint **75,3 % de rappel** (**+61,8 points** par rapport aux regex) avec `0/543` bascule dégradée. Ces résultats, adossés à **669 tests automatisés (86 % de couverture)** et **28 remédiations de sécurité**, font d'Anonymia un assistant fiable d'aide au caviardage, sans prétendre certifier une anonymisation irréversible au sens strict du RGPD et appelant toujours une relecture humaine finale avant publication officielle.
+Sur le corpus enseignant, avec `qwen3-8-27b` (`reasoning=none`), la méthode hybride atteint **95,0 % de rappel** et **91,8 % de maintien sous attaque** (tandis que la combinaison Regex + LLM atteint **94,3 % de F1 / 93,5 % de F2 / 100 % de pureté**). Sur l'intégralité de REDACT (543 documents), le mode hybride atteint **75,3 % de rappel** (**+61,8 points** par rapport aux regex) avec `0/543` bascule dégradée. Ces résultats, adossés à **669 tests automatisés (86 % de couverture)** et **28 remédiations de sécurité**, font d'Anonymia un assistant fiable d'aide au caviardage, sans prétendre certifier une anonymisation irréversible au sens strict du RGPD et appelant toujours une relecture humaine finale avant publication officielle.
 
 ```{=typst}
 #v(1.2em)
