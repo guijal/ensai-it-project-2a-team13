@@ -1,10 +1,18 @@
 """Fixtures pytest pour isoler les tests Streamlit du frontend."""
 
+import logging
 from unittest.mock import patch
 
 import pytest
 
 from utils.api_client import api_client
+
+# Silence noisy bare-mode ScriptRunContext warnings emitted by Streamlit during unit tests
+for _noisy_logger in (
+    "streamlit.runtime.scriptrunner_utils.script_run_context",
+    "streamlit.runtime.state.session_state_proxy",
+):
+    logging.getLogger(_noisy_logger).setLevel(logging.ERROR)
 
 
 @pytest.fixture(autouse=True)

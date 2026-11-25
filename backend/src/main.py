@@ -88,7 +88,7 @@ API REST souveraine pour la détection et le caviardage automatique de données 
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
-    """Injecte les en-têtes HTTP de sécurité recommandés par l'ANSSI et OWASP (ER1-5)."""
+    """Inject ANSSI/OWASP-recommended HTTP security headers (ER1-5)."""
 
     async def dispatch(self, request: Request, call_next):
         """Inject security headers on every HTTP response."""
@@ -160,7 +160,7 @@ app.include_router(admin_controller.router)
 
 @app.get("/", include_in_schema=False)
 async def redirect_to_docs():
-    """Redirection racine vers la documentation si activée, ou statut d'accueil."""
+    """Redirect root path to Swagger UI when enabled, or return a running status."""
     if _enable_docs:
         return RedirectResponse(url="/docs")
     return {"message": "Anonymia Sovereign API", "status": "running"}

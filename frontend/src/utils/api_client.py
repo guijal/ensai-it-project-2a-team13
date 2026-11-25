@@ -1,7 +1,10 @@
+import logging
 import os
 
 import requests
 import streamlit as st
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_TIMEOUT = int(os.getenv("BACKEND_TIMEOUT", 240))
 API_URL = os.getenv("BACKEND_URL", "http://localhost:5000")
@@ -172,8 +175,8 @@ class APIClient:
                         decoded = decoded[6:]
                     try:
                         yield json_lib.loads(decoded)
-                    except Exception:
-                        pass
+                    except ValueError as exc:
+                        logger.debug("Ignoring malformed SSE line: %s", exc)
         except requests.exceptions.Timeout:
             yield {"event": "error", "status_code": 0, "data": "Timeout"}
         except requests.exceptions.ConnectionError:

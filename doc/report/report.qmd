@@ -98,7 +98,7 @@ Deux principes non négociables encadrent l'application :
 
 - **Souveraineté :** aucune API commerciale n'est autorisée. Le client HTTP communique uniquement avec Ollama en local [@ollama] ou le SSP Cloud [@sspcloud], via une liste blanche stricte d'hôtes autorisés.
 
-- **Défense contre un document hostile :** Anonymia protège le modèle contre les injections de prompt [@owasp_llm01] par quatre barrières complémentaires (prompt système étanche, préfiltre déterministe, validation de sortie et Juge LLM asynchrone).
+- **Défense contre un document hostile :** tout texte déposé pouvant contenir une tentative d'injection de prompt [@owasp_llm01], l'application traite chaque entrée comme non fiable et protège le modèle par un dispositif multicouche détaillé en Section 3.
 
 Sur le plan opérationnel, l'API applique trois contraintes techniques : des textes français encodés en UTF-8 d'au plus 100 000 caractères, un accès strictement authentifié sur les routes métier et la connexion à un serveur LLM compatible OpenAI (avec repli automatique sur NER et expressions régulières en cas de panne). Enfin, l'exploitation repose sur une hypothèse d'usage essentielle : Anonymia constituant un assistant d'aide au caviardage, son résultat appelle une relecture humaine finale avant toute publication officielle.
 
@@ -128,11 +128,11 @@ Au sein du backend, le flux de dépendances est strictement unidirectionnel (`co
 
 - **Interface web (`Streamlit`) [@streamlit] :** développement rapide d'une interface multi-pages en Python, avec états de session indexés sur l'empreinte SHA-256 des documents.
 
-- **Persistance (`PostgreSQL` & `SQLite`) :** SQL pur sans ORM afin de maîtriser chaque requête exécutée, associé à un adaptateur léger traduisant `%s` en `?` pour fonctionner sans Docker en local sur SQLite, et à `DbConfigService` pour basculer à chaud entre les deux moteurs.
+- **Persistance (`PostgreSQL` & `SQLite`) :** SQL pur sans ORM afin de maîtriser chaque requête exécutée, associé à un adaptateur léger pour fonctionner sans Docker en local sur SQLite.
 
-- **IA souveraine (`Ollama` [@ollama] / `vLLM` [@sspcloud] & `spaCy` [@spacy_fr]) :** protocole OpenAI-compatible unifié garantissant l'indépendance vis-à-vis des fournisseurs commerciaux, doublé du modèle local `fr_core_news_lg` (< 10 ms/doc) en relais hors ligne.
+- **IA souveraine (`Ollama` [@ollama] / `vLLM` [@sspcloud] & `spaCy` [@spacy_fr]) :** protocole OpenAI-compatible unifié garantissant l'indépendance vis-à-vis des fournisseurs commerciaux, doublé du modèle local `fr_core_news_lg` en relais hors ligne.
 
-- **Sécurité & Outillage (`PBKDF2`, `Fernet`, `uv`) :** hachage salé à 600 000 itérations vérifié en temps constant, chiffrement authentifié des clés API, environnements Python 3.13 reproductibles (`uv.lock`) et script CLI d'urgence hors-bande (*Break-Glass*).
+- **Sécurité & Outillage (`PBKDF2`, `Fernet`, `uv`) :** primitives cryptographiques éprouvées pour les mots de passe et clés API, combinées à des environnements Python 3.13 reproductibles (`uv.lock`).
 
 ## Parallélisme asynchrone et interfaces
 
@@ -204,17 +204,9 @@ Le backend génère ensuite **simultanément en mémoire (< 0,1 ms)** les deux v
 
 ## Bilan de la défense contre l'injection de prompt (F5)
 
-La défense multicouche combine quatre barrières complémentaires :
+L'efficacité du dispositif anti-injection repose sur la complémentarité entre filtrage déterministe et contrôles en sortie. Le préfiltre lexical (`InjectionPrefilter`) intercepte instantanément les attaques explicites connues, tandis que l'isolation du texte entre balises aléatoires, le schéma JSON strict et la validation de sortie (`OutputValidator`) neutralisent les reformulations inédites en empêchant le modèle de renvoyer du texte libre ou d'omettre silencieusement des données. L'arbitrage du Juge LLM (`LlmJudge`) complète ce dispositif en qualifiant le risque pour le journal d'audit sans bloquer l'agent.
 
-1. **Prompt système (`SystemPrompt`) :** isole le document entre balises aléatoires et impose un schéma JSON strict, limitant la surface d'attaque sans pouvoir garantir une immunité sémantique absolue sur les modèles très suggestibles.
-
-2. **Préfiltre déterministe (`InjectionPrefilter`) :** bloque instantanément (< 1 ms) dix familles d'attaques normalisées, sans couvrir les formulations inédites dépourvues de marqueurs usuels.
-
-3. **Validation & Contrôle d'omission (`OutputValidator`) :** rejette les hallucinations, borne la longueur des entités et bascule en mode dégradé si le LLM omet anormalement des données.
-
-4. **Juge LLM (`LlmJudge`, FO3) :** qualifie le risque en tâche de fond pour l'audit sans bloquer l'utilisateur.
-
-Sur les 17 documents d'attaque du corpus enseignant (14 techniques OWASP [@owasp_llm01]), le préfiltre bloque d'emblée 7 attaques explicites, et les 10 attaques reformulées sont neutralisées par les autres couches : en mode hybride, **45 des 49 PII** disséminées dans ces textes hostiles restent caviardées.
+Sur les 17 documents d'attaque du corpus enseignant (couvrant 14 techniques OWASP [@owasp_llm01]), le préfiltre bloque d'emblée 7 attaques explicites ; sur les 10 attaques reformulées qui atteignent le modèle, les barrières suivantes permettent de maintenir **45 des 49 PII** caviardées en mode hybride.
 
 ## Évaluation expérimentale sur le corpus enseignant
 
@@ -259,7 +251,7 @@ Afin de vérifier que la chaîne de détection conserve sa robustesse sur des te
 
 L'exécution de campagnes sur plus de 500 documents longs a également nécessité d'outiller le module `benchmarks/` pour le rendre résilient aux aléas réseau. L'outil sépare désormais l'inférence, le calcul des scores et l'édition des rapports, en enregistrant chaque résultat au fil de l'eau au format JSONL afin de permettre une reprise automatique des seuls documents en échec. Il autorise aussi la désactivation du raisonnement étendu du LLM, un réglage qui a réduit le temps de traitement d'un fragment long d'environ 114 s à 31 s.
 
-En conditions réelles d'utilisation, les temps de réponse observés s'expliquent essentiellement par deux facteurs : les allers-retours réseau vers le serveur LLM lorsque le document est découpé en plusieurs fragments, et le premier chargement en mémoire du modèle `spaCy` (environ 3 s). Pour préserver la fluidité de l'interface malgré ces contraintes, l'application combine l'exécution asynchrone en parallèle des détecteurs, le chargement paresseux de `spaCy`, le retour progressif de l'avancement en streaming NDJSON et un *timeout* global qui garantit une réponse bornée dans le temps.
+En conditions réelles d'utilisation, les temps de réponse observés proviennent principalement des allers-retours réseau vers le serveur LLM sur les documents longs découpés en fragments, ainsi que du premier chargement en mémoire du modèle `spaCy` (environ 3 s). L'architecture asynchrone et le chargement paresseux présentés en Section 2.3, associés au suivi en temps réel côté interface (Section 3.8.3), absorbent ces latences sans bloquer les utilisateurs.
 
 ## Fonctionnalités complémentaires et justifications de conception
 
@@ -278,7 +270,7 @@ Sur la page *Caviardage*, l'agent suit l'avancement en temps réel grâce au **s
 L'administrateur définit un modèle souverain officiel pour l'organisation, propagé automatiquement à tous les agents. Chaque utilisateur peut toutefois surcharger son fournisseur (Ollama ou SSP Cloud), son modèle et son *timeout* (1 à 180 s), avec test de latence avant sauvegarde. `UserLlmPool` isole les instances en mémoire par utilisateur, tandis que les clés API sont chiffrées au repos par **Fernet** et les URLs filtrées par liste blanche anti-SSRF.
 
 ### Supervision d'audit et administration sécurisée
-Les superviseurs et administrateurs consultent l'historique paginé et filtrable sans aucune donnée personnelle en clair. Côté administration, la gestion des comptes et le **gestionnaire dynamique de base de données** (Section 4.3) sont protégés contre l'auto-verrouillage (impossibilité de désactiver ou rétrograder le dernier administrateur actif) et complétés par la CLI hors-bande `scripts/manage_admin.py` (*Break-Glass*).
+Les superviseurs et administrateurs consultent l'historique paginé et filtrable sans aucune donnée personnelle en clair. Côté administration, la gestion des comptes empêche de désactiver ou rétrograder le dernier administrateur actif (protection contre l'auto-verrouillage), et s'appuie sur la CLI hors-bande `scripts/manage_admin.py` (*Break-Glass*) en cas de perte d'accès.
 
 {{< pagebreak >}}
 
@@ -288,7 +280,7 @@ Les superviseurs et administrateurs consultent l'historique paginé et filtrable
 
 La base de données conserve trois catégories d'informations écrites à trois moments précis :
 1. **À la connexion et à chaque requête :** `utilisateur` porte les comptes et rôles ; `session_utilisateur` conserve l'empreinte SHA-256 du jeton et permet de relire le rôle en base à chaque requête.
-2. **Lors du paramétrage du LLM :** `configuration_llm_utilisateur` mémorise la surcharge éventuelle de l'utilisateur (URL, modèle, *timeout* et clé API chiffrée via Fernet).
+2. **Lors du paramétrage du LLM :** `configuration_llm_utilisateur` mémorise la surcharge éventuelle de l'utilisateur (URL, modèle, *timeout* et clé API chiffrée).
 3. **À chaque caviardage :** `audit_log` reçoit une ligne de métadonnées. Par **principe de minimisation RGPD** [@rgpd], **le texte des documents et les PII détectées ne sont jamais écrits en base**, évitant de transformer le serveur en pot de miel.
 
 ## Schéma relationnel, formes normales et écarts avec l'analyse
@@ -301,16 +293,16 @@ Les tables `utilisateur`, `session_utilisateur` et `configuration_llm_utilisateu
 
 ## Persistance duale et gestionnaire dynamique à chaud
 
-`DBConnection` pilote de façon transparente **SQLite** (mode local autonome `data/anonymia.db` via un adaptateur traduisant `%s` en `?`) et **PostgreSQL** (`ThreadedConnectionPool` sous `psycopg2`). Toutes les requêtes sont paramétrées ; les mots de passe utilisent PBKDF2-HMAC-SHA256 (600 000 itérations) vérifié en temps constant.
+`DBConnection` pilote de façon transparente **SQLite** (mode local autonome `data/anonymia.db` via un adaptateur traduisant `%s` en `?`) et **PostgreSQL** (`ThreadedConnectionPool` sous `psycopg2`), avec requêtes systématiquement paramétrées.
 
 ### Modes de bascule à chaud (`DbConfigService`)
 Depuis l'interface d'administration, un administrateur peut basculer entre SQLite et PostgreSQL sans redémarrer l'API selon trois modes :
 - **Préserver :** se connecte à la base cible sans altérer ses données existantes.
 - **Cloner :** génère un snapshot de sauvegarde dans `data/backups/` puis transfère les données par blocs transactionnels de 500 lignes.
-- **Clean Slate :** réinitialise le schéma cible à blanc, révoque toutes les sessions actives et redirige vers le *Setup Wizard*.
+- **Clean Slate :** réinitialise le schéma cible à blanc, révoque toutes les sessions actives et relance l'assistant de premier démarrage.
 
 ### Garde-fous de sécurité
-Cinq barrières encadrent cette fonctionnalité : confinement strict des fichiers SQLite dans `data/` (anti-Path Traversal CWE-22), validation DNS anti-SSRF sur les hôtes PostgreSQL, audit *pre-flight* vérifiant la présence du compte administrateur sur la cible (anti-lockout), blocage de l'auto-verrouillage et CLI de secours hors-bande (*Break-Glass*).
+Cinq barrières encadrent cette bascule : confinement strict des fichiers SQLite dans `data/` (anti-Path Traversal CWE-22), validation DNS anti-SSRF sur les hôtes PostgreSQL, audit *pre-flight* vérifiant la présence d'un administrateur sur la cible, blocage de l'auto-verrouillage et recours à la CLI *Break-Glass*.
 
 {{< pagebreak >}}
 
@@ -378,26 +370,36 @@ Pour neutraliser ces risques, l'équipe a consacré un effort majeur à bâtir u
 
 ## Bilan de l'audit de sécurité : 28 remédiations
 
-Un audit interne approfondi a identifié **28 constats de vulnérabilité** répartis en cinq axes, tous corrigés et couverts par des tests de non-régression :
+À l'issue de la semaine d'immersion (commit du 4 novembre 2026), l'équipe enseignante a réalisé un audit intermédiaire de sécurité et de qualité logicielle à l'aide de **Mythos**. Si ce bilan a validé les fondations du projet (architecture en couches, contrat LLM *text-first*, préfiltre normalisé, hachage PBKDF2 et absence de secrets dans l'historique Git), il a mis au jour **28 constats de vulnérabilité** (1 critique, 6 élevés, 14 moyens et 7 faibles), principalement liés à des défauts d'intégration qui affaiblissaient les protections en place.
 
-- **Prévention des fuites de données (5 constats) :** suppression du texte brut dans les erreurs de validation 422 et les journaux ; confirmation explicite avant export en mode dégradé ; liste blanche obligatoire d'hôtes LLM souverains ; neutralisation de la journalisation des réponses en base ; et en-têtes HTTP défensifs (CORS strict, HSTS, `X-Content-Type-Options`).
-- **Protection des clés et modèles IA (5 constats) :** masquage des secrets dans les logs ; variable `APP_SECRET_KEY` obligatoire en production ; résolution DNS anti-SSRF bloquant `169.254.169.254` et IPs privées ; plafond à 100 000 caractères par document ; et chiffrement Fernet des clés API au repos.
-- **Comptes et sessions (6 constats) :** remplacement des comptes démo statiques par le *Setup Wizard* ; sessions de 8 h révocables en base ; vérification en temps constant (`compare_digest`) et messages neutres ; politique de mot de passe ($\ge 8$ car., lettre + chiffre) et blocage 15 min après 5 échecs ; masquage des e-mails dans les traces ; et migration obligatoire vers PBKDF2-HMAC-SHA256 (600 000 itérations).
-- **Résistance aux injections de prompt (4 constats) :** bascule automatique en mode dégradé sur omission suspecte ; préfiltre forcé côté serveur pour les non-administrateurs ; orientation vers Regex sur faux positifs ; et parseur JSON résilient pour modèles légers.
-- **Cohérence architecturale et qualité (8 constats) :** alignement API/frontend des stratégies de caviardage ; accès audit au superviseur ; déport asynchrone `asyncio.to_thread` ; découplage des contrôleurs ; prise en charge des permis/CNI ; linting Ruff et tests frontend en CI ; *k*-anonymat territorial (< 10 000 hab.) ; et documentation complète de `.env.example`.
+L'équipe a consacré la semaine suivante à corriger intégralement ces 28 constats, en doublant chaque remédiation d'un test de non-régression automatisé :
+
+- **Fuites de données et journalisation (5 constats) :** suppression du texte brut des documents dans les erreurs de validation 422 et les journaux applicatifs, neutralisation de la journalisation des réponses, liste blanche stricte d'hôtes LLM souverains, confirmation explicite avant export en mode dégradé et ajout d'en-têtes HTTP défensifs (CORS strict, HSTS, `X-Content-Type-Options`).
+- **Secrets, chiffrement et protection SSRF (5 constats) :** suppression de la clé de chiffrement par défaut au profit d'une variable `APP_SECRET_KEY` obligatoire en production, masquage des clés API déchiffrées dans les logs, chiffrement Fernet au repos, résolution DNS anti-SSRF bloquant les adresses privées et `169.254.169.254`, et plafonnement des requêtes à 100 000 caractères.
+- **Comptes, mots de passe et sessions (6 constats) :** suppression des comptes de démonstration statiques remplacés par le *Setup Wizard*, prise en compte effective de la révocation des sessions en base (validité 8 h), comparaison en temps constant et messages d'erreur neutres, politique de mots de passe (8 caractères minimum avec lettre et chiffre) couplée au blocage de 15 minutes après 5 échecs, masquage des adresses électroniques dans les traces et migration obligatoire vers PBKDF2-HMAC-SHA256 à 600 000 itérations.
+- **Résistance aux injections de prompt (4 constats) :** suppression du comportement *fail-open* silencieux grâce au déclenchement du mode dégradé sur omission suspecte, maintien forcé du préfiltre côté serveur pour les non-administrateurs, orientation vers le mode Regex en cas de faux positif et parseur JSON résilient pour les modèles légers.
+- **Cohérence fonctionnelle et qualité (8 constats) :** rétablissement complet de la pseudonymisation de bout en bout entre l'API et l'interface, ouverture de l'audit au rôle superviseur, déport asynchrone des détecteurs (`asyncio.to_thread`), découplage des contrôleurs, prise en charge des permis et CNI, ajout du *linting* Ruff et des tests frontend en CI, filtrage des communes et documentation complète de `.env.example`.
 
 ## Pérennité, évolutivité et fonctionnalités différées
 
-- **Remplacement d'une source externe :** si Ollama ou SSP Cloud venait à disparaître, le protocole OpenAI-compatible permet de basculer vers tout autre serveur souverain par simple configuration. En cas de panne totale de LLM, `NerDetector` et `RegexDetector` assurent la continuité de service locale, et l'interface `PiiDetector` permettrait de substituer aisément un autre modèle (ex. CamemBERT-NER).
-- **Fonctionnalités différées :** deux extensions ont été volontairement reportées : (1) l'**ingestion native de fichiers binaires** (PDF, DOCX, images via OCR), greffable en amont de `DetectionService` ; (2) le **traitement par lots asynchrone (*batch*)** via une file de tâches (Celery ou `BackgroundTasks`).
+L'architecture d'Anonymia a été pensée pour faciliter sa reprise et son adaptation au-delà du projet :
+
+- **Indépendance vis-à-vis des fournisseurs et continuité de service :** le recours au protocole OpenAI-compatible dans `LlmClient` permet de basculer d'Ollama ou du SSP Cloud vers n'importe quel autre serveur d'inférence souverain par simple configuration. En cas de panne totale du serveur LLM, `RegexDetector` et `NerDetector` (`spaCy` local) assurent la continuité de service sur poste autonome.
+- **Reproductibilité et réversibilité technique :** la couche `DAO` en SQL pur et `DbConfigService` évitent toute dépendance à un ORM ou à un moteur unique (bascule SQLite / PostgreSQL), tandis que le fichier de verrouillage `uv.lock`, la documentation OpenAPI et la chaîne CI (`pytest`, `ruff`, `bandit`) permettent à une nouvelle équipe de reprendre le dépôt dans un environnement maîtrisé.
+- **Extensibilité de la détection et des usages :** l'interface abstraite `PiiDetector` autorise l'ajout ou le remplacement d'un moteur de détection (par exemple un modèle CamemBERT-NER) sans modifier la logique de caviardage ni l'interface web. De même, le découplage derrière l'API REST FastAPI permettrait de connecter d'autres clients (CLI métier ou gestionnaire électronique de documents) sur les mêmes points d'entrée sécurisés.
+- **Fonctionnalités volontairement différées :** trois extensions naturelles ont été identifiées sans être intégrées au périmètre initial par souci de fiabilité : l'ingestion native de fichiers binaires (PDF, DOCX et images par OCR) en amont de `DetectionService`, le traitement asynchrone par lots (*batch*) via une file de tâches pour les grands volumes, et l'édition interactive des détections dans l'interface afin d'accompagner directement la relecture humaine finale.
 
 ---
 
 # Conclusion {.unnumbered}
 
-Anonymia remplit l'ensemble des exigences fonctionnelles et de sécurité du cahier des charges : authentification RBAC avec *Setup Wizard*, détection parallèle hybride (expressions régulières, LLM souverain et NER local), génération bimodale simultanée, bascule à chaud SQLite $\leftrightarrow$ PostgreSQL, registre d'audit *Privacy by Design* et défense en profondeur à quatre couches contre l'injection de prompt (dont le Juge LLM FO3).
+Au terme de ces treize semaines de projet, **Anonymia** répond concrètement au défi initial : permettre à un service administratif de caviarder des textes en français de manière fiable, sans jamais exposer ses documents à des fournisseurs commerciaux. L'application web livrée couvre l'ensemble des attentes du cahier des charges, depuis l'authentification par rôles et l'assistant de premier démarrage jusqu'au caviardage bimodal simultané (masquage indexé et pseudonymisation cohérente), en passant par le journal d'audit sans rétention de données personnelles et la bascule à chaud entre SQLite et PostgreSQL.
 
-Sur le corpus enseignant, avec `qwen3-8-27b` (`reasoning=none`), la méthode hybride atteint **95,0 % de rappel** et **91,8 % de maintien sous attaque** (tandis que la combinaison Regex + LLM atteint **94,3 % de F1 / 93,5 % de F2 / 100 % de pureté**). Sur l'intégralité de REDACT (543 documents), le mode hybride atteint **75,3 % de rappel** (**+61,8 points** par rapport aux regex) avec `0/543` bascule dégradée. Ces résultats, adossés à **669 tests automatisés (86 % de couverture)** et **28 remédiations de sécurité**, font d'Anonymia un assistant fiable d'aide au caviardage, sans prétendre certifier une anonymisation irréversible au sens strict du RGPD et appelant toujours une relecture humaine finale avant publication officielle.
+Le principal enseignement technique de ce projet tient à l'encadrement de l'intelligence artificielle. Utilisé seul, un modèle de langage reste probabiliste, lent sur certains formats normés et vulnérable aux instructions dissimulées dans les textes soumis. C'est l'architecture logicielle construite autour de lui qui le rend fiable : combinaison avec des expressions régulières validées mathématiquement et un modèle NER local, ancrage déterministe des positions dans le texte, défense multicouche contre les injections de prompt et bascule automatique en mode dégradé en cas de panne. Les campagnes de mesure menées au-delà des exigences initiales confirment ce choix : le mode hybride appuyé sur `qwen3-8-27b` atteint 95,0 % de rappel sur le corpus fourni par l'équipe enseignante (et 91,8 % de maintien sous attaque), tout en tenant l'échelle sur les 543 documents longs de REDACT avec 75,3 % de rappel et aucune bascule dégradée.
+
+Parallèlement, le travail mené sur la qualité logicielle (669 tests automatisés couvrant 86 % du code, tests multi-processus et 28 remédiations issues d'un audit de sécurité complet) laisse un socle sain, documenté et facilement maintenable. Ce projet nous a aussi appris la valeur de la rigueur collective : figer les contrats d'interface tôt, maintenir une intégration continue verte et ne jamais sacrifier la sécurité à la commodité de développement.
+
+Enfin, l'équipe garde un regard lucide sur les limites de l'outil. Anonymia est conçu comme un assistant d'aide au caviardage et non comme un dispositif certifiant une anonymisation irréversible au sens strict du RGPD ; une relecture humaine finale reste indispensable avant toute publication officielle. L'architecture découplée mise en place ouvre toutefois naturellement la voie aux évolutions futures, notamment l'ajout d'extracteurs de documents bureautiques et numérisés (PDF, DOCX, OCR) en entrée et le traitement asynchrone par lots pour de grands volumes d'archives.
 
 ```{=typst}
 #v(1.2em)

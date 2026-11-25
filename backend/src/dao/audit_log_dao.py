@@ -8,14 +8,14 @@ logger = logging.getLogger(__name__)
 
 
 class AuditLogDao:
-    """Data Access Object pour la table audit_log."""
+    """Data Access Object for the ``audit_log`` table."""
 
     def __init__(self) -> None:
         """Initialize the DAO and ensure optional schema columns exist."""
         self._ensure_columns()
 
     def _ensure_columns(self) -> None:
-        """S'assure que la colonne verdict_juge (FO3) existe dans la base sans générer de faux message d'erreur."""
+        """Ensure the optional ``verdict_juge`` (FO3) column exists without noisy errors."""
         try:
             with DBConnection().connection as connection:
                 with connection.cursor() as cursor:
@@ -30,10 +30,10 @@ class AuditLogDao:
                             cursor.execute(
                                 "ALTER TABLE audit_log ADD COLUMN verdict_juge VARCHAR(100)"
                             )
-                    except Exception:
-                        pass
-        except Exception:
-            pass
+                    except Exception as exc:
+                        logger.debug("Optional column verdict_juge check skipped: %s", exc)
+        except Exception as exc:
+            logger.debug("Database unavailable during _ensure_columns check: %s", exc)
 
     def insert(self, entry: AuditLog) -> AuditLog:
         """Insère une entrée d'audit en base de données.

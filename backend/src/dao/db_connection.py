@@ -7,6 +7,7 @@ import threading
 from pathlib import Path
 
 import psycopg2
+from psycopg2 import sql
 from psycopg2.extras import RealDictCursor
 from psycopg2.pool import ThreadedConnectionPool
 
@@ -36,7 +37,7 @@ def validate_db_host(host: str) -> bool:
             raise ValueError(
                 "L'accès aux adresses de métadonnées de liaison locale (169.254.x.x) est strictement interdit."
             )
-        if ip.is_unspecified or str(ip) in ("0.0.0.0", "255.255.255.255"):
+        if ip.is_unspecified or str(ip) in ("0.0.0.0", "255.255.255.255"):  # nosec B104
             raise ValueError("L'hôte spécifié est une adresse non routable ou broadcast interdite.")
     except ValueError as exc:
         if "interdit" in str(exc):
@@ -198,7 +199,11 @@ class DBConnection(metaclass=Singleton):
                         "session_utilisateur",
                     ):
                         if t in existing_tables:
-                            cur.execute(f"SELECT COUNT(*) AS count FROM {schema}.{t}")
+                            cur.execute(
+                                sql.SQL("SELECT COUNT(*) AS count FROM {}.{}").format(
+                                    sql.Identifier(schema), sql.Identifier(t)
+                                )
+                            )
                             counts[t] = cur.fetchone()["count"]
                         else:
                             counts[t] = 0
@@ -206,7 +211,9 @@ class DBConnection(metaclass=Singleton):
                     admin_status = {"exists": False}
                     if current_admin_email and "utilisateur" in existing_tables:
                         cur.execute(
-                            f"SELECT role, actif FROM {schema}.utilisateur WHERE LOWER(email) = LOWER(%s)",
+                            sql.SQL(
+                                "SELECT role, actif FROM {}.utilisateur WHERE LOWER(email) = LOWER(%s)"
+                            ).format(sql.Identifier(schema)),
                             (current_admin_email,),
                         )
                         row = cur.fetchone()

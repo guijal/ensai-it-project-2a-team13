@@ -270,8 +270,12 @@ def test_api_config_llm_cycle():
     assert data_post["model"] == "qwen3.5:2b"
     assert data_post["timeout"] == 15.0
 
-    # 3. Test de connectivité
-    res_test = client.post("/api/v1/config/llm/test")
+    # 3. Test de connectivité (mocké pour éviter le timeout réseau si Ollama est absent)
+    with patch(
+        "src.service.llm.llm_client.LlmClient.is_available",
+        return_value=True,
+    ):
+        res_test = client.post("/api/v1/config/llm/test")
     assert res_test.status_code == 200
     data_test = res_test.json()
     assert data_test["model"] == "qwen3.5:2b"

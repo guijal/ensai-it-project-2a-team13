@@ -1,12 +1,11 @@
 import asyncio
 import logging
-import re
 from dataclasses import dataclass, field
 
 from src.business_object.pii_entity import PiiEntity
-from src.business_object.pii_type import PiiCategory
 from src.dao.user_llm_config_dao import UserLlmConfigDao
 from src.service.base_detector import PiiDetector
+from src.service.detection_merger import arbitrate_entity_overlaps, check_suspicious_omission
 from src.service.llm.llm_client_pool import UserLlmPool
 from src.service.llm.llm_detector import LlmDetector
 from src.service.llm.llm_judge import LlmJudge
@@ -232,6 +231,7 @@ class DetectionService:
         if use_ner and ner_failure is None and self.ner_detector is not None:
             detectors_used.append(self.ner_detector.name)
 
+        # INJ-1: detect silent LLM omission when strong signals exist in regex/NER or document structure
         if not is_degraded:
             suspicious, reason = self._detect_suspicious_omission(
                 text, llm_entities, ner_entities, regex_entities
@@ -241,6 +241,7 @@ class DetectionService:
                 degraded_reason = reason
                 logger.warning("Alerte INJ-1 - %s", reason)
 
+        # Merge heterogeneous detector outputs while resolving span overlaps deterministically
         merged_entities = self._merge_entities(regex_entities, llm_entities, ner_entities)
         return DetectionOutcome(
             entities=merged_entities,
@@ -429,8 +430,8 @@ class DetectionService:
         ner_entities: list[PiiEntity],
         regex_entities: list[PiiEntity],
     ) -> tuple[bool, str | None]:
-        """Détecte une omission suspecte par le LLM (INJ-1)."""
-        return _check_suspicious_omission(text, llm_entities, ner_entities)
+        """Detect suspicious LLM omission (INJ-1)."""
+        return check_suspicious_omission(text, llm_entities, ner_entities)
 
     def _detect_ner(self, text: str) -> tuple[list[PiiEntity], str | None]:
         """
@@ -480,59 +481,7 @@ class DetectionService:
         llm_entities: list[PiiEntity],
         ner_entities: list[PiiEntity] | None = None,
     ) -> list[PiiEntity]:
-        """Arbitre les conflits entre les détections Regex, LLM et NER."""
-        return _arbitrate_entity_overlaps(
+        """Arbitrate overlapping detections across Regex, LLM, and NER."""
+        return arbitrate_entity_overlaps(
             regex_entities, llm_entities, ner_entities, self.regex_detector.name
         )
-
-
-def _check_suspicious_omission(
-    text: str, llm_entities: list[PiiEntity], ner_entities: list[PiiEntity]
-) -> tuple[bool, str | None]:
-    """Compare la sortie du LLM avec le NER et les heuristiques de civilité (INJ-1)."""
-    if not llm_entities and ner_entities:
-        return (
-            True,
-            f"Suspicion d'omission LLM : {len(ner_entities)} entité(s) détectée(s) par le NER local mais 0 par le LLM.",
-        )
-
-    civility_pattern = re.compile(
-        r"\b(M\.|Mme|Mlle|Monsieur|Madame|Docteur|Dr)\s+[A-ZÀ-ÖØ-ß][a-zà-öø-ÿ]+", re.UNICODE
-    )
-    matches = list(civility_pattern.finditer(text))
-    if matches and not llm_entities:
-        return (
-            True,
-            f"Suspicion d'omission LLM : {len(matches)} civilité(s) détectée(s) dans le texte mais aucune entité retournée par le LLM.",
-        )
-
-    return False, None
-
-
-def _arbitrate_entity_overlaps(
-    regex_entities: list[PiiEntity],
-    llm_entities: list[PiiEntity],
-    ner_entities: list[PiiEntity] | None,
-    regex_detector_name: str,
-) -> list[PiiEntity]:
-    """Arbitre les chevauchements : les identifiants directs Regex priment, sinon l'étendue la plus large."""
-    kept: list[PiiEntity] = list(regex_entities)
-
-    for candidate in [*llm_entities, *(ner_entities or [])]:
-        overlaps = [e for e in kept if candidate.overlaps(e)]
-        if not overlaps:
-            kept.append(candidate)
-        else:
-            has_direct_regex = any(
-                (e.pii_type.category() == PiiCategory.DIRECT or e.confidence >= 1.0)
-                and e.detector == regex_detector_name
-                for e in overlaps
-            )
-            if not has_direct_regex and all(
-                (candidate.end - candidate.start) > (e.end - e.start) for e in overlaps
-            ):
-                for o in overlaps:
-                    kept.remove(o)
-                kept.append(candidate)
-
-    return sorted(kept, key=lambda e: (e.start, e.end))

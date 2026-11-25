@@ -1,7 +1,7 @@
 [project]
 name = "anonymia-backend"
 version = "1.0.0"
-description = "API Backend FastAPI pour la détection et le caviardage souverain de PII (ENSAI 2A - Équipe 13)"
+description = "FastAPI backend API for sovereign PII detection and redaction (ENSAI 2A - Team 13)"
 authors = [
     { name = "Maxime Bounéa", email = "maxime.bounea@ensai.fr" },
     { name = "Elouan Dumas", email = "elouan.dumas@ensai.fr" },

@@ -221,3 +221,62 @@ def test_api_client_fallback_on_non_json_response():
 
         assert result["status_code"] == 502
         assert result["data"] == "<html>502 Bad Gateway</html>"
+
+
+def test_api_client_put_and_delete():
+    """put() and delete() forward requests with the expected HTTP method."""
+    client = APIClient("http://localhost:5000")
+    mock_response = MagicMock(status_code=200)
+    mock_response.json.return_value = {"updated": True}
+
+    with patch.object(client.session, "request", return_value=mock_response) as mock_req:
+        res_put = client.put("/admin/users/1", json={"role": "superviseur"})
+        res_del = client.delete("/admin/sessions/abc")
+
+    assert res_put == {"status_code": 200, "data": {"updated": True}}
+    assert res_del == {"status_code": 200, "data": {"updated": True}}
+    assert mock_req.call_args_list[0].kwargs["method"] == "PUT"
+    assert mock_req.call_args_list[1].kwargs["method"] == "DELETE"
+
+
+def test_api_client_post_stream_events_and_malformed_line():
+    """post_stream yields valid SSE JSON events and skips malformed lines."""
+    client = APIClient("http://localhost:5000")
+    mock_resp = MagicMock(status_code=200)
+    mock_resp.iter_lines.return_value = [
+        b'data: {"event": "step1_prefilter", "alerte_injection": false}',
+        b"data: {not-valid-json",
+        b'data: {"event": "complete", "data": {"doc_hash": "abc"}}',
+    ]
+    mock_resp.__enter__ = MagicMock(return_value=mock_resp)
+    mock_resp.__exit__ = MagicMock(return_value=False)
+
+    with patch.object(client.session, "post", return_value=mock_resp):
+        events = list(client.post_stream("/api/v1/sanitize/stream", json={"text": "hi"}))
+
+    assert len(events) == 2
+    assert events[0]["event"] == "step1_prefilter"
+    assert events[1]["event"] == "complete"
+
+
+def test_api_client_post_stream_http_and_network_errors():
+    """post_stream yields structured error events for HTTP errors, Timeout, and ConnectionError."""
+    client = APIClient("http://localhost:5000")
+
+    err_resp = MagicMock(status_code=400, text="Bad Request")
+    err_resp.json.return_value = {"detail": "Invalid input"}
+    err_resp.__enter__ = MagicMock(return_value=err_resp)
+    err_resp.__exit__ = MagicMock(return_value=False)
+    with patch.object(client.session, "post", return_value=err_resp):
+        events = list(client.post_stream("/api/v1/sanitize/stream", json={}))
+    assert events == [{"event": "error", "status_code": 400, "data": {"detail": "Invalid input"}}]
+
+    with patch.object(client.session, "post", side_effect=requests.exceptions.Timeout()):
+        assert list(client.post_stream("/api/v1/sanitize/stream")) == [
+            {"event": "error", "status_code": 0, "data": "Timeout"}
+        ]
+
+    with patch.object(client.session, "post", side_effect=requests.exceptions.ConnectionError()):
+        assert list(client.post_stream("/api/v1/sanitize/stream")) == [
+            {"event": "error", "status_code": 0, "data": "Connection error"}
+        ]

@@ -8,8 +8,8 @@
 
 | Directory / File | Role |
 | --- | --- |
-| `backend/` | Asynchronous FastAPI REST API, organized into decoupled layers |
-| `frontend/` | Multi-page Streamlit web application with Role-Based Access Control (RBAC) |
+| `backend/` | Asynchronous FastAPI REST API, organized into decoupled layers (own `backend/pyproject.toml`) |
+| `frontend/` | Multi-page Streamlit web application with Role-Based Access Control (RBAC) (own `frontend/pyproject.toml`) |
 | `benchmarks/` | Unified PII evaluation and benchmark module (REDACT & Instructor Corpus) |
 | `data/` | SQL scripts for creating and seeding the PostgreSQL database |
 | `doc/` | API documentation (`doc/api_documentation.md`), project tracking, UML diagrams, and reports |
@@ -45,8 +45,12 @@ The dependency flow is strictly unidirectional: `controller` → `service` → `
 Dependencies are managed using [uv](https://docs.astral.sh/uv/):
 
 ```bash
+# Full installation (includes spaCy NER model ~570 MB)
 uv sync --project backend --all-extras
 uv sync --project frontend --all-extras
+
+# Lightweight installation (omits the 570 MB spaCy NER model; Regex + LLM remain available)
+# uv sync --project backend --extra dev
 ```
 
 ## Configuration & Database
@@ -79,10 +83,10 @@ For system administrators operating directly on the server or in local developme
 uv run --project backend python scripts/manage_admin.py list
 
 # Create an emergency administrator account
-uv run --project backend python scripts/manage_admin.py create --email admin@ensai.fr --password "MonPass2026!" --prenom Admin --nom Secours
+uv run --project backend python scripts/manage_admin.py create --email admin@ensai.fr --password "MyPass2026!" --prenom Admin --nom Backup
 
 # Reset the password of an existing administrator account
-uv run --project backend python scripts/manage_admin.py reset-password --email admin@anonymia.ensai.fr --password "NouveauPass2026!"
+uv run --project backend python scripts/manage_admin.py reset-password --email admin@anonymia.ensai.fr --password "NewPass2026!"
 ```
 
 ## Running the Application
@@ -196,7 +200,7 @@ An automated, isolated, and reproducible system test verifies the complete clien
 - **1 Centralized Backend** (FastAPI / Uvicorn on dynamic port).
 - **2 Distinct Real Frontends** (Streamlit on separate dynamic ports: `PORT_ADMIN` and `PORT_USER`).
 - **Isolated SQLite Sandbox**: generated in an ephemeral temporary directory, leaving `data/anonymia.db` completely untouched.
-- **Dynamic Onboarding via Setup Wizard**: initializes the first administrator dynamically (`admin.systeme@entreprise.fr`) then creates the user account (`collaborateur.redaction@entreprise.fr`), ensuring zero hardcoded credentials.
+- **Dynamic Onboarding via Setup Wizard**: initializes the first administrator dynamically (`admin.system@company.org`) then creates the user account (`collaborator.redaction@company.org`), ensuring zero hardcoded credentials.
 - **5 Multi-Threaded Concurrent Phases**:
   1. Dynamic Setup Wizard onboarding & credential provisioning.
   2. Concurrent document redaction (User) & real-time audit log surveillance (Admin).

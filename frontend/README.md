@@ -24,10 +24,14 @@ The web interface will be accessible at [http://localhost:8501](http://localhost
 | `src/pages/1_Authentification.py` | Login, account creation, password change, and test demo profiles (RBAC) |
 | `src/pages/2_Caviardage.py` | Direct input or `.txt` upload, detection engine selection (Regex / Hybrid LLM / Direct LLM without PII), redaction strategy (Masking / Pseudonymization), prompt injection alerts, preview, and download |
 | `src/pages/3_Historique_Audit.py` | Traceability and audit log without raw text or PII (accessible to supervisors and administrators) |
-| `src/pages/4_Administration.py` | Account management (soft-delete `actif = false`), role permissions, and active sessions |
+| `src/pages/4_Administration.py` | Account management (soft-delete `actif = false`), role permissions, active sessions, and Dynamic Database Engine Manager |
 | `src/pages/5_Configuration.py` | Sovereign LLM provider setup (local Ollama or SSPCloud API) with latency measurement |
-| `src/utils/api_client.py` | Centralized HTTP client (header management, `X-Auth-Token` handling, and timeouts) |
+| `src/utils/admin_db_ui.py` | UI components for the Dynamic Database Engine Manager tab (inspection, hot-switching, reset) |
+| `src/utils/api_client.py` | Centralized HTTP client (header management, `X-Auth-Token` handling, SSE streaming, and timeouts) |
 | `src/utils/auth_guard.py` | Role-based access control (`check_authentication`), session state, and dynamic sidebar |
+| `src/utils/caviardage_results.py` | Visual before/after diff rendering, entity highlights, and redacted document export |
+| `src/utils/caviardage_stream_ui.py` | SSE streaming execution and live 4-step progress rendering for redaction |
+| `src/utils/caviardage_styles.py` | Detection method definitions and entity badge styling helpers |
 | `src/utils/log_init.py` | Dedicated rotating file logger per page |
 | `src/utils/env_variables.py` | Environment variable loader (`BACKEND_URL`, `BACKEND_TIMEOUT`) |
 

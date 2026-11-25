@@ -20,7 +20,7 @@ CHUNK_SIZE = 500
 
 
 def backup_sqlite_file() -> Path | None:
-    """Génère un instantané de sauvegarde horodaté de la base SQLite active."""
+    """Create a timestamped backup snapshot of the active SQLite database file."""
     if not DBConnection().is_sqlite:
         return None
 
@@ -37,8 +37,43 @@ def backup_sqlite_file() -> Path | None:
     return backup_file
 
 
+def _fetch_source_table(query: str) -> list[dict]:
+    """Fetch all rows from the active source database for a given SELECT query."""
+    with DBConnection().connection as conn_src:
+        with conn_src.cursor() as cur_src:
+            cur_src.execute(query)
+            return [dict(row) for row in cur_src.fetchall()]
+
+
+def _iter_source_audit_chunks(chunk_size: int = CHUNK_SIZE):
+    """Yield successive chunks of rows from the source ``audit_log`` table."""
+    offset = 0
+    while True:
+        with DBConnection().connection as conn_src:
+            with conn_src.cursor() as cur_src:
+                cur_src.execute(
+                    "SELECT * FROM audit_log ORDER BY id_audit LIMIT %(limit)s OFFSET %(offset)s",
+                    {"limit": chunk_size, "offset": offset},
+                )
+                chunk = [dict(row) for row in cur_src.fetchall()]
+        if not chunk:
+            break
+        yield chunk
+        offset += len(chunk)
+
+
+_SELECT_USERS_SQL = (
+    "SELECT id_utilisateur, email, mdp_hash, prenom, nom, role, organisation, "
+    "actif, date_creation, derniere_connexion FROM utilisateur ORDER BY id_utilisateur"
+)
+_SELECT_CONFIGS_SQL = (
+    "SELECT id_config, id_utilisateur, provider, base_url, model, timeout, "
+    "api_key_encrypted, date_modification FROM configuration_llm_utilisateur ORDER BY id_config"
+)
+
+
 def migrate_data_to_postgres(config) -> dict[str, int]:
-    """Copie par lots (streaming de 500 enregistrements) les tables de la base active vers PostgreSQL."""
+    """Stream-copy tables in 500-row batches from the active database to PostgreSQL."""
     schema = config.schema_name
     counts = {"utilisateur": 0, "configuration_llm_utilisateur": 0, "audit_log": 0}
 
@@ -63,13 +98,7 @@ def migrate_data_to_postgres(config) -> dict[str, int]:
             )
         conn_pg.commit()
 
-        with DBConnection().connection as conn_src:
-            with conn_src.cursor() as cur_src:
-                cur_src.execute(
-                    "SELECT id_utilisateur, email, mdp_hash, prenom, nom, role, organisation, actif, date_creation, derniere_connexion FROM utilisateur ORDER BY id_utilisateur"
-                )
-                users = cur_src.fetchall()
-
+        users = _fetch_source_table(_SELECT_USERS_SQL)
         if users:
             with conn_pg.cursor() as cur_pg:
                 for u in users:
@@ -78,7 +107,7 @@ def migrate_data_to_postgres(config) -> dict[str, int]:
                         INSERT INTO utilisateur (id_utilisateur, email, mdp_hash, prenom, nom, role, organisation, actif, date_creation, derniere_connexion)
                         VALUES (%(id_utilisateur)s, %(email)s, %(mdp_hash)s, %(prenom)s, %(nom)s, %(role)s, %(organisation)s, %(actif)s, %(date_creation)s, %(derniere_connexion)s)
                         """,
-                        dict(u),
+                        u,
                     )
                 cur_pg.execute(
                     "SELECT setval(pg_get_serial_sequence('utilisateur', 'id_utilisateur'), coalesce(max(id_utilisateur), 1)) FROM utilisateur;"
@@ -86,13 +115,7 @@ def migrate_data_to_postgres(config) -> dict[str, int]:
             conn_pg.commit()
             counts["utilisateur"] = len(users)
 
-        with DBConnection().connection as conn_src:
-            with conn_src.cursor() as cur_src:
-                cur_src.execute(
-                    "SELECT id_config, id_utilisateur, provider, base_url, model, timeout, api_key_encrypted, date_modification FROM configuration_llm_utilisateur ORDER BY id_config"
-                )
-                configs = cur_src.fetchall()
-
+        configs = _fetch_source_table(_SELECT_CONFIGS_SQL)
         if configs:
             with conn_pg.cursor() as cur_pg:
                 for c in configs:
@@ -101,7 +124,7 @@ def migrate_data_to_postgres(config) -> dict[str, int]:
                         INSERT INTO configuration_llm_utilisateur (id_config, id_utilisateur, provider, base_url, model, timeout, api_key_encrypted, date_modification)
                         VALUES (%(id_config)s, %(id_utilisateur)s, %(provider)s, %(base_url)s, %(model)s, %(timeout)s, %(api_key_encrypted)s, %(date_modification)s)
                         """,
-                        dict(c),
+                        c,
                     )
                 cur_pg.execute(
                     "SELECT setval(pg_get_serial_sequence('configuration_llm_utilisateur', 'id_config'), coalesce(max(id_config), 1)) FROM configuration_llm_utilisateur;"
@@ -109,17 +132,7 @@ def migrate_data_to_postgres(config) -> dict[str, int]:
             conn_pg.commit()
             counts["configuration_llm_utilisateur"] = len(configs)
 
-        offset = 0
-        while True:
-            with DBConnection().connection as conn_src:
-                with conn_src.cursor() as cur_src:
-                    cur_src.execute(
-                        f"SELECT * FROM audit_log ORDER BY id_audit LIMIT {CHUNK_SIZE} OFFSET {offset}"
-                    )
-                    chunk = cur_src.fetchall()
-            if not chunk:
-                break
-
+        for chunk in _iter_source_audit_chunks():
             with conn_pg.cursor() as cur_pg:
                 for row in chunk:
                     cur_pg.execute(
@@ -127,10 +140,9 @@ def migrate_data_to_postgres(config) -> dict[str, int]:
                         INSERT INTO audit_log (id_audit, date_traitement, id_utilisateur, email_utilisateur, organisation, doc_hash, nom_fichier, statut, nb_pii, types_pii, detecteurs, strategie, methode_detection, mode_degrade, latence_ms, verdict_juge)
                         VALUES (%(id_audit)s, %(date_traitement)s, %(id_utilisateur)s, %(email_utilisateur)s, %(organisation)s, %(doc_hash)s, %(nom_fichier)s, %(statut)s, %(nb_pii)s, %(types_pii)s, %(detecteurs)s, %(strategie)s, %(methode_detection)s, %(mode_degrade)s, %(latence_ms)s, %(verdict_juge)s)
                         """,
-                        dict(row),
+                        row,
                     )
             conn_pg.commit()
-            offset += len(chunk)
             counts["audit_log"] += len(chunk)
 
         # Resynchronise les séquences SERIAL après insertion explicite des IDs
@@ -151,7 +163,7 @@ def migrate_data_to_postgres(config) -> dict[str, int]:
 
 
 def migrate_data_to_sqlite(target_path: Path) -> dict[str, int]:
-    """Copie les données de la base active vers la base SQLite cible."""
+    """Copy tables from the active database into the target SQLite file."""
     counts = {"utilisateur": 0, "configuration_llm_utilisateur": 0, "audit_log": 0}
     init_sql = (DATA_DIR / "init_db.sql").read_text(encoding="utf-8")
     sqlite_init = _sqlite_compatible_sql(init_sql)
@@ -168,13 +180,7 @@ def migrate_data_to_sqlite(target_path: Path) -> dict[str, int]:
             conn_sqlite.execute("PRAGMA foreign_keys = ON")
             conn_sqlite.executescript(sqlite_init)
 
-        with DBConnection().connection as conn_src:
-            with conn_src.cursor() as cur_src:
-                cur_src.execute(
-                    "SELECT id_utilisateur, email, mdp_hash, prenom, nom, role, organisation, actif, date_creation, derniere_connexion FROM utilisateur ORDER BY id_utilisateur"
-                )
-                users = cur_src.fetchall()
-
+        users = _fetch_source_table(_SELECT_USERS_SQL)
         if users:
             with conn_sqlite:
                 for u in users:
@@ -183,17 +189,11 @@ def migrate_data_to_sqlite(target_path: Path) -> dict[str, int]:
                         INSERT INTO utilisateur (id_utilisateur, email, mdp_hash, prenom, nom, role, organisation, actif, date_creation, derniere_connexion)
                         VALUES (:id_utilisateur, :email, :mdp_hash, :prenom, :nom, :role, :organisation, :actif, :date_creation, :derniere_connexion)
                         """,
-                        dict(u),
+                        u,
                     )
             counts["utilisateur"] = len(users)
 
-        with DBConnection().connection as conn_src:
-            with conn_src.cursor() as cur_src:
-                cur_src.execute(
-                    "SELECT id_config, id_utilisateur, provider, base_url, model, timeout, api_key_encrypted, date_modification FROM configuration_llm_utilisateur ORDER BY id_config"
-                )
-                configs = cur_src.fetchall()
-
+        configs = _fetch_source_table(_SELECT_CONFIGS_SQL)
         if configs:
             with conn_sqlite:
                 for c in configs:
@@ -202,21 +202,11 @@ def migrate_data_to_sqlite(target_path: Path) -> dict[str, int]:
                         INSERT INTO configuration_llm_utilisateur (id_config, id_utilisateur, provider, base_url, model, timeout, api_key_encrypted, date_modification)
                         VALUES (:id_config, :id_utilisateur, :provider, :base_url, :model, :timeout, :api_key_encrypted, :date_modification)
                         """,
-                        dict(c),
+                        c,
                     )
             counts["configuration_llm_utilisateur"] = len(configs)
 
-        offset = 0
-        while True:
-            with DBConnection().connection as conn_src:
-                with conn_src.cursor() as cur_src:
-                    cur_src.execute(
-                        f"SELECT * FROM audit_log ORDER BY id_audit LIMIT {CHUNK_SIZE} OFFSET {offset}"
-                    )
-                    chunk = cur_src.fetchall()
-            if not chunk:
-                break
-
+        for chunk in _iter_source_audit_chunks():
             with conn_sqlite:
                 for row in chunk:
                     conn_sqlite.execute(
@@ -224,9 +214,8 @@ def migrate_data_to_sqlite(target_path: Path) -> dict[str, int]:
                         INSERT INTO audit_log (id_audit, date_traitement, id_utilisateur, email_utilisateur, organisation, doc_hash, nom_fichier, statut, nb_pii, types_pii, detecteurs, strategie, methode_detection, mode_degrade, latence_ms, verdict_juge)
                         VALUES (:id_audit, :date_traitement, :id_utilisateur, :email_utilisateur, :organisation, :doc_hash, :nom_fichier, :statut, :nb_pii, :types_pii, :detecteurs, :strategie, :methode_detection, :mode_degrade, :latence_ms, :verdict_juge)
                         """,
-                        dict(row),
+                        row,
                     )
-            offset += len(chunk)
             counts["audit_log"] += len(chunk)
 
         return counts

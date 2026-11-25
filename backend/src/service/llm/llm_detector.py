@@ -195,6 +195,7 @@ class LlmDetector(PiiDetector):
         Returns:
             Les entités, et le nombre de valeurs introuvables.
         """
+        # Deduplicate repeated claims across chunks by keeping the highest confidence per (type, value)
         best: dict[tuple[PiiType, str], float] = {}
         for claim in claims:
             key = (claim.pii_type, claim.value)
@@ -203,11 +204,13 @@ class LlmDetector(PiiDetector):
         entities: list[PiiEntity] = []
         not_found = 0
         for (pii_type, value), confidence in best.items():
+            # Anchor each quoted string across the entire document to catch repeated occurrences
             positions = self._locate(text, value)
             if not positions:
                 not_found += 1
                 continue
             for start, end, exact in positions:
+                # Penalize approximate matches (punctuation/spacing drift) relative to exact quotes
                 score = confidence if exact else confidence * APPROXIMATE_MATCH_FACTOR
                 entities.append(
                     PiiEntity(

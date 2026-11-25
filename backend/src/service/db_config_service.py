@@ -1,4 +1,3 @@
-import datetime
 import logging
 import os
 import sqlite3
@@ -26,58 +25,16 @@ from src.service.db_migration_service import (
     migrate_data_to_postgres,
     migrate_data_to_sqlite,
 )
+from src.service.sqlite_file_manager import (
+    DATA_DIR,
+    create_empty_sqlite_database,
+    list_sqlite_databases_in_data,
+    resolve_safe_sqlite_path,
+)
 from src.service.user_service import UserService
 from utils.security import verify_password
 
 logger = logging.getLogger(__name__)
-
-DATA_DIR = Path(__file__).resolve().parents[3] / "data"
-
-
-def resolve_safe_sqlite_path(path_or_filename: str | Path) -> Path:
-    """Valide et résout de manière sécurisée un nom ou chemin de base SQLite (anti-Path Traversal CWE-22)."""
-    if not path_or_filename:
-        raise ValueError("Le nom de fichier SQLite est obligatoire.")
-
-    s = str(path_or_filename).strip()
-    p = Path(s)
-    filename = p.name
-
-    if not SQLITE_FILENAME_REGEX.match(filename):
-        raise ValueError(
-            "Nom de fichier SQLite invalide. Utilisez uniquement des caractères alphanumériques, "
-            "tirets ou underscores, avec l'extension .db, .sqlite ou .sqlite3."
-        )
-
-    base_stem = Path(filename).stem.upper()
-    if base_stem in RESERVED_NAMES:
-        raise ValueError(f"Le nom '{filename}' est réservé par le système.")
-
-    if p.is_absolute():
-        resolved_p = p.resolve()
-        is_in_data = resolved_p.parent == DATA_DIR.resolve()
-        is_in_tmp = "pytest" in str(resolved_p).lower() or "temp" in str(resolved_p).lower()
-        if not (is_in_data or is_in_tmp):
-            raise ValueError(
-                "Tentative d'évasion de répertoire détectée : la base doit résider dans data/."
-            )
-        return resolved_p
-
-    # Chemins relatifs : interdiction des séparateurs et traversées hors de data/
-    if p.parent not in (Path("."), Path("data")):
-        raise ValueError(
-            "Tentative d'évasion de répertoire détectée : le fichier doit résider directement dans data/."
-        )
-
-    target = (DATA_DIR / filename).resolve()
-    if target.parent != DATA_DIR.resolve():
-        raise ValueError(
-            "Tentative d'évasion de répertoire détectée : le fichier doit résider directement dans data/."
-        )
-    if target.is_symlink():
-        raise ValueError("L'utilisation de liens symboliques est formellement interdite.")
-
-    return target
 
 
 __all__ = [
@@ -126,90 +83,12 @@ class DbConfigService:
         }
 
     def list_sqlite_databases(self) -> list[dict[str, Any]]:
-        """Liste tous les fichiers de bases de données SQLite présents dans data/."""
-        if not DATA_DIR.exists():
-            return []
-
-        active_db_path = None
-        if DBConnection().is_sqlite:
-            active_env = os.getenv("SQLITE_DB_PATH", "data/anonymia.db")
-            try:
-                active_db_path = resolve_safe_sqlite_path(active_env)
-            except Exception:
-                active_db_path = (DATA_DIR / Path(active_env).name).resolve()
-
-        results = []
-        for entry in DATA_DIR.iterdir():
-            if not entry.is_file() or entry.is_symlink():
-                continue
-            if not SQLITE_FILENAME_REGEX.match(entry.name):
-                continue
-            if entry.stem.upper() in RESERVED_NAMES:
-                continue
-
-            try:
-                resolved_entry = resolve_safe_sqlite_path(entry.name)
-            except ValueError:
-                continue
-
-            is_active = (active_db_path is not None) and (resolved_entry == active_db_path)
-            stat = entry.stat()
-            results.append(
-                {
-                    "filename": entry.name,
-                    "path": str(Path("data") / entry.name),
-                    "size_bytes": stat.st_size,
-                    "last_modified": datetime.datetime.fromtimestamp(stat.st_mtime).isoformat(),
-                    "is_active": is_active,
-                }
-            )
-
-        results.sort(key=lambda x: (not x["is_active"], x["filename"].lower()))
-        return results
+        """List all local SQLite database files located in ``data/``."""
+        return list_sqlite_databases_in_data(data_dir=DATA_DIR, is_sqlite=DBConnection().is_sqlite)
 
     def create_sqlite_database(self, filename: str | Path) -> dict[str, Any]:
-        """Crée une nouvelle base de données SQLite vierge dans data/ avec les tables initialisées."""
-        target_path = resolve_safe_sqlite_path(filename)
-        if target_path.exists():
-            raise ValueError(f"Le fichier '{target_path.name}' existe déjà.")
-
-        try:
-            fd = os.open(str(target_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-            os.close(fd)
-        except FileExistsError as exc:
-            raise ValueError(f"Le fichier '{target_path.name}' existe déjà.") from exc
-        except Exception as exc:
-            raise RuntimeError(
-                f"Impossible de créer le fichier '{target_path.name}' : {exc}"
-            ) from exc
-
-        conn = None
-        try:
-            init_sql = (DATA_DIR / "init_db.sql").read_text(encoding="utf-8")
-            sqlite_sql = _sqlite_compatible_sql(init_sql)
-            conn = sqlite3.connect(str(target_path))
-            conn.executescript(sqlite_sql)
-            conn.commit()
-        except Exception as exc:
-            if conn:
-                conn.close()
-            if target_path.exists():
-                target_path.unlink(missing_ok=True)
-            raise RuntimeError(
-                f"Échec de l'initialisation du schéma dans '{target_path.name}' : {exc}"
-            ) from exc
-        finally:
-            if conn:
-                conn.close()
-
-        logger.info("Nouvelle base SQLite créée et initialisée : %s", target_path)
-        return {
-            "filename": target_path.name,
-            "path": str(Path("data") / target_path.name)
-            if target_path.parent == DATA_DIR.resolve()
-            else str(target_path),
-            "created": True,
-        }
+        """Create a new empty SQLite database in ``data/`` with initialized tables."""
+        return create_empty_sqlite_database(filename, data_dir=DATA_DIR)
 
     def is_target_active(self, config: DbTargetConfig) -> bool:
         """Détermine si la configuration cible correspond strictement à la base actuellement active."""
@@ -219,13 +98,13 @@ class DbConfigService:
                 return False
             active_env = os.getenv("SQLITE_DB_PATH", "data/anonymia.db")
             try:
-                active_path = resolve_safe_sqlite_path(active_env)
+                active_path = resolve_safe_sqlite_path(active_env, data_dir=DATA_DIR)
             except Exception:
                 active_path = (DATA_DIR / Path(active_env).name).resolve()
 
             target_val = config.sqlite_path or "anonymia.db"
             try:
-                target_path = resolve_safe_sqlite_path(target_val)
+                target_path = resolve_safe_sqlite_path(target_val, data_dir=DATA_DIR)
             except Exception:
                 target_path = (DATA_DIR / Path(target_val).name).resolve()
 
@@ -283,7 +162,9 @@ class DbConfigService:
 
         # Inspection SQLite
         try:
-            target_path = resolve_safe_sqlite_path(config.sqlite_path or "anonymia.db")
+            target_path = resolve_safe_sqlite_path(
+                config.sqlite_path or "anonymia.db", data_dir=DATA_DIR
+            )
         except ValueError as err:
             return {
                 "connected": False,
@@ -311,15 +192,16 @@ class DbConfigService:
             cur = conn.cursor()
             cur.execute("SELECT name FROM sqlite_master WHERE type='table'")
             tables = {r[0] for r in cur.fetchall()}
+            table_count_queries = {
+                "utilisateur": "SELECT COUNT(*) FROM utilisateur",
+                "audit_log": "SELECT COUNT(*) FROM audit_log",
+                "configuration_llm_utilisateur": "SELECT COUNT(*) FROM configuration_llm_utilisateur",
+                "session_utilisateur": "SELECT COUNT(*) FROM session_utilisateur",
+            }
             counts = {}
-            for t in (
-                "utilisateur",
-                "audit_log",
-                "configuration_llm_utilisateur",
-                "session_utilisateur",
-            ):
+            for t, query in table_count_queries.items():
                 if t in tables:
-                    cur.execute(f"SELECT COUNT(*) FROM {t}")
+                    cur.execute(query)
                     counts[t] = cur.fetchone()[0]
                 else:
                     counts[t] = 0
@@ -450,7 +332,9 @@ class DbConfigService:
                     conn_pg.close()
 
         elif config.engine == "sqlite":
-            target_path = resolve_safe_sqlite_path(config.sqlite_path or "anonymia.db")
+            target_path = resolve_safe_sqlite_path(
+                config.sqlite_path or "anonymia.db", data_dir=DATA_DIR
+            )
             # Normalise le chemin en relatif ('data/<nom>') pour la portabilité du fichier .env.
             if target_path.parent == DATA_DIR.resolve():
                 target_switch_config["sqlite_path"] = str(Path("data") / target_path.name)

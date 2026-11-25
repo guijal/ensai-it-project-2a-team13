@@ -1,7 +1,7 @@
 [project]
 name = "anonymia-frontend"
 version = "1.0.0"
-description = "Interface utilisateur Streamlit pour le caviardage souverain de PII (ENSAI 2A - Équipe 13)"
+description = "Streamlit user interface for sovereign PII redaction (ENSAI 2A - Team 13)"
 authors = [
     { name = "Maxime Bounéa", email = "maxime.bounea@ensai.fr" },
     { name = "Elouan Dumas", email = "elouan.dumas@ensai.fr" },

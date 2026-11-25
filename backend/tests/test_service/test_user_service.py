@@ -175,3 +175,48 @@ def test_er3_6_legacy_sha256_hash_rejected_by_default():
     # 2. Si temporairement réactivé par variable d'environnement, accepté
     with patch.object(sec, "ALLOW_LEGACY_PASSWORDS", True):
         assert sec.verify_password("oldpassword123", legacy_hash)
+
+
+def test_user_service_list_and_toggle_status():
+    """list_all_users and update_user_status delegate cleanly to UserDao."""
+    mock_dao = MagicMock()
+    mock_dao.list_all.return_value = [
+        User(id_utilisateur=1, email="a@ensai.fr", mdp_hash="h", role="utilisateur")
+    ]
+    mock_dao.update_actif.return_value = True
+
+    service = UserService(user_dao=mock_dao)
+    users = service.list_all_users()
+    assert len(users) == 1
+    assert users[0].email == "a@ensai.fr"
+    assert service.update_user_status(1, False) is True
+    mock_dao.update_actif.assert_called_once_with(1, False)
+
+
+def test_user_service_authenticate_failures():
+    """authenticate returns None for unknown email, inactive user, or wrong password."""
+    from src.utils.security import hash_password
+
+    mock_dao = MagicMock()
+    mock_session_dao = MagicMock()
+    service = UserService(user_dao=mock_dao, session_dao=mock_session_dao)
+
+    mock_dao.get_by_email.return_value = None
+    assert service.authenticate("nobody@ensai.fr", "pass") is None
+
+    mock_dao.get_by_email.return_value = User(
+        id_utilisateur=2,
+        email="off@ensai.fr",
+        mdp_hash=hash_password("Secret123!"),
+        actif=False,
+    )
+    assert service.authenticate("off@ensai.fr", "Secret123!") is None
+
+    mock_dao.get_by_email.return_value = User(
+        id_utilisateur=3,
+        email="on@ensai.fr",
+        mdp_hash=hash_password("Secret123!"),
+        actif=True,
+    )
+    assert service.authenticate("on@ensai.fr", "WrongPass!") is None
+    assert service.authenticate("on@ensai.fr", "Secret123!") is not None
