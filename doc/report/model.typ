@@ -18,9 +18,9 @@
   align(horizon + center)[
     #image(logo_path, width: 65%)
     #v(3em)
-    #line(start: (0cm, 0cm), end: (17cm, 0%), stroke: (thickness: 2pt))
+    #line(start: (0cm, 0cm), end: (100%, 0%), stroke: (thickness: 2pt))
     #text(size: 24pt, weight: "bold", title)\
-    #line(start: (0cm, 0cm), end: (17cm, 0%), stroke: (thickness: 2pt))
+    #line(start: (0cm, 0cm), end: (100%, 0%), stroke: (thickness: 2pt))
     #v(1em)
     #text(size: 14pt, team)\
     #v(0.4em)
@@ -64,29 +64,30 @@
     tutor: tutor, project: project, logo_path: logo_path
   )
 
-  // Table of contents
+  // Table des matières (pleine page 2, sans table des figures)
   pagebreak()
-  set page(fill: none, margin: (x: 1.5cm, top: 2.0cm, bottom: 2.0cm))
+  set page(fill: none, margin: (x: 1.6cm, top: 2.0cm, bottom: 2.0cm))
   {
     show outline.entry.where(level: 1): it => {
-      v(0.6em, weak: true)
+      v(0.95em, weak: true)
       strong(it)
     }
     show outline.entry.where(level: 2): it => {
-      v(0.12em, weak: true)
+      v(0.42em, weak: true)
       it
     }
-    set text(size: 8.5pt)
-    set par(leading: 0.35em)
+    set text(size: 10pt)
+    set par(leading: 0.65em)
     outline(indent: 1.2em, depth: 2, title: [Table des matières])
-    v(1.2em)
-    outline(title: [Table des figures], target: figure.where(kind: "quarto-float-fig"))
   }
 
   // Page numbering begins after the table of contents
   pagebreak()
   counter(page).update(1)
-  set page(footer: context { set align(center); counter(page).display() })
+  set page(
+    margin: (x: 2.54cm, y: 2.54cm),
+    footer: context { set align(center); counter(page).display() }
+  )
 
   body
 }
