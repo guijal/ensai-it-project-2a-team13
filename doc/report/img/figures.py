@@ -11,7 +11,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
-from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, Polygon, Rectangle  # noqa: E402
+from matplotlib.patches import Circle, Ellipse, FancyArrowPatch, FancyBboxPatch, Polygon, Rectangle  # noqa: E402
 
 plt.rcParams.update({"font.family": "Arial", "font.size": 7.5, "svg.fonttype": "path"})
 CM = 1 / 2.54
@@ -231,7 +231,7 @@ def architecture():
 # 2. Diagramme de séquence du caviardage
 # ---------------------------------------------------------------------------------------------
 def sequence():
-    W, H = 17.0, 11.5
+    W, H = 17.0, 8.35
     fig, ax = new_fig(W, H)
     parts = [("Agent", 0.75), ("Frontend\n(Caviardage)", 2.8), ("redaction_\ncontroller", 4.95),
              ("Injection\nPrefilter", 7.0), ("Detection\nService", 9.05), ("Détecteurs\n(3 en parallèle)", 11.15),
@@ -239,52 +239,52 @@ def sequence():
     top = H - 0.1
     for name, x in parts:
         w = 1.9
-        box(ax, x - w / 2, top - 0.85, w, 0.85, fill=BLUE, edge=LINE)
-        text(ax, x, top - 0.425, name, weight="bold", size=6.8)
+        box(ax, x - w / 2, top - 0.76, w, 0.76, fill=BLUE, edge=LINE)
+        text(ax, x, top - 0.38, name, weight="bold", size=6.8)
         check("seq", name, 6.8, "bold", w - 0.1)
-        ax.plot([x, x], [0.1, top - 0.85], color="#9aa5b1", lw=0.7, ls=(0, (3, 2)))
+        ax.plot([x, x], [0.08, top - 0.76], color="#9aa5b1", lw=0.7, ls=(0, (3, 2)))
     a, f, c, p, d, det, r, au = [x for _, x in parts]
 
     def msg(y, x1, x2, s, ret=False):
         arrow(ax, [(x1, y), (x2, y)], ls=(0, (3, 2)) if ret else "-")
-        text(ax, min(x1, x2) + 0.12, y + 0.17, s, size=6.8, ha="left")
+        text(ax, min(x1, x2) + 0.12, y + 0.15, s, size=6.8, ha="left")
 
     def self_msg(y, x, s, w=0.4, side="right"):
         sgn = 1 if side == "right" else -1
-        ax.plot([x, x + sgn * w, x + sgn * w], [y, y, y - 0.3], color=LINE, lw=0.8)
-        arrow(ax, [(x + sgn * w, y - 0.3), (x, y - 0.3)])
-        text(ax, x + sgn * (w + 0.1), y - 0.15, s, ha="left" if side == "right" else "right", size=6.8)
+        ax.plot([x, x + sgn * w, x + sgn * w], [y, y, y - 0.26], color=LINE, lw=0.8)
+        arrow(ax, [(x + sgn * w, y - 0.26), (x, y - 0.26)])
+        text(ax, x + sgn * (w + 0.1), y - 0.13, s, ha="left" if side == "right" else "right", size=6.8)
 
-    y = top - 1.35
+    y = top - 1.15
     msg(y, a, f, "texte, méthode, stratégie")
-    y -= 0.55
+    y -= 0.49
     msg(y, f, c, "POST /api/v1/sanitize (en-tête X-Auth-Token)")
-    y -= 0.35
+    y -= 0.32
     self_msg(y, c, "require_authenticated_user")
-    y -= 0.75
+    y -= 0.66
     msg(y, c, p, "matched_rules(texte)")
-    y -= 0.5
+    y -= 0.45
     msg(y, p, c, "règles déclenchées (alerte_injection, sans blocage HTTP)", ret=True)
 
-    y -= 0.45
+    y -= 0.42
     msg(y, c, d, "detect_async(texte, méthode, user_id), borné par asyncio.wait_for")
-    y -= 0.55
+    y -= 0.49
     msg(y, d, det, "asyncio.gather(3 × to_thread + LlmJudge FO3)")
-    y -= 0.5
+    y -= 0.45
     msg(y, det, d, "listes de PiiEntity (et avertissement LLM si alerte)", ret=True)
-    y -= 0.35
+    y -= 0.32
     self_msg(y, d, "fusion, contrôle d'omission, mode dégradé", side="left")
-    y -= 0.8
+    y -= 0.68
     msg(y, d, c, "DetectionOutcome", ret=True)
-    y -= 0.55
+    y -= 0.49
     msg(y, c, r, "redact(doc, entités, « masking »), puis « pseudonymization »")
-    y -= 0.5
+    y -= 0.45
     msg(y, r, c, "2 × RedactionResult", ret=True)
-    y -= 0.55
+    y -= 0.49
     msg(y, c, au, "record(empreinte SHA-256, nombre et types de PII, détecteurs, latence)")
-    y -= 0.55
+    y -= 0.49
     msg(y, c, f, "HTTP 200 : textes caviardés, entités, mode_degrade", ret=True)
-    y -= 0.55
+    y -= 0.49
     msg(y, f, a, "aperçu, bascule balises / pseudonymes, export", ret=True)
     save(fig, "sequence_caviardage")
 
@@ -459,7 +459,7 @@ def llm_pipeline():
 # 6. Schéma relationnel
 # ---------------------------------------------------------------------------------------------
 def schema_bdd():
-    W, H = 17.0, 7.3
+    W, H = 17.0, 7.75
     fig, ax = new_fig(W, H)
 
     def table(x, top, w, name, cols):
@@ -475,11 +475,11 @@ def schema_bdd():
     c = table(11.9, H - 0.1, 5.0, "configuration_llm_utilisateur",
               ["PK  id_config : SERIAL", "FK  id_utilisateur UNIQUE", "provider, base_url, model",
                "timeout : FLOAT (1 à 180 s)", "api_key_encrypted : TEXT", "date_modification : TIMESTAMP"])
-    a = table(5.2, u["bottom"] - 0.8, 6.6, "audit_log",
+    a = table(5.2, u["bottom"] - 0.75, 6.6, "audit_log",
               ["PK  id_audit : SERIAL", "FK  id_utilisateur (peut être NULL)",
-               "date_traitement, email_utilisateur, organisation", "doc_hash : VARCHAR(64), empreinte SHA-256",
+               "date_traitement, email_utilisateur, organisation", "doc_hash : VARCHAR(64), nom_fichier",
                "statut, nb_pii, types_pii, detecteurs", "strategie, methode_detection",
-               "mode_degrade, latence_ms"])
+               "mode_degrade, latence_ms, verdict_juge"])
     yv = H - 1.6
     ax.plot([s["right"], u["left"]], [yv, yv], color=LINE, lw=0.8)
     text(ax, s["right"] + 0.08, yv + 0.17, "0..*", ha="left", size=6.8, style="italic")
@@ -493,8 +493,8 @@ def schema_bdd():
     text(ax, xa - 0.12, a["top"] + 0.2, "0..*", ha="right", size=6.8, style="italic")
     note = ("Aucune table ne contient le texte\nd'un document ni une donnée\ndétectée : le journal ne garde que\n"
             "l'empreinte SHA-256 et des compteurs.")
-    box(ax, 12.3, a["bottom"], 4.6, 1.75, fill="#fffbe6", edge="#d6c26e", rounded=False)
-    text(ax, 14.6, a["bottom"] + 0.875, note, size=6.8, style="italic")
+    box(ax, 12.3, a["bottom"], 4.6, 1.85, fill="#fffbe6", edge="#d6c26e", rounded=False)
+    text(ax, 14.6, a["bottom"] + 0.925, note, size=6.8, style="italic")
     check("note bdd", note, 6.8, "normal", 4.4)
     save(fig, "schema_bdd")
 
@@ -557,63 +557,237 @@ def pyramide_tests():
 
 def ihm_apercu():
     """Schéma fonctionnel de l'interface web Streamlit (5 pages, vue Caviardage & Admin)."""
-    W, H = 17.0, 6.2
+    W, H = 17.0, 6.8
     fig, ax = new_fig(W, H)
 
     # Fenêtre gauche : Page 2_Caviardage.py
-    box(ax, 0.1, 0.2, 10.6, 5.8, fill="white", edge=LINE, lw=0.9, rounded=True)
-    box(ax, 0.1, 5.45, 10.6, 0.55, fill=BLUE, edge=LINE, lw=0.8, rounded=False)
-    text(ax, 5.4, 5.72, "Interface Streamlit — Page Caviardage bimodal (2_Caviardage.py)", weight="bold", size=7.8)
+    box(ax, 0.1, 0.2, 10.6, 6.4, fill="white", edge=LINE, lw=0.9, rounded=True)
+    box(ax, 0.1, 6.0, 10.6, 0.6, fill=BLUE, edge=LINE, lw=0.8, rounded=False)
+    text(ax, 5.4, 6.3, "Interface Streamlit — Page Caviardage bimodal (2_Caviardage.py)", weight="bold", size=8.1)
 
     # Sidebar
-    box(ax, 0.25, 0.35, 2.55, 4.95, fill=GREY, edge=LINE, lw=0.6)
-    text(ax, 1.52, 5.0, "Navigation RBAC", weight="bold", size=7.2)
+    box(ax, 0.25, 0.35, 2.55, 5.5, fill=GREY, edge=LINE, lw=0.6)
+    text(ax, 1.52, 5.55, "Navigation RBAC", weight="bold", size=7.5)
     pages = ["1. Authentification", "2. Caviardage (actif)", "3. Historique Audit", "4. Administration", "5. Configuration IA"]
     for i, p in enumerate(pages):
         fc = BLUE if i == 1 else "white"
-        box(ax, 0.38, 4.35 - i * 0.62, 2.28, 0.48, fill=fc, edge=LINE, lw=0.5)
-        text(ax, 1.52, 4.59 - i * 0.62, p, size=6.5, weight="bold" if i == 1 else "normal")
-    text(ax, 1.52, 1.15, "AuthGuard :", weight="bold", size=6.6)
-    text(ax, 1.52, 0.78, "Vérifie rôle & session\navant affichage", size=6.2, style="italic")
+        box(ax, 0.36, 4.82 - i * 0.68, 2.32, 0.52, fill=fc, edge=LINE, lw=0.5)
+        text(ax, 1.52, 5.08 - i * 0.68, p, size=6.9, weight="bold" if i == 1 else "normal")
+    text(ax, 1.52, 1.32, "AuthGuard :", weight="bold", size=7.0)
+    text(ax, 1.52, 0.85, "Vérifie rôle & session\navant affichage", size=6.6, style="italic")
 
     # Zone principale Caviardage
-    box(ax, 3.0, 4.55, 7.5, 0.75, fill=ORANGE, edge=LINE, lw=0.6)
-    text(ax, 6.75, 4.92, "Contrôles : Méthode (Hybride / LLM / NER / Regex / Direct)\n+ Upload .txt ou saisie + Bouton « Caviarder » (streaming NDJSON)", size=6.6)
+    box(ax, 3.0, 5.0, 7.5, 0.85, fill=ORANGE, edge=LINE, lw=0.6)
+    text(ax, 6.75, 5.42, "Contrôles : Méthode (Hybride / LLM / NER / Regex / Direct)\n+ Upload .txt ou saisie + Bouton « Caviarder » (streaming NDJSON)", size=7.0)
 
-    box(ax, 3.0, 3.75, 7.5, 0.65, fill=RED, edge=LINE, lw=0.6)
-    text(ax, 6.75, 4.07, "Bandeau sécurité : Préfiltre / Juge LLM (FO3) / Mode dégradé", size=6.6, weight="bold")
+    box(ax, 3.0, 4.12, 7.5, 0.72, fill=RED, edge=LINE, lw=0.6)
+    text(ax, 6.75, 4.48, "Bandeau sécurité : Préfiltre / Juge LLM (FO3) / Mode dégradé", size=7.0, weight="bold")
 
     # Colonnes Avant / Après
-    box(ax, 3.0, 1.15, 3.6, 2.45, fill=GREY, edge=LINE, lw=0.6)
-    text(ax, 4.8, 3.35, "Texte source", weight="bold", size=7.0)
-    text(ax, 4.8, 2.25, "« Mme Claire Leroy,\n06 12 34 56 78,\nhabite à Rennes... »", size=6.5)
+    box(ax, 3.0, 1.25, 3.6, 2.7, fill=GREY, edge=LINE, lw=0.6)
+    text(ax, 4.8, 3.66, "Texte source", weight="bold", size=7.4)
+    text(ax, 4.8, 2.45, "« Mme Claire Leroy,\n06 12 34 56 78,\nhabite à Rennes... »", size=6.9)
 
-    box(ax, 6.9, 1.15, 3.6, 2.45, fill=GREEN, edge=LINE, lw=0.6)
-    text(ax, 8.7, 3.35, "Résultat bimodal", weight="bold", size=7.0)
-    text(ax, 8.7, 2.75, "Radio : [Masqué | Pseudo]", size=6.3, style="italic")
-    text(ax, 8.7, 1.95, "« Mme [PRENOM_1] [NOM_1],\n[TELEPHONE_1]... »\n(bascule instantanée)", size=6.4)
+    box(ax, 6.9, 1.25, 3.6, 2.7, fill=GREEN, edge=LINE, lw=0.6)
+    text(ax, 8.7, 3.66, "Résultat bimodal", weight="bold", size=7.4)
+    text(ax, 8.7, 3.02, "Radio : [Masqué | Pseudo]", size=6.7, style="italic")
+    text(ax, 8.7, 2.12, "« Mme [PRENOM_1] [NOM_1],\n[TELEPHONE_1]... »\n(bascule instantanée)", size=6.8)
 
-    box(ax, 3.0, 0.35, 7.5, 0.65, fill=BLUE, edge=LINE, lw=0.6)
-    text(ax, 6.75, 0.67, "Export direct (.txt) + Empreinte SHA-256 + Compteur de PII détectées", size=6.6)
+    box(ax, 3.0, 0.35, 7.5, 0.72, fill=BLUE, edge=LINE, lw=0.6)
+    text(ax, 6.75, 0.71, "Export direct (.txt) + Empreinte SHA-256 + Compteur de PII détectées", size=7.0)
 
     # Fenêtre droite : Page 4_Administration.py & 3_Historique_Audit.py
-    box(ax, 11.1, 0.2, 5.8, 5.8, fill="white", edge=LINE, lw=0.9, rounded=True)
-    box(ax, 11.1, 5.45, 5.8, 0.55, fill=ORANGE, edge=LINE, lw=0.8, rounded=False)
-    text(ax, 14.0, 5.72, "Console Admin & Audit (RBAC)", weight="bold", size=7.6)
+    box(ax, 11.1, 0.2, 5.8, 6.4, fill="white", edge=LINE, lw=0.9, rounded=True)
+    box(ax, 11.1, 6.0, 5.8, 0.6, fill=ORANGE, edge=LINE, lw=0.8, rounded=False)
+    text(ax, 14.0, 6.3, "Console Admin & Audit (RBAC)", weight="bold", size=7.9)
 
-    box(ax, 11.3, 4.0, 5.4, 1.3, fill=GREY, edge=LINE, lw=0.6)
-    text(ax, 14.0, 5.02, "Gestionnaire dynamique BDD", weight="bold", size=7.0)
-    text(ax, 14.0, 4.45, "Bascule à chaud SQLite <-> PostgreSQL\nModes : Preserve / Clone / Clean Slate\nInspection pré-vol & anti-lockout", size=6.4)
+    box(ax, 11.3, 4.4, 5.4, 1.45, fill=GREY, edge=LINE, lw=0.6)
+    text(ax, 14.0, 5.54, "Gestionnaire dynamique BDD", weight="bold", size=7.4)
+    text(ax, 14.0, 4.92, "Bascule à chaud SQLite <-> PostgreSQL\nModes : Preserve / Clone / Clean Slate\nInspection pré-vol & anti-lockout", size=6.8)
 
-    box(ax, 11.3, 2.3, 5.4, 1.5, fill=GREEN, edge=LINE, lw=0.6)
-    text(ax, 14.0, 3.52, "Gestion des comptes & Modèle IA", weight="bold", size=7.0)
-    text(ax, 14.0, 2.9, "Création, rôles, désactivation\nPropagation du LLM d'organisation\nSetup Wizard au 1er lancement", size=6.4)
+    box(ax, 11.3, 2.55, 5.4, 1.65, fill=GREEN, edge=LINE, lw=0.6)
+    text(ax, 14.0, 3.9, "Gestion des comptes & Modèle IA", weight="bold", size=7.4)
+    text(ax, 14.0, 3.22, "Création, rôles, désactivation\nPropagation du LLM d'organisation\nSetup Wizard au 1er lancement", size=6.8)
 
-    box(ax, 11.3, 0.35, 5.4, 1.75, fill=BLUE, edge=LINE, lw=0.6)
-    text(ax, 14.0, 1.82, "Historique d'audit (Superviseur+)", weight="bold", size=7.0)
-    text(ax, 14.0, 1.05, "Tableau filtrable paginé :\nDate, agent, empreinte SHA-256,\ntypes PII, latence, verdict Juge\n(aucun texte brut ni PII stocké)", size=6.3)
+    box(ax, 11.3, 0.35, 5.4, 2.0, fill=BLUE, edge=LINE, lw=0.6)
+    text(ax, 14.0, 2.02, "Historique d'audit (Superviseur+)", weight="bold", size=7.4)
+    text(ax, 14.0, 1.15, "Tableau filtrable paginé :\nDate, agent, empreinte SHA-256,\ntypes PII, latence, verdict Juge\n(aucun texte brut ni PII stocké)", size=6.7)
 
     save(fig, "ihm_apercu")
+
+
+def use_case():
+    """Diagramme de cas d'utilisation UML actualisé d'Anonymia (acteurs RBAC et système)."""
+    W, H = 17.0, 9.4
+    fig, ax = new_fig(W, H)
+
+    def actor(cx, cy, name, sub=None):
+        """Dessine un acteur UML (bonhomme) centré en (cx, cy)."""
+        r = 0.14
+        head_y = cy + 0.34
+        ax.add_patch(Circle((cx, head_y), r, fc="white", ec=LINE, lw=0.9))
+        # tronc, bras, jambes
+        ax.plot([cx, cx], [head_y - r, cy - 0.04], color=LINE, lw=0.9)
+        ax.plot([cx - 0.20, cx + 0.20], [cy + 0.10, cy + 0.10], color=LINE, lw=0.9)
+        ax.plot([cx, cx - 0.16], [cy - 0.04, cy - 0.28], color=LINE, lw=0.9)
+        ax.plot([cx, cx + 0.16], [cy - 0.04, cy - 0.28], color=LINE, lw=0.9)
+        text(ax, cx, cy - 0.44, name, weight="bold", size=7.0)
+        if sub:
+            text(ax, cx, cy - 0.72, sub, size=6.0, style="italic")
+        return {"cx": cx, "cy": cy, "top": head_y + r, "bottom": cy - (0.84 if sub else 0.56),
+                "left": cx - 0.24, "right": cx + 0.24}
+
+    def uc(cx, cy, w, h, label, fill=BLUE, size=6.6):
+        ax.add_patch(Ellipse((cx, cy), w, h, fc=fill, ec=LINE, lw=0.8))
+        text(ax, cx, cy, label, size=size)
+        # Marge elliptique : un texte multi-ligne occupe ~80% de la largeur max
+        check(f"uc:{label}", label, size, "normal", w * 0.80)
+        return {"cx": cx, "cy": cy, "w": w, "h": h,
+                "left": cx - w / 2, "right": cx + w / 2, "top": cy + h / 2, "bottom": cy - h / 2}
+
+    # Périmètre du système
+    box(ax, 2.75, 0.15, 11.7, 9.1, fill="#fafbfd", edge=BLUE_D, lw=1.0, rounded=False)
+    text(ax, 8.6, 9.00, "Système Anonymia", weight="bold", size=8.2, color=BLUE_D)
+
+    # Acteurs à gauche (hiérarchie RBAC)
+    a_vis = actor(1.15, 8.00, "Visiteur")
+    a_usr = actor(1.15, 5.45, "Utilisateur")
+    a_sup = actor(1.15, 2.85, "Superviseur")
+    a_adm = actor(1.15, 0.95, "Administrateur")
+
+    # Héritage UML entre rôles cumulés (flèches creuses vers le haut)
+    arrow(ax, [(a_sup["cx"], a_sup["top"] + 0.06), (a_usr["cx"], a_usr["bottom"] - 0.04)], hollow=True)
+    arrow(ax, [(a_adm["cx"], a_adm["top"] + 0.06), (a_sup["cx"], a_sup["bottom"] - 0.04)], hollow=True)
+
+    # Acteur secondaire à droite
+    a_llm = actor(15.75, 4.95, "Serveur LLM", "Ollama / SSP Cloud")
+
+    # Cas d'usage — Zone Visiteur
+    u_reg = uc(5.25, 8.40, 2.4, 0.50, "S'inscrire", fill=GREY)
+    u_log = uc(5.25, 7.62, 2.5, 0.50, "Se connecter", fill=GREY)
+    u_wiz = uc(11.35, 8.01, 4.5, 0.58, "Initialiser 1er admin\n(Setup Wizard)", fill=ORANGE)
+
+    # Cas d'usage — Zone Utilisateur
+    u_sub = uc(5.25, 6.60, 4.2, 0.58, "Soumettre un document\n(texte brut ou .txt)", fill=BLUE)
+    u_prv = uc(5.25, 5.72, 4.2, 0.58, "Prévisualiser & basculer\n(Masqué / Pseudonymes)", fill=BLUE)
+    u_exp = uc(5.25, 4.86, 3.8, 0.54, "Exporter le texte caviardé", fill=BLUE)
+    u_llm = uc(5.25, 4.04, 4.2, 0.56, "Configurer son LLM\n& tester la connexion", fill=BLUE)
+    u_pwd = uc(5.25, 3.26, 4.1, 0.52, "Modifier mot de passe\n/ Se déconnecter", fill=GREY)
+
+    u_met = uc(11.35, 6.60, 4.7, 0.62, "Choisir méthode (Hybride,\nLLM, NER, Regex, Direct)", fill=BLUE)
+    u_ctx = uc(11.35, 5.72, 4.2, 0.56, "Déclarer le contexte\n(taille de population)", fill=BLUE)
+    u_deg = uc(11.35, 4.86, 4.4, 0.56, "Confirmer l'export\nen mode dégradé", fill=ORANGE)
+
+    # Cas d'usage — Zone Superviseur
+    u_aud = uc(5.25, 2.38, 4.2, 0.56, "Consulter le registre\nd'audit & statistiques", fill=GREEN)
+    u_flt = uc(11.35, 2.38, 4.3, 0.56, "Filtrer par période,\nagent ou méthode", fill=GREEN)
+
+    # Cas d'usage — Zone Administrateur
+    u_acc = uc(5.25, 1.44, 4.2, 0.54, "Créer un compte, gérer\nrôles & désactivations", fill=ORANGE)
+    u_org = uc(11.35, 1.44, 4.4, 0.54, "Définir le LLM officiel\nde l'organisation", fill=ORANGE)
+    u_db = uc(5.25, 0.64, 4.2, 0.54, "Explorer & basculer\nla BDD à chaud", fill=ORANGE)
+
+    # Associations Visiteur
+    for target in (u_reg, u_log):
+        arrow(ax, [(a_vis["right"] + 0.1, a_vis["cy"]), (target["left"], target["cy"])], head="-")
+    arrow(ax, [(a_vis["right"] + 0.1, a_vis["cy"]), (3.0, 8.01), (u_wiz["left"], u_wiz["cy"])], head="-")
+
+    # Associations Utilisateur
+    for target in (u_sub, u_prv, u_exp, u_llm, u_pwd):
+        arrow(ax, [(a_usr["right"] + 0.1, a_usr["cy"]), (target["left"], target["cy"])], head="-")
+
+    # Relations <<include>> / <<extend>> Utilisateur
+    arrow(ax, [(u_sub["right"], u_sub["cy"]), (u_met["left"], u_met["cy"])],
+          ls=(0, (3, 2)), label="«include»", label_dy=0.18)
+    arrow(ax, [(u_ctx["left"], u_ctx["cy"]), (u_sub["right"] - 0.16, u_sub["cy"] - 0.14)],
+          ls=(0, (3, 2)), label="«extend»", label_pos=0.45, label_dy=-0.16)
+    arrow(ax, [(u_deg["left"], u_deg["cy"]), (u_exp["right"], u_exp["cy"])],
+          ls=(0, (3, 2)), label="«extend»", label_dy=0.18)
+
+    # Associations Superviseur
+    arrow(ax, [(a_sup["right"] + 0.1, a_sup["cy"]), (u_aud["left"], u_aud["cy"])], head="-")
+    arrow(ax, [(u_flt["left"], u_flt["cy"]), (u_aud["right"], u_aud["cy"])],
+          ls=(0, (3, 2)), label="«extend»", label_dy=0.18)
+
+    # Associations Administrateur (sans traverser les ellipses)
+    arrow(ax, [(a_adm["right"] + 0.1, a_adm["cy"]), (u_acc["left"], u_acc["cy"])], head="-")
+    arrow(ax, [(a_adm["right"] + 0.1, a_adm["cy"]), (u_db["left"], u_db["cy"])], head="-")
+    arrow(ax, [(a_adm["right"] + 0.1, a_adm["cy"]), (2.95, 1.04), (8.2, 1.04), (u_org["left"], u_org["cy"])], head="-")
+
+    # Associations Acteur secondaire Serveur LLM
+    arrow(ax, [(u_met["right"], u_met["cy"]), (14.2, u_met["cy"]), (a_llm["left"] - 0.1, a_llm["cy"] + 0.08)], head="-")
+    arrow(ax, [(u_llm["right"], u_llm["cy"]), (14.2, u_llm["cy"]), (a_llm["left"] - 0.1, a_llm["cy"])], head="-")
+    arrow(ax, [(u_org["right"], u_org["cy"]), (14.2, u_org["cy"]), (a_llm["left"] - 0.1, a_llm["cy"] - 0.08)], head="-")
+
+    save(fig, "use_case")
+
+
+def schema_bdd_initial():
+    """Schéma relationnel initial à 7 tables (dossier d'analyse), mettant en évidence les tables supprimées."""
+    W, H = 17.0, 8.75
+    fig, ax = new_fig(W, H)
+
+    def tbl(x, top, w, name, cols, fill=ORANGE, stereo=None):
+        return class_box(ax, x, top, w, name, [cols], stereo=stereo, fill=fill)
+
+    # Rangée supérieure : ORGANISATION & UTILISATEUR
+    org = tbl(0.1, H - 0.1, 4.4, "ORGANISATION",
+              ["PK  org_id : INT", "nom, email : STRING", "fait_le : DATE, actif : BOOL"], fill=GREY)
+    usr = tbl(5.6, H - 0.1, 5.4, "UTILISATEUR",
+              ["PK  user_id : INT", "FK  org_id", "email, mdp_hash, role",
+               "nom, prenom, actif : BOOL"], fill=ORANGE)
+    note = ("En rouge : tables supprimées\nlors du passage au schéma final\n"
+            "(minimisation RGPD, zéro texte\nbrut ni trace réidentifiable).")
+    box(ax, 11.9, H - 2.35, 5.0, 1.85, fill="#fffbe6", edge="#d6c26e", rounded=False)
+    text(ax, 14.4, H - 1.425, note, size=6.8, style="italic")
+    check("note_init", note, 6.8, "normal", 4.7)
+
+    # Rangée médiane : AUDIT_LOG, SESSION_UTILISATEUR, DOCUMENT
+    aud = tbl(0.1, H - 3.05, 4.7, "AUDIT_LOG",
+              ["PK  log_id : INT", "FK  org_id, user_id", "action, entite_type, entite_id",
+               "details : JSON, adresse_ip, fait_le"], fill=ORANGE)
+    ses = tbl(5.6, H - 3.05, 5.0, "SESSION_UTILISATEUR",
+              ["PK  session_id : UUID", "FK  user_id", "token, ip_addresse, user_agent",
+               "expire_a, fait_le, actif : BOOL"], fill=ORANGE)
+    doc = tbl(11.3, H - 3.05, 5.6, "DOCUMENT",
+              ["PK  doc_id : INT", "FK  user_id", "filename, statut, txt_caviarde",
+               "cmb_char_original, pii_compteur"], fill=RED, stereo="supprimée")
+
+    # Rangée inférieure : PII_DETECTE, CARTOGRAPHIE_PSEUDO_MASQUE
+    pii = tbl(5.6, H - 6.15, 5.1, "PII_DETECTE",
+              ["PK  detection_id : INT", "FK  doc_id", "pseudo_assigne, masque_assigne",
+               "detecte_par, position_debut/fin"], fill=RED, stereo="supprimée")
+    car = tbl(11.1, H - 6.15, 5.8, "CARTOGRAPHIE_PSEUDO_MASQUE",
+              ["PK  cartographie_id : INT", "FK  doc_id, regle_id",
+               "pii_hash : STRING", "pseudo_assigne, masque_assigne"], fill=RED, stereo="supprimée")
+
+    # Relations (routées dans les couloirs horizontaux sans traverser les boîtes)
+    ax.plot([org["right"], usr["left"]], [org["cy"], org["cy"]], color=LINE, lw=0.8)
+    text(ax, (org["right"] + usr["left"]) / 2, org["cy"] + 0.16, "1  ..  0..*", size=6.4, style="italic")
+
+    ym1 = (usr["bottom"] + aud["top"]) / 2
+    ax.plot([org["cx"], org["cx"]], [org["bottom"], aud["top"]], color=LINE, lw=0.8)
+    ax.plot([usr["left"] + 0.6, usr["left"] + 0.6, aud["cx"] + 0.8, aud["cx"] + 0.8],
+            [usr["bottom"], ym1, ym1, aud["top"]], color=LINE, lw=0.8)
+    ax.plot([usr["cx"], ses["cx"]], [usr["bottom"], ses["top"]], color=LINE, lw=0.8)
+    ax.plot([usr["right"] - 0.5, usr["right"] - 0.5, doc["cx"], doc["cx"]],
+            [usr["bottom"], ym1, ym1, doc["top"]], color=LINE, lw=0.8)
+
+    ym2 = (doc["bottom"] + pii["top"]) / 2
+    ax.plot([doc["left"] + 1.0, doc["left"] + 1.0, pii["cx"], pii["cx"]],
+            [doc["bottom"], ym2, ym2, pii["top"]], color=LINE, lw=0.8)
+    ax.plot([doc["cx"], car["cx"]], [doc["bottom"], car["top"]], color=LINE, lw=0.8)
+
+    # Légende bas gauche
+    box(ax, 0.1, 0.25, 4.7, 1.55, fill="white", edge="#bbbbbb", rounded=False)
+    for idx, (col, lbl) in enumerate([(ORANGE, "Conservée (adaptée en 3FN)"),
+                                      (GREY, "Intégrée en attribut (organisation)"),
+                                      (RED, "Supprimée par minimisation RGPD")]):
+        yy = 1.42 - idx * 0.45
+        ax.add_patch(Rectangle((0.25, yy - 0.12), 0.32, 0.24, fc=col, ec=LINE, lw=0.6))
+        text(ax, 0.70, yy, lbl, ha="left", size=6.6)
+
+    save(fig, "schema_bdd_initial")
 
 
 if __name__ == "__main__":
@@ -626,4 +800,6 @@ if __name__ == "__main__":
     schema_bdd()
     pyramide_tests()
     ihm_apercu()
+    use_case()
+    schema_bdd_initial()
     print("\n".join(WARN) or "aucun débordement")

@@ -29,16 +29,20 @@ format:
 #set par(justify: true, leading: 0.55em, spacing: 0.9em)
 #show heading: set block(above: 1.4em, below: 0.75em)
 #set table(
-  inset: 5pt,
+  inset: 6pt,
   stroke: (_, y) => if y > 0 { (top: 0.4pt + luma(190)) },
   fill: (_, y) => if y == 0 { luma(235) },
 )
 #show table.cell.where(y: 0): set text(weight: "bold")
-#show table: set text(size: 8.8pt)
-#show table: set par(justify: false, leading: 0.55em)
+#show table: set text(size: 9.7pt)
+#show table: set par(justify: false, leading: 0.6em)
 #show table: set block(breakable: false)
 #show figure.where(kind: table): set figure.caption(position: top)
 #show figure.where(kind: "quarto-float-fig"): set align(center)
+#set figure(placement: auto)
+#show heading.where(level: 1): it => { place.flush(); it }
+#show heading.where(level: 2): it => { place.flush(); it }
+#show heading.where(level: 3): it => { place.flush(); it }
 ```
 
 # Introduction {.unnumbered}
@@ -64,11 +68,11 @@ Automatiser cette tâche se heurte d'abord à l'hétérogénéité des données 
 - **Les données à format normé** (IBAN, numéro de sécurité sociale ou NIR, carte bancaire, adresse électronique, téléphone) suivent une structure précise, souvent vérifiable par une clé de contrôle mathématique (modulo 97 ou algorithme de Luhn). Des expressions régulières permettent de les détecter de façon déterministe et quasi instantanée.
 - **Les données en texte libre** (noms, prénoms, adresses postales, fonctions, employeurs) n'obéissent à aucun motif rigide et dépendent du sens de la phrase : « Martin » désigne une personne dans *« Mme Martin a déposé sa demande »*, mais un repère calendaire dans *« la fête de la Saint-Martin »*. Seule une analyse linguistique par reconnaissance d'entités nommées (NER) ou par modèle de langage (LLM) permet de lever ces ambiguïtés.
 
-Toutes les données personnelles ne présentent pas non plus le même pouvoir d'identification. Dès le dossier d'analyse, le projet distingue ainsi les **identifiants directs**, qui désignent une personne à eux seuls (NIR, IBAN, courriel, passeport, adresse postale), des **quasi-identifiants**, qui paraissent anodins pris isolément mais permettent de ré-identifier un individu dès qu'ils se combinent dans un même document, par exemple une profession associée à une petite commune et à une année de naissance [@sujet_projet]. Cette distinction oriente directement la stratégie de caviardage : les identifiants directs sont occultés sans exception, tandis que les quasi-identifiants peuvent être filtrés selon des règles contextuelles afin de protéger les personnes sans rendre le document incompréhensible. Anonymia reste toutefois un outil d'aide au caviardage, dont le résultat appelle une relecture humaine finale avant toute publication officielle.
+Toutes les données personnelles ne présentent pas non plus le même pouvoir d'identification. Dès le dossier d'analyse, le projet distingue ainsi les **identifiants directs**, qui désignent une personne à eux seuls (NIR, IBAN, courriel, passeport, adresse postale), des **quasi-identifiants**, qui paraissent anodins pris isolément mais permettent de ré-identifier un individu dès qu'ils se combinent dans un même document, par exemple une profession associée à une petite commune et à une année de naissance [@sujet_projet]. Cette distinction oriente directement la stratégie de caviardage : les identifiants directs sont occultés sans exception, tandis que les quasi-identifiants peuvent être filtrés selon des règles contextuelles afin de protéger les personnes sans rendre le document incompréhensible — une détection entité par entité qui conserve toutefois l'angle mort des croisements indirects (comme *« la seule femme directrice générale du département »*). Anonymia reste ainsi un outil d'aide au caviardage, dont le résultat appelle une relecture humaine finale avant toute publication officielle.
 
 ## Les utilisateurs et leurs droits (RBAC)
 
-L'application s'adresse aux agents et responsables d'une administration publique. Un visiteur non authentifié ne peut accéder qu'à l'écran de connexion ou d'inscription. Une fois connecté, l'accès aux fonctionnalités repose sur trois rôles cumulatifs :
+L'application s'adresse aux agents et responsables d'une administration publique (@fig-usecase). Un visiteur non authentifié ne peut accéder qu'à l'écran de connexion ou d'inscription. Une fois connecté, l'accès aux fonctionnalités repose sur trois rôles cumulatifs :
 
 - **Utilisateur :** soumet des documents au caviardage (avec aperçu simultané masqué et pseudonymisé), modifie son mot de passe et utilise le modèle LLM de son organisation ou configure son propre serveur souverain.
 - **Superviseur :** dispose des droits utilisateur et accède au registre d'audit global pour suivre les volumes et alertes de sécurité, sans jamais voir les textes bruts.
@@ -76,9 +80,15 @@ L'application s'adresse aux agents et responsables d'une administration publique
 
 Lors du tout premier lancement sur une base vierge, un **assistant d'initialisation (*Setup Wizard*)** bloque l'accès général et impose la création du premier compte administrateur, évitant ainsi tout mot de passe par défaut statique.
 
+![Diagramme de cas d'utilisation d'Anonymia selon les rôles RBAC.](img/use_case.svg){#fig-usecase width=100%}
+
 ## Les données traitées et les corpus d'évaluation
 
-Anonymia reçoit des textes bruts (saisie directe ou fichier `.txt` en UTF-8) et en extrait jusqu'à **24 types de données à caractère personnel** (*Personally Identifiable Information*, ou PII ; @tbl-types-pii).
+Un **corpus de référence de 68 documents** (863 caractères en moyenne : courriers, courriels, notes, attestations, bulletins de paie) accompagné de sa vérité terrain nous a été fourni par l'équipe enseignante [@sujet_projet]. Il inclut notamment **13 documents négatifs** (sans aucune PII, pour contrôler les faux positifs) et **17 documents adversariaux** (injections de prompt).
+
+Bien que cela n'ait pas été demandé dans le cahier des charges initial, l'équipe a choisi de développer un **outil de benchmark automatisé** dédié afin de mesurer quantitativement la précision, le rappel et les scores F1/F2 de chaque détecteur sur ce corpus fourni. Pour valider ces résultats à plus grande échelle et sur des textes nettement plus longs, nous avons également intégré à ce benchmark un **jeu de données externe trouvé en ligne, la partition francophone de REDACT** (*EMNLP 2026*) [@redact], qui rassemble **543 documents synthétiques** de 4 000 à 15 000 caractères (11 794 entités annotées).
+
+Côté métier, Anonymia reçoit des textes bruts (saisie directe ou fichier `.txt` en UTF-8) et en extrait jusqu'à **24 types de données à caractère personnel** (*Personally Identifiable Information*, ou PII ; @tbl-types-pii).
 
 | Catégorie | Types de PII reconnus | Détecteur principal |
 |:---|:---|:---|
@@ -88,9 +98,7 @@ Anonymia reçoit des textes bruts (saisie directe ou fichier `.txt` en UTF-8) et
 
 : Types de données personnelles reconnus et moteurs d'extraction. {#tbl-types-pii}
 
-Un **corpus de référence de 68 documents** (863 caractères en moyenne : courriers, courriels, notes, attestations, bulletins de paie) accompagné de sa vérité terrain nous a été fourni par l'équipe enseignante [@sujet_projet]. Il inclut notamment **13 documents négatifs** (sans aucune PII, pour contrôler les faux positifs) et **17 documents adversariaux** (injections de prompt).
-
-Bien que cela n'ait pas été demandé dans le cahier des charges initial, l'équipe a choisi de développer un **outil de benchmark automatisé** dédié afin de mesurer quantitativement la précision, le rappel et les scores F1/F2 de chaque détecteur sur ce corpus fourni. Pour valider ces résultats à plus grande échelle et sur des textes nettement plus longs, nous avons également intégré à ce benchmark un **jeu de données externe trouvé en ligne, la partition francophone de REDACT** (*EMNLP 2026*) [@redact], qui rassemble **543 documents synthétiques** de 4 000 à 15 000 caractères (11 794 entités annotées).
+Par opposition aux deux premières catégories, le dossier d'analyse définit un **troisième cercle (« à garder »)** regroupant les éléments descriptifs non discriminants pris isolément — description physique, genre, liens familiaux ou amicaux, personnalités publiques — volontairement préservés pour ne pas priver les documents de leur sens administratif.
 
 ## Contraintes structurantes et hypothèses
 
@@ -142,7 +150,15 @@ Les appels réseau au LLM et les calculs spaCy sont des opérations bloquantes. 
 
 Côté interface, l'application Streamlit (@fig-ihm-apercu) propose un tableau de bord d'accueil — doté de sondes d'état en direct (`/health`, session active, moteur LLM), d'une détection proactive de premier démarrage et d'un guide de prise en main — ainsi que cinq pages protégées par un garde applicatif (`AuthGuard`), dont les accès sont systématiquement revérifiés côté serveur sur chaque point d'entrée de l'API (@tbl-api-routes).
 
-![Organisation fonctionnelle de l'interface web Streamlit (caviardage bimodal et administration).](img/ihm_apercu.svg){#fig-ihm-apercu width=96%}
+```{=typst}
+#set figure(placement: none)
+```
+
+![Organisation fonctionnelle de l'interface web Streamlit (caviardage bimodal et administration).](img/ihm_apercu.svg){#fig-ihm-apercu width=100%}
+
+```{=typst}
+#set figure(placement: auto)
+```
 
 | Point d'entrée | Méthode | Rôle minimal | Fonctionnalité |
 |:---|:---:|:---|:---|
@@ -192,15 +208,31 @@ Tous les détecteurs implémentent une interface commune (`PiiDetector`, @fig-cl
 
 `DecisionRule` sélectionne les entités à caviarder : les identifiants directs sont toujours occultés, tandis que les quasi-identifiants génériques (`VILLE`, `NATIONALITE`) peuvent être conservés lorsque le contexte du document indique une grande population (`population_size > 500`), afin de préserver la lisibilité tout en garantissant le *k*-anonymat territorial (@fig-classes-caviardage).
 
-![Diagramme de classes du sous-système de caviardage.](img/classes_caviardage.svg){#fig-classes-caviardage width=96%}
+```{=typst}
+#set figure(placement: none)
+```
+
+![Diagramme de classes du sous-système de caviardage.](img/classes_caviardage.svg){#fig-classes-caviardage width=100%}
+
+```{=typst}
+#set figure(placement: auto)
+```
 
 Le backend génère ensuite **simultanément en mémoire** les deux versions du document en substituant les entités de droite à gauche (pour préserver les index) tout en maintenant la cohérence des personnes (@tbl-caviardage-exemples). En pseudonymisation, `PseudonymizationStrategy` associe à chaque valeur originale distincte un substitut tiré d'un réservoir synthétique par type (`_fakes_pool`), garantissant qu'une même personne ou donnée conserve le même pseudonyme d'un bout à l'autre du texte (sans toutefois inférer le genre à partir de la civilité, une limite identifiée pour de futures évolutions). L'agent peut ainsi commuter instantanément entre les deux vues dans l'interface sans rappeler le modèle. Enfin, `AuditService` enregistre les métadonnées (empreinte SHA-256, compteurs, types, latence, statut dégradé, verdict du juge) sans jamais stocker le texte brut.
+
+```{=typst}
+#set figure(placement: none)
+```
 
 | Texte d'origine | Masquage indexé | Pseudonymisation cohérente |
 |:---|:---|:---|
 | Mme Claire Leroy, joignable au 06 12 34 56 78, conteste la décision. Mme Leroy demande un rendez-vous. | Mme `[PRENOM_1]` `[NOM_1]`, joignable au `[TELEPHONE_1]`, conteste la décision. Mme `[NOM_1]` demande un rendez-vous. | Mme Camille Martin, joignable au 01 99 00 11 22, conteste la décision. Mme Martin demande un rendez-vous. |
 
 : Exemple de caviardage comparé selon les deux stratégies. {#tbl-caviardage-exemples}
+
+```{=typst}
+#set figure(placement: auto)
+```
 
 ## Bilan de la défense contre l'injection de prompt (F5)
 
@@ -214,6 +246,10 @@ Le module `benchmarks` évalue la chaîne de détection sur les 68 documents du 
 
 L'évaluation examine également deux cas particuliers indispensables en production : la **pureté** sur les 13 documents négatifs (vérifier qu'un texte ne contenant aucune donnée personnelle reste intact) et la **résistance aux attaques** sur les 17 documents adversariaux (mesurer combien des 49 données personnelles dissimulées dans des textes piégés restent malgré tout détectées). Les tableaux @tbl-benchmark-corpus et @tbl-robustesse ainsi que la @fig-benchmark synthétisent les résultats obtenus avec le modèle `qwen3-8-27b` (`reasoning=none`) hébergé sur SSP Cloud [@sspcloud].
 
+```{=typst}
+#set figure(placement: bottom)
+```
+
 | Méthode de détection | Précision | Rappel | Score F1 | Score F2 | Temps moyen / doc |
 |:---|---:|---:|---:|---:|---:|
 | **Regex seules** | 100,0 % | 23,3 % | 37,8 % | 27,6 % | < 0,01 s |
@@ -221,7 +257,11 @@ L'évaluation examine également deux cas particuliers indispensables en product
 | **Regex + LLM (`qwen3-8-27b`)** | 95,7 % | 92,9 % | 94,3 % | 93,5 % | 4,47 s |
 | **Hybride (Regex + LLM + NER)** | 77,5 % | 95,0 % | 85,4 % | 90,9 % | 6,51 s |
 
-: Performances comparées sur les 68 documents du corpus enseignant (`qwen3-8-27b`, `reasoning=none`). {#tbl-benchmark-corpus}
+: Performances comparées sur les 68 documents du corpus enseignant (`qwen3-8-27b`, `reasoning=none`). {#tbl-benchmark-corpus tbl-colwidths="[28,13,12,13,13,21]"}
+
+```{=typst}
+#set figure(placement: auto)
+```
 
 | Méthode | Documents négatifs intacts (pureté) | Données trouvées dans les 17 attaques |
 |:---|---:|---:|
@@ -232,7 +272,7 @@ L'évaluation examine également deux cas particuliers indispensables en product
 
 : Fausses alertes et robustesse aux injections (`qwen3-8-27b`, `reasoning=none`). {#tbl-robustesse}
 
-![Comparaison des performances sur le Corpus Enseignant (`qwen3-8-27b`, `reasoning=none`) pour les quatre configurations.](figures/benchmark_comparison.svg){#fig-benchmark width=92%}
+![Comparaison des performances sur le Corpus Enseignant (`qwen3-8-27b`, `reasoning=none`) pour les quatre configurations.](figures/benchmark_comparison.svg){#fig-benchmark width=100%}
 
 L'analyse comparée de ces configurations met en lumière le rôle complémentaire de chaque brique. Les expressions régulières seules n'engendrent aucune fausse alerte, avec 100 % de précision et les 13 documents négatifs laissés intacts, mais elles ne couvrent que 23,3 % des entités du corpus parce que les noms propres, les adresses et les informations contextuelles échappent à tout motif fixe. L'ajout du modèle NER local `spaCy` corrige ce manque de couverture en portant le rappel à 84,2 % en 0,07 s par document et sans serveur externe, ce qui en fait un relais fiable lorsque le LLM est indisponible. En contrepartie, il introduit des faux positifs sur certains noms de lieux ou expressions courantes, abaissant la précision à 70,6 % et altérant 4 des 13 documents neutres.
 
@@ -296,7 +336,16 @@ La base de données conserve trois catégories d'informations écrites à trois 
 
 Les tables `utilisateur`, `session_utilisateur` et `configuration_llm_utilisateur` (@fig-schema-bdd) sont en **troisième forme normale (3FN)**. La table `audit_log` s'en écarte volontairement sur deux points : elle recopie `email_utilisateur` et `organisation` pour préserver la fidélité historique si un compte est modifié ensuite, et stocke `types_pii` et `detecteurs` en chaînes agrégées (le journal n'étant pas interrogé en SQL par type). Des contraintes `CHECK` protègent les rôles et bornent le *timeout* entre 1 et 180 s.
 
-**Écarts avec le dossier d'analyse :** le schéma initial comptait sept tables, dont `DOCUMENT`, `PII_DETECTE`, `CARTOGRAPHIE_PSEUDO_MASQUE` et `ORGANISATION`. Les trois premières ont été supprimées pour ne conserver aucune trace permettant de reconstituer les données sensibles ; `ORGANISATION` est devenue un attribut de l'utilisateur ; à l'inverse, `configuration_llm_utilisateur` a été ajoutée pour la personnalisation multi-tenant.
+**Écarts avec le dossier d'analyse :** le schéma initial du rapport intermédiaire comptait sept tables (présenté en Annexe B, @fig-annexe-b) et a été ramené à quatre tables par minimisation RGPD (@tbl-ecarts-bdd).
+
+| Évolution | Tables concernées | Justification RGPD / Architecture |
+|:---|:---|:---|
+| **Conservées (3FN)** | `utilisateur`, `session_utilisateur`, `audit_log` | Authentification révocable et traçabilité sans texte brut. |
+| **Supprimées (RGPD)** | `DOCUMENT`, `PII_DETECTE`, `CARTOGRAPHIE_PSEUDO_MASQUE` | Suppression de toute trace permettant de reconstituer des PII (« pot de miel »). |
+| **Intégrée en attribut** | `ORGANISATION` $\rightarrow$ `utilisateur.organisation` | Simplification du modèle sans table dédiée. |
+| **Ajoutée (multi-tenant)** | `configuration_llm_utilisateur` | Surcharge souveraine par agent avec clé API chiffrée par Fernet. |
+
+: Synthèse des écarts entre le schéma relationnel initial et le schéma final. {#tbl-ecarts-bdd tbl-colwidths="[24,34,42]"}
 
 ## Persistance duale et gestionnaire dynamique à chaud
 
@@ -324,6 +373,19 @@ Le cycle de vie du projet s'est étalé sur **13 semaines, du 28 août au 25 nov
 
 ![Chronologie et jalons clés du projet Anonymia (28 août - 25 novembre 2026).](figures/gantt_projet.svg){#fig-gantt width=100%}
 
+En comparant ce calendrier effectif au planning prévisionnel établi dans le rapport intermédiaire (@tbl-gantt-ecarts), les grandes phases ont été tenues moyennant deux réallocations majeures : l'avancement du socle SQL pendant la semaine initialement prévue en vacances et l'ajout d'une semaine entière post-immersion pour traiter les 28 remédiations de l'audit de sécurité.
+
+| Étape / Jalon | Prévisionnel (dossier d'analyse) | Réalisé | Écart et explication |
+|:---|:---|:---|:---|
+| **Dossier d'analyse** | 17 sept. | 17 sept. | Conforme au calendrier initial. |
+| **1er prototype / V1** | 18 sept. – 9 oct. | 18 sept. – 22 oct. | +13 j : consolidation de `RegexDetector`, `LlmDetector` et liaison API/IHM. |
+| **Persistance SQL (V2)** | Incluse dans dev (jusqu'au 13 nov.) | 23 – 29 oct. | Avancée pendant la semaine de vacances prévue (`23/10 – 02/11`). |
+| **Immersion & NER** | 3 – 5 nov. | 3 – 6 nov. | Intégration de `NerDetector` (FO1) et des benchmarks Corpus / REDACT. |
+| **Audit & Remédiations** | Non prévu | 5 – 12 nov. | Semaine S11 dédiée aux 28 correctifs Mythos et tests de non-régression. |
+| **Rapport final** | Rendu le 20 nov. | Livré le 25 nov. | +5 j absorbés avant la préparation de la soutenance (`9 déc.`). |
+
+: Comparaison entre le planning prévisionnel du rapport intermédiaire et le réalisé. {#tbl-gantt-ecarts tbl-colwidths="[22,22,20,36]"}
+
 La répartition des responsabilités a permis de faire avancer parallèlement les différents sous-systèmes tout en conservant des interfaces stables :
 
 - **Maxime Bounéa :** modélisation des cas d'utilisation UML, moteur `RegexDetector` et validateurs mathématiques (Luhn, clés 97), pipeline unifié de benchmark F1/F2 (`benchmarks`), intégration du corpus enseignant et rapports d'évaluation.
@@ -332,11 +394,11 @@ La répartition des responsabilités a permis de faire avancer parallèlement le
 - **Pablo Morier :** chef de projet, schéma relationnel initial, tests unitaires des cas limites regex et du mode dégradé, intégration du benchmark international **REDACT** (543 documents, `scorer.py`) et refonte ergonomique de l'interface Streamlit.
 - **Édouard Vigneron :** sous-système d'IA souveraine (`service/llm`), défense anti-injection à 4 couches, arbitre `LlmJudge` (**FO3**), caviardeur direct `LlmDirectRedactor` (**FO2**), détecteur local `NerDetector` (**FO1**) et schéma de base de données final épuré.
 
-## Retour d'expérience sur la gestion du code et des branches
+## Retour d'expérience sur l'organisation du code et le travail en équipe
 
-Les premières semaines de développement ont mis en évidence trois frictions organisationnelles riches d'enseignements. D'abord, plusieurs développements poussés directement sur la branche `main` et une réécriture d'historique (*force-push*) ont provoqué des doublons de commits et des conflits évitables. Ensuite, l'absence de contrat d'interface figé au démarrage a entraîné une divergence de nommage sur la pseudonymisation entre le frontend et l'API. Enfin, la chaîne d'intégration continue GitHub Actions est restée en échec pendant près de trois semaines à cause d'un défaut d'initialisation de PostgreSQL dans les *runners*.
+Les premières semaines de développement ont mis en évidence deux difficultés concrètes dans notre manière de travailler ensemble. D'abord, à l'exception de quelques branches dédiées en début de projet (pour les diagrammes, les premiers tests ou le détecteur LLM), l'équipe a majoritairement travaillé directement sur la branche principale `main`. Lorsque plusieurs membres modifiaient les mêmes fichiers en parallèle, cela entraînait des fusions fréquentes et parfois des conflits à résoudre manuellement. Ensuite, faute d'avoir figé dès le départ le format exact des échanges entre l'interface et le serveur, un décalage de nommage est apparu sur la pseudonymisation (l'interface Streamlit envoyait `pseudonym` là où l'API attendait `pseudonymization`), resté invisible jusqu'à l'audit intermédiaire.
 
-À partir de la semaine d'immersion, l'équipe a corrigé ces pratiques en instaurant trois règles strictes : l'interdiction de réécrire l'historique partagé sur `main`, la vérification automatique de l'alignement frontend/backend par des tests de contrat bout-en-bout (`test_e2e_contract.py`), et le maintien d'une intégration continue systématiquement verte avant toute fusion.
+Nous avons progressivement corrigé ces points en mieux cloisonnant les fichiers par module, en vérifiant nos tests localement avant de pousser notre code, et en mettant en place des tests de bout en bout (notamment `test_e2e_contract.py` et le banc de test complet avec deux interfaces simulées) pour garantir que le frontend et l'API restent strictement alignés à chaque modification.
 
 # Démarche qualité, tests et audit de sécurité
 
@@ -356,7 +418,15 @@ L'expérience a rapidement confirmé que le recours intensif aux assistants IA e
 
 Pour neutraliser ces risques, l'équipe a consacré un effort majeur à bâtir une **pyramide de tests** exhaustive (@fig-pyramide-tests), couplée à l'intégration continue GitHub Actions (`pytest`, `coverage`, `ruff check`, `bandit -r backend/src` sur un conteneur PostgreSQL réel). Selon le rapport automatisé du dépôt (`README.md`, 25/11/2026), la suite totalise **682 tests automatisés** atteignant **100 % de succès** sur les **632 tests exécutés** (50 tests *live* LLM/NER/PostgreSQL étant désactivés par défaut hors serveur externe) pour **89 % de couverture globale** (87 % backend, 91 % frontend, 100 % scripts SQL) :
 
-![Pyramide de tests d'Anonymia et rôle des benchmarks.](img/pyramide_tests.svg){#fig-pyramide-tests width=72%}
+```{=typst}
+#set figure(placement: bottom)
+```
+
+![Pyramide de tests d'Anonymia et rôle des benchmarks.](img/pyramide_tests.svg){#fig-pyramide-tests width=96%}
+
+```{=typst}
+#set figure(placement: auto)
+```
 
 1. **Socle massif de tests unitaires déterministes (560 backend, 3 data, 119 frontend) :**
    Chaque brique logicielle est éprouvée de manière isolée à l'aide de doublures (*mocks* et bases SQLite éphémères) afin de bloquer instantanément toute régression introduite par un humain ou par une IA :
@@ -475,6 +545,10 @@ Enfin, l'équipe garde un regard lucide sur les limites de l'outil. Anonymia est
 
 {{< pagebreak >}}
 
+```{=typst}
+#set figure(placement: none)
+```
+
 # Annexe : Diagrammes de classes complets {.unnumbered}
 
 Pour garantir l'exhaustivité technique sans surcharger le corps du rapport, l'architecture objet est décomposée en vues hiérarchiques par paquetage.
@@ -484,13 +558,14 @@ Pour garantir l'exhaustivité technique sans surcharger le corps du rapport, l'a
 ```{mermaid}
 %%| label: fig-annexe-a1
 %%| fig-cap: "Vue d'ensemble architecturale et dépendances inter-paquetages."
-%%| fig-height: 5.0
+%%| fig-width: 6.2
 classDiagram
     direction TB
     class FRONTEND {
         <<Streamlit UI>>
-        +Pages: Authentification, Caviardage, Historique_Audit, Administration, Configuration
-        +Utils: APIClient, auth_guard
+        +Pages : Authentification, Caviardage, Historique_Audit
+        +Pages : Administration, Configuration IA
+        +Utils : APIClient, auth_guard
     }
     class CONTROLLER_LAYER {
         <<FastAPI REST>>
@@ -524,12 +599,14 @@ classDiagram
 
 {{< pagebreak >}}
 
-## Annexe A.2 : Détection & Sécurité (`service` & `service.llm`) {.unnumbered}
+## Annexe A.2a : Orchestration de détection & détecteurs (`service`) {.unnumbered}
+
+Pour préserver la lisibilité des signatures, le sous-système de détection est présenté en deux vues complémentaires : l'orchestration multi-moteurs (@fig-annexe-a2a), puis le sous-système LLM et ses garde-fous de sécurité (@fig-annexe-a2b).
 
 ```{mermaid}
-%%| label: fig-annexe-a2
-%%| fig-cap: "Classes détaillées du sous-système de détection, sécurité et arbitrage IA."
-%%| fig-width: 6.6
+%%| label: fig-annexe-a2a
+%%| fig-cap: "Orchestration de détection, interface PiiDetector et détecteurs Regex, NER et LLM."
+%%| fig-width: 6.4
 classDiagram
     direction TB
     class PiiDetector {
@@ -571,6 +648,29 @@ classDiagram
         -LlmClient client
         +detect(text: str) list~PiiEntity~
     }
+    DetectionService --> PiiDetector : orchestre
+    DetectionService --> UserLlmPool : résout
+    DetectionService ..> DetectionOutcome : produit
+    PiiDetector <|-- RegexDetector
+    PiiDetector <|-- NerDetector
+    PiiDetector <|-- LlmDetector
+    RegexDetector ..> Validators : clé de contrôle
+```
+
+{{< pagebreak >}}
+
+## Annexe A.2b : Sous-système LLM, défense F5 & arbitrage IA (`service.llm`) {.unnumbered}
+
+```{mermaid}
+%%| label: fig-annexe-a2b
+%%| fig-cap: "Sous-système LLM : client, encadrement par prompts, défense F5, arbitrage FO3 et mode direct FO2."
+%%| fig-width: 6.4
+classDiagram
+    direction TB
+    class LlmDetector {
+        -LlmClient client
+        +detect(text: str) list~PiiEntity~
+    }
     class LlmClient {
         +complete(system, user, schema) str
         +is_available() bool
@@ -578,6 +678,12 @@ classDiagram
     class SystemPrompt {
         +str system
         +build(text: str) str
+    }
+    class InjectionPrefilter {
+        +matched_rules(text: str) list
+    }
+    class OutputValidator {
+        +keep_valid(text, raw) list
     }
     class LlmJudge {
         <<arbitre FO3>>
@@ -587,20 +693,6 @@ classDiagram
         <<direct FO2>>
         +redact(text: str, strategy: str) str
     }
-    class InjectionPrefilter {
-        +matched_rules(text: str) list
-    }
-    class OutputValidator {
-        +keep_valid(text, raw) list
-    }
-    DetectionService --> PiiDetector : orchestre
-    DetectionService --> UserLlmPool : résout
-    DetectionService ..> DetectionOutcome : produit
-    DetectionService ..> LlmJudge : parallèle
-    PiiDetector <|-- RegexDetector
-    PiiDetector <|-- NerDetector
-    PiiDetector <|-- LlmDetector
-    RegexDetector ..> Validators : clé de contrôle
     LlmDetector --> LlmClient : appelle
     LlmDetector *-- SystemPrompt : encadre
     LlmDetector *-- InjectionPrefilter : préfiltre
@@ -706,12 +798,14 @@ classDiagram
 
 {{< pagebreak >}}
 
-## Annexe A.4 : Persistance (`dao`), Contrôleurs (`controller`) & Frontend {.unnumbered}
+## Annexe A.4a : Frontend Streamlit, Contrôleurs FastAPI & Services d'exploitation {.unnumbered}
+
+Pour éviter un diagramme trop dense, la couche applicative et de persistance est scindée entre les points d'entrée HTTP et services d'exploitation (@fig-annexe-a4a), et la couche d'accès aux données multi-moteur (@fig-annexe-a4b).
 
 ```{mermaid}
-%%| label: fig-annexe-a4
-%%| fig-cap: "Classes des couches DAO, Services d'exploitation, Contrôleurs FastAPI et Frontend Streamlit."
-%%| fig-width: 6.6
+%%| label: fig-annexe-a4a
+%%| fig-cap: "Classes du Frontend Streamlit, des contrôleurs REST FastAPI et des services d'exploitation."
+%%| fig-width: 6.4
 classDiagram
     direction TB
     class APIClient {
@@ -769,13 +863,40 @@ classDiagram
         +migrate_data_to_postgres(config) dict
         +migrate_data_to_sqlite(target) dict
     }
-    class DBConnection {
-        <<singleton>>
-        +connection
-        +switch_engine(engine, config)
+    APIClient ..> AuthController : HTTP REST
+    APIClient ..> RedactionController : HTTP REST
+    APIClient ..> LlmConfigController : HTTP REST
+    APIClient ..> AdminController : HTTP REST
+    AuthController --> UserService
+    RedactionController --> AuditService
+    AdminController --> UserService
+    AdminController --> AuditService
+    AdminController --> DbConfigService
+    AdminController --> DbMetadataService
+    DbConfigService ..> DbMigrationModule : appelle
+```
+
+{{< pagebreak >}}
+
+## Annexe A.4b : Couche d'accès aux données (`dao`) & connexion SQLite/PostgreSQL {.unnumbered}
+
+```{mermaid}
+%%| label: fig-annexe-a4b
+%%| fig-cap: "Classes de persistance DAO et abstraction de connexion multi-moteur SQLite / PostgreSQL."
+%%| fig-width: 6.4
+classDiagram
+    direction TB
+    class UserService {
+        +register(...)
+        +authenticate(...)
     }
-    class SQLiteConnectionAdapter {
-        +cursor() SQLiteCursorAdapter
+    class AuditService {
+        +record(...)
+        +get_logs(limit)
+    }
+    class DbMetadataService {
+        +get_database_info() dict
+        +get_table_data(table_name, limit) list
     }
     class UserDao {
         +create(user) User
@@ -798,17 +919,14 @@ classDiagram
         +get_database_info() dict
         +get_table_data(table_name, limit) list
     }
-    APIClient ..> AuthController : HTTP REST
-    APIClient ..> RedactionController : HTTP REST
-    APIClient ..> LlmConfigController : HTTP REST
-    APIClient ..> AdminController : HTTP REST
-    AuthController --> UserService
-    RedactionController --> AuditService
-    AdminController --> UserService
-    AdminController --> AuditService
-    AdminController --> DbConfigService
-    AdminController --> DbMetadataService
-    DbConfigService ..> DbMigrationModule : appelle
+    class DBConnection {
+        <<singleton>>
+        +connection
+        +switch_engine(engine, config)
+    }
+    class SQLiteConnectionAdapter {
+        +cursor() SQLiteCursorAdapter
+    }
     UserService --> UserDao
     UserService --> SessionDao
     AuditService --> AuditLogDao
@@ -820,3 +938,13 @@ classDiagram
     DbMetadataDao --> DBConnection
     DBConnection ..> SQLiteConnectionAdapter : mode local
 ```
+
+{{< pagebreak >}}
+
+# Annexe B : Comparaison des schémas de base de données (Initial vs Final) {.unnumbered}
+
+Pour faciliter la lecture de l'évolution architecturale détaillée en Section 4.2 (@tbl-ecarts-bdd), les figures @fig-annexe-b et @fig-annexe-b-final mettent en regard le modèle conceptuel initial à sept tables (issu du rapport intermédiaire) et le schéma relationnel final à quatre tables retenu après application stricte du principe de minimisation RGPD.
+
+![Schéma relationnel initial à sept tables issu du dossier d'analyse (avant minimisation RGPD).](img/schema_bdd_initial.svg){#fig-annexe-b width=96%}
+
+![Schéma relationnel final à quatre tables de l'application livrée (rappel de la Section 4.2).](img/schema_bdd.svg){#fig-annexe-b-final width=96%}
