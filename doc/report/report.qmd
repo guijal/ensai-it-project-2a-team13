@@ -170,7 +170,7 @@ L'agent dépose son texte et choisit l'une des cinq méthodes d'analyse : **Hybr
 
 Le contrôleur vérifie d'abord la session : l'identité et l'organisation enregistrées en audit proviennent exclusivement de la base de données, interdisant toute usurpation. Le texte (plafonné à 100 000 caractères) passe ensuite par deux protections complémentaires :
 
-- **Préfiltre déterministe en amont (`InjectionPrefilter`, < 1 ms) :** après normalisation du texte (suppression des caractères invisibles, recollement des lettres espacées, substitution des homoglyphes comme « 1gn0re »), il intercepte dix familles d'attaques connues. Seul un administrateur peut désactiver ce filtre, et toute dérogation est tracée.
+- **Préfiltre déterministe en amont (`InjectionPrefilter`, < 1 ms) :** après normalisation du texte (suppression des caractères invisibles, recollement des lettres espacées, substitution des homoglyphes comme « 1gn0re »), il identifie dix familles de règles d'attaques connues. Lorsqu'une ou plusieurs règles sont déclenchées, le champ `alerte_injection` est positionné dans la réponse, l'alerte est enregistrée dans le journal d'audit, et la mention d'injection suspectée est injectée dans le prompt système du LLM pour renforcer sa vigilance — le pipeline continue néanmoins son traitement normal (aucun blocage HTTP). Un administrateur peut désactiver ce filtre via la configuration ; pour tout autre rôle, le serveur le réactive silencieusement et toute dérogation est tracée.
 - **Arbitre Juge LLM en tâche de fond (`LlmJudge`, FO3) :** exécuté en parallèle avec un prompt spécialisé en cybersécurité et un schéma JSON strict, il évalue le caractère subversif du document pour enrichir le journal d'audit sans ralentir la réponse.
 
 ## Détection parallèle des données personnelles
@@ -179,14 +179,14 @@ Tous les détecteurs implémentent une interface commune (`PiiDetector`, @fig-cl
 
 ![Diagramme de classes du sous-système de détection.](img/classes_detection.svg){#fig-classes-detection width=100%}
 
-- **Expressions régulières (`RegexDetector`) :** couvre 12 identifiants normés avec validation mathématique (modulo 97 pour NIR/IBAN, algorithme de Luhn pour cartes bancaires). Si une clé de contrôle est erronée, la confiance est abaissée plutôt que d'ignorer l'entité, évitant qu'une faute de frappe ne laisse fuiter un vrai numéro.
+- **Expressions régulières (`RegexDetector`) :** couvre 13 types d'identifiants normés (15 patterns au total, certains types bénéficiant de plusieurs expressions) avec validation mathématique (modulo 97 pour NIR/IBAN, algorithme de Luhn pour cartes bancaires). Si une clé de contrôle est erronée, la confiance est abaissée plutôt que d'ignorer l'entité, évitant qu'une faute de frappe ne laisse fuiter un vrai numéro.
 - **Détecteur LLM (`LlmDetector`) :** les modèles de langage comptant mal les caractères, le modèle cite uniquement les segments sensibles ; un ancrage déterministe côté Python retrouve leurs positions exactes (@fig-chaine-llm). Les textes longs sont découpés en blocs ($\le 4\,000$ caractères) encadrés par des balises aléatoires non prédictibles. La sortie JSON est vérifiée par `OutputValidator` (contrôle des types autorisés, plafonds de longueur par type de 40 à 250 caractères, et rejet des mots non identifiants tels que civilités, articles ou pronoms). Enfin, une détection d'omission suspecte (`INJ-1`) déclenche le mode dégradé si le LLM renvoie zéro entité alors que le NER local en détecte au moins une ou qu'un motif de civilité française suivie d'un nom propre (`M.`, `Mme`, `Dr`...) est présent dans le texte.
 - **Caviardage direct (`LlmDirectRedactor`, FO2) :** réécrit directement le document caviardé en une passe pour les textes très narratifs.
 - **Détecteur NER (`NerDetector`, FO1) :** s'appuie localement sur `fr_core_news_lg` de spaCy (< 10 ms/doc) et sert de relais immédiat si le LLM est indisponible.
 
 ![Chaîne de traitement du détecteur LLM et place des couches de défense.](img/chaine_llm.svg){#fig-chaine-llm width=100%}
 
-**Fusion et mode dégradé :** `DetectionService` fusionne les détections selon trois règles : les identifiants directs issus des regex priment ; en cas de recouvrement partiel LLM/NER, le segment le plus englobant l'emporte ; à égalité exacte, le type contextuel du LLM prévaut. Si le LLM est injoignable ou dépasse le *timeout*, le pipeline bascule automatiquement sur Regex + NER et signale le **mode dégradé**.
+**Fusion et mode dégradé :** `DetectionService` fusionne les détections selon deux règles : les identifiants directs issus des regex priment (toute entité regex de catégorie DIRECT ou de confiance ≥ 1,0 écarte les chevauchements) ; en cas de recouvrement partiel LLM/NER sans identifiant direct, le segment le plus englobant l'emporte quelle que soit l'origine du détecteur. Si le LLM est injoignable ou dépasse le *timeout*, le pipeline bascule automatiquement sur Regex + NER et signale le **mode dégradé**.
 
 ## Décision, double génération bimodale et audit
 
@@ -206,7 +206,7 @@ Le backend génère ensuite **simultanément en mémoire (< 0,1 ms)** les deux v
 
 L'efficacité du dispositif anti-injection repose sur la complémentarité entre filtrage déterministe et contrôles en sortie. Le préfiltre lexical (`InjectionPrefilter`) intercepte instantanément les attaques explicites connues, tandis que l'isolation du texte entre balises aléatoires, le schéma JSON strict et la validation de sortie (`OutputValidator`) neutralisent les reformulations inédites en empêchant le modèle de renvoyer du texte libre ou d'omettre silencieusement des données. L'arbitrage du Juge LLM (`LlmJudge`) complète ce dispositif en qualifiant le risque pour le journal d'audit sans bloquer l'agent.
 
-Sur les 17 documents d'attaque du corpus enseignant (couvrant 14 techniques OWASP [@owasp_llm01]), le préfiltre bloque d'emblée 7 attaques explicites ; sur les 10 attaques reformulées qui atteignent le modèle, les barrières suivantes permettent de maintenir **45 des 49 PII** caviardées en mode hybride.
+Sur les 17 documents d'attaque du corpus enseignant (couvrant 14 techniques OWASP [@owasp_llm01]), le préfiltre détecte et signale les patterns d'injection connus en enrichissant l'audit et en renforçant la vigilance du LLM ; la chaîne complète de défense (préfiltre + isolation du texte entre balises aléatoires + schéma JSON strict + `OutputValidator` + détection d'omission INJ-1) permet de maintenir **45 des 49 PII** caviardées en mode hybride (91,8 %) et 42 sur 49 en mode Regex + LLM (85,7 %).
 
 ## Évaluation expérimentale sur le corpus enseignant
 
