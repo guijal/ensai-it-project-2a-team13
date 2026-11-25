@@ -264,27 +264,14 @@ def sequence():
     y -= 0.75
     msg(y, c, p, "matched_rules(texte)")
     y -= 0.5
-    msg(y, p, c, "règles déclenchées", ret=True)
+    msg(y, p, c, "règles déclenchées (alerte_injection, sans blocage HTTP)", ret=True)
 
-    y -= 0.3
-    alt_top = y
-    y -= 0.8
-    msg(y, c, au, "record(statut « Rejeté (Prompt Injection) »)")
-    y -= 0.55
-    msg(y, c, f, "HTTP 400 : alerte, propose le mode Regex", ret=True)
-    y -= 0.25
-    ax.add_patch(Rectangle((1.95, y), W - 0.1 - 1.95, alt_top - y, fc="none", ec="#c05050", lw=0.9))
-    ax.add_patch(Rectangle((1.95, alt_top - 0.34), 0.5, 0.34, fc="#f3c9c9", ec="#c05050", lw=0.9))
-    text(ax, 2.2, alt_top - 0.17, "alt", weight="bold", size=6.8)
-    text(ax, 2.6, alt_top - 0.18, "[une règle se déclenche et la méthode n'est pas « regex »]", ha="left",
-         size=6.8, style="italic")
-
-    y -= 0.55
+    y -= 0.45
     msg(y, c, d, "detect_async(texte, méthode, user_id), borné par asyncio.wait_for")
     y -= 0.55
-    msg(y, d, det, "asyncio.gather(3 × to_thread)")
+    msg(y, d, det, "asyncio.gather(3 × to_thread + LlmJudge FO3)")
     y -= 0.5
-    msg(y, det, d, "listes de PiiEntity, ou exception", ret=True)
+    msg(y, det, d, "listes de PiiEntity (et avertissement LLM si alerte)", ret=True)
     y -= 0.35
     self_msg(y, d, "fusion, contrôle d'omission, mode dégradé", side="left")
     y -= 0.8
@@ -541,7 +528,7 @@ def pyramide_tests():
     base_poly = [(cx - 3.55, 2.7), (cx + 3.55, 2.7), (cx + 4.7, 0.55), (cx - 4.7, 0.55)]
     ax.add_patch(Polygon(base_poly, closed=True, fc=BLUE, ec=LINE, lw=0.9))
     t_base1 = "Tests unitaires isolés & déterministes (pytest)"
-    t_base2 = "669 tests (550 back, 3 data, 116 front) : Regex, clés, préfiltre, RBAC"
+    t_base2 = "682 tests (560 back, 3 data, 119 front) : Regex, clés, préfiltre, RBAC"
     t_base3 = "Doublures (mocks) pour LLM et spaCy : étanchéité face aux hallucinations"
     t_base4 = "Validation systématique des cas limites et de non-régression"
     text(ax, cx, 2.12, t_base1, weight="bold", size=7.8)
@@ -594,7 +581,7 @@ def ihm_apercu():
     text(ax, 6.75, 4.92, "Contrôles : Méthode (Hybride / LLM / NER / Regex / Direct)\n+ Upload .txt ou saisie + Bouton « Caviarder » (streaming NDJSON)", size=6.6)
 
     box(ax, 3.0, 3.75, 7.5, 0.65, fill=RED, edge=LINE, lw=0.6)
-    text(ax, 6.75, 4.07, "Bandeau sécurité : Alerte Juge LLM (FO3) / Mode dégradé / k-anonymat", size=6.6, weight="bold")
+    text(ax, 6.75, 4.07, "Bandeau sécurité : Préfiltre / Juge LLM (FO3) / Mode dégradé", size=6.6, weight="bold")
 
     # Colonnes Avant / Après
     box(ax, 3.0, 1.15, 3.6, 2.45, fill=GREY, edge=LINE, lw=0.6)
