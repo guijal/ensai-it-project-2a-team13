@@ -128,9 +128,7 @@ def create_empty_sqlite_database(
     except FileExistsError as exc:
         raise ValueError(f"Le fichier '{target_path.name}' existe déjà.") from exc
     except Exception as exc:
-        raise RuntimeError(
-            f"Impossible de créer le fichier '{target_path.name}' : {exc}"
-        ) from exc
+        raise RuntimeError(f"Impossible de créer le fichier '{target_path.name}' : {exc}") from exc
 
     conn = None
     try:

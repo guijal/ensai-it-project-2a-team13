@@ -12,7 +12,7 @@ cd frontend
 uv run --project . streamlit run src/app.py
 ```
 
-The web interface will be accessible at [http://localhost:8501](http://localhost:8501) (or [http://localhost:8000](http://localhost:8000) depending on port configuration).
+The web interface will be accessible by default at [http://localhost:8501](http://localhost:8501) (or [http://localhost:8000](http://localhost:8000) when overridden on SSP Cloud / Onyxia).
 
 ---
 

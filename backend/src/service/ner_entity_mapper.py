@@ -124,9 +124,7 @@ def _is_form_of_address(word: WordToken) -> bool:
 def _preceded_by_civility(text: str, start: int) -> bool:
     """Return True if the immediately preceding word on the same line is a civility."""
     match = _WORD_BEFORE.search(text, max(0, start - 20), start)
-    return (
-        match is not None and WordToken(match.start(1), match.end(1), match.group(1)).is_civility
-    )
+    return match is not None and WordToken(match.start(1), match.end(1), match.group(1)).is_civility
 
 
 def classify_person(

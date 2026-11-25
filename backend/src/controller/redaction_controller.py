@@ -205,6 +205,110 @@ def _parse_population_size(raw_size: str | int | None) -> int | None:
     return None
 
 
+async def _record_audit_or_503(
+    *,
+    doc_hash: str,
+    request: SanitizeRequest,
+    is_degraded: bool,
+    suspected_rules: list[str],
+    nb_pii: int,
+    types_pii: str,
+    detectors_used: list[str],
+    latence_ms: int,
+    judge_verdict: dict | None,
+) -> None:
+    """Persist audit metadata and fail closed (503) if the audit trail cannot be written."""
+    try:
+        await record_sanitization_audit(
+            audit_service,
+            doc_hash=doc_hash,
+            filename=request.filename,
+            is_degraded=is_degraded,
+            suspected_rules=suspected_rules,
+            nb_pii=nb_pii,
+            types_pii=types_pii,
+            detectors_used=detectors_used,
+            redaction_strategy=request.redaction_strategy,
+            detection_method=request.detection_method,
+            latence_ms=latence_ms,
+            user_id=request.user_id,
+            user_email=request.user_email,
+            user_organisation=request.user_organisation,
+            judge_verdict=judge_verdict,
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Le caviardage a échoué à être journalisé ; le résultat n'est pas confirmé.",
+        ) from exc
+
+
+async def _handle_llm_direct_sync(
+    request: SanitizeRequest,
+    text: str,
+    suspected_rules: list[str],
+    doc_timeout: float,
+    t_start: float,
+) -> SanitizeResponse:
+    """Execute single-pass direct LLM redaction (FO2) and record its audit entry."""
+    client = detection_service.resolve_llm_client(request.user_id)
+    direct_redactor = LlmDirectRedactor(client=client)
+    (
+        active_txt,
+        txt_masque,
+        txt_pseudonymise,
+        detectors_used,
+        is_degraded,
+        degraded_reason,
+    ) = await execute_llm_direct_redaction(
+        detection_service,
+        redaction_service,
+        direct_redactor,
+        text=text,
+        filename=request.filename,
+        population_size=_parse_population_size(request.population_size),
+        redaction_strategy=request.redaction_strategy,
+        doc_timeout=doc_timeout,
+    )
+
+    judge_verdict = (
+        await evaluate_llm_judge_safe(LlmJudge(client=client), text)
+        if (not is_degraded and request.enable_llm_judge)
+        else None
+    )
+
+    latence = int((time.perf_counter() - t_start) * 1000)
+    doc_hash = Document(text).sha256()
+
+    await _record_audit_or_503(
+        doc_hash=doc_hash,
+        request=request,
+        is_degraded=is_degraded,
+        suspected_rules=suspected_rules,
+        nb_pii=0,
+        types_pii=(
+            "Aucun (Caviardage direct sans PII)" if not is_degraded else "Partiel (Mode degrade)"
+        ),
+        detectors_used=detectors_used,
+        latence_ms=latence,
+        judge_verdict=judge_verdict,
+    )
+
+    return build_sanitize_response(
+        SanitizeResponse,
+        txt_caviarde=active_txt,
+        txt_masque=txt_masque,
+        txt_pseudonymise=txt_pseudonymise,
+        pii_detectees=[],
+        detecteurs_utilises=detectors_used,
+        mode_degrade=is_degraded,
+        degraded_reason=degraded_reason,
+        doc_hash=doc_hash,
+        verdict_juge=judge_verdict,
+        suspected_rules=suspected_rules,
+    )
+
+
 @router.post(
     "/sanitize",
     response_model=SanitizeResponse,
@@ -267,78 +371,9 @@ async def sanitize_document(
     # 2. Détection parallèle avec délai global et gestion du mode dégradé (GEN-3)
     doc_timeout = resolve_document_timeout(detection_service.dao, request.user_id)
 
-    # 2. Caviardage direct par LLM en une passe (FO2 - sans extraction de PII)
     if request.detection_method == "llm_direct":
-        client = detection_service.resolve_llm_client(request.user_id)
-        direct_redactor = LlmDirectRedactor(client=client)
-        (
-            active_txt,
-            txt_masque,
-            txt_pseudonymise,
-            detectors_used,
-            is_degraded,
-            degraded_reason,
-        ) = await execute_llm_direct_redaction(
-            detection_service,
-            redaction_service,
-            direct_redactor,
-            text=text,
-            filename=request.filename,
-            population_size=_parse_population_size(request.population_size),
-            redaction_strategy=request.redaction_strategy,
-            doc_timeout=doc_timeout,
-        )
+        return await _handle_llm_direct_sync(request, text, suspected_rules, doc_timeout, t_start)
 
-        judge_verdict = (
-            await evaluate_llm_judge_safe(LlmJudge(client=client), text)
-            if (not is_degraded and request.enable_llm_judge)
-            else None
-        )
-
-        latence = int((time.perf_counter() - t_start) * 1000)
-        doc_hash = Document(text).sha256()
-
-        try:
-            await record_sanitization_audit(
-                audit_service,
-                doc_hash=doc_hash,
-                filename=request.filename,
-                is_degraded=is_degraded,
-                suspected_rules=suspected_rules,
-                nb_pii=0,
-                types_pii="Aucun (Caviardage direct sans PII)"
-                if not is_degraded
-                else "Partiel (Mode degrade)",
-                detectors_used=detectors_used,
-                redaction_strategy=request.redaction_strategy,
-                detection_method=request.detection_method,
-                latence_ms=latence,
-                user_id=request.user_id,
-                user_email=request.user_email,
-                user_organisation=request.user_organisation,
-                judge_verdict=judge_verdict,
-            )
-        except Exception as exc:
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Le caviardage a échoué à être journalisé ; le résultat n'est pas confirmé.",
-            ) from exc
-
-        return build_sanitize_response(
-            SanitizeResponse,
-            txt_caviarde=active_txt,
-            txt_masque=txt_masque,
-            txt_pseudonymise=txt_pseudonymise,
-            pii_detectees=[],
-            detecteurs_utilises=detectors_used,
-            mode_degrade=is_degraded,
-            degraded_reason=degraded_reason,
-            doc_hash=doc_hash,
-            verdict_juge=judge_verdict,
-            suspected_rules=suspected_rules,
-        )
-
-    # 3. Détection parallèle avec délai global et gestion du mode dégradé (GEN-3)
     try:
         outcome = await asyncio.wait_for(
             detection_service.detect_async(
@@ -377,32 +412,21 @@ async def sanitize_document(
     latence = int((time.perf_counter() - t_start) * 1000)
 
     # 5. Enregistrement d'audit (métadonnées uniquement)
-    try:
-        types_summary = ", ".join(sorted({p.type for p in pii_responses}))
-        await record_sanitization_audit(
-            audit_service,
-            doc_hash=doc.sha256(),
-            filename=request.filename,
-            is_degraded=outcome.degraded(),
-            suspected_rules=suspected_rules,
-            nb_pii=len(pii_responses),
-            types_pii=types_summary,
-            detectors_used=outcome.detectors_used,
-            redaction_strategy=request.redaction_strategy,
-            detection_method=request.detection_method,
-            latence_ms=latence,
-            user_id=request.user_id,
-            user_email=request.user_email,
-            user_organisation=request.user_organisation,
-            judge_verdict=outcome.judge_verdict,
-        )
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Le caviardage a échoué à être journalisé ; le résultat n'est pas confirmé.",
-        ) from exc
+    types_summary = ", ".join(sorted({p.type for p in pii_responses}))
+    await _record_audit_or_503(
+        doc_hash=doc.sha256(),
+        request=request,
+        is_degraded=outcome.degraded(),
+        suspected_rules=suspected_rules,
+        nb_pii=len(pii_responses),
+        types_pii=types_summary,
+        detectors_used=outcome.detectors_used,
+        latence_ms=latence,
+        judge_verdict=outcome.judge_verdict,
+    )
 
-    return SanitizeResponse(
+    return build_sanitize_response(
+        SanitizeResponse,
         txt_caviarde=txt_caviarde,
         txt_masque=txt_masque,
         txt_pseudonymise=txt_pseudonymise,
@@ -412,6 +436,5 @@ async def sanitize_document(
         degraded_reason=outcome.degraded_reason,
         doc_hash=doc.sha256(),
         verdict_juge=outcome.judge_verdict,
-        alerte_injection=bool(suspected_rules),
-        regles_injection=sorted(suspected_rules),
+        suspected_rules=suspected_rules,
     )

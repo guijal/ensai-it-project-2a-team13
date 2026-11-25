@@ -7,25 +7,21 @@ import streamlit as st
 from utils.api_client import api_client
 
 
-def run_caviardage_stream(
+def _init_stream_step_boxes(
     *,
-    payload: dict,
-    doc_hash: str,
     detection_method: str,
-    method_key: str,
     method_desc: str,
     strat_label: str,
     uses_llm: bool,
     enable_llm_judge: bool,
     strict_injection_filter: bool,
-    status_box,
     step1_box,
     step2_box,
     step_judge_box,
     step3_box,
     step4_box,
-) -> tuple[dict | None, bool, str | None]:
-    """Execute the SSE redaction stream and update the 4-step Streamlit status boxes."""
+) -> None:
+    """Initialize the 4-step Streamlit placeholders before consuming the SSE stream."""
     if strict_injection_filter:
         step1_box.markdown(
             "🛡️ **Étape 1/4 — Contrôle de sécurité amont (Préfiltre anti-injection) :** 🔄 **ANALYSE...**"
@@ -58,12 +54,111 @@ def run_caviardage_stream(
         "🔍 **Étape 3/4 — Contrôle de conformité de la sortie :** ⏳ **EN ATTENTE** — "
         "*En attente des détections pour ancrage dans le document source, validation des positions et rejet des inventions...*"
     )
-
     step4_box.markdown(
         f"🔒 **Étape 4/4 — Remplacement des données (Caviardage) & Historique :** ⏳ **EN ATTENTE** — "
         f"*En attente de la validation pour appliquer le caviardage ({strat_label}) et consigner l'audit...*"
     )
 
+
+def _handle_prefilter_event(msg: dict, strict_injection_filter: bool, step1_box) -> bool:
+    """Update step 1 box with prefilter results and return whether injection was detected."""
+    has_injection_alert = bool(msg.get("alerte_injection", False))
+    regles_injection = msg.get("regles_injection", [])
+    if has_injection_alert:
+        regles_txt = (
+            f" ({len(regles_injection)} règle(s) : {', '.join(regles_injection)})"
+            if regles_injection
+            else ""
+        )
+        step1_box.markdown(
+            f"🛡️ **Étape 1/4 — Contrôle de sécurité amont (Préfiltre anti-injection) :** ⚠️ **ALERTE NEUTRALISÉE** — "
+            f"*Motifs d'injection détectés{regles_txt}. Modèle durci et document traité en toute sécurité.*"
+        )
+    elif strict_injection_filter:
+        step1_box.markdown(
+            "🛡️ **Étape 1/4 — Contrôle de sécurité amont (Préfiltre anti-injection) :** ✅ **VALIDÉ** — "
+            "*Préfiltre anti-injection validé (aucun motif suspect détecté).*"
+        )
+    else:
+        step1_box.markdown(
+            "🛡️ **Étape 1/4 — Contrôle de sécurité amont (Préfiltre anti-injection) :** ℹ️ *Préfiltre désactivé (mode test direct).*"
+        )
+    return has_injection_alert
+
+
+def _handle_detection_event(
+    msg: dict,
+    *,
+    detection_method: str,
+    method_key: str,
+    has_injection_alert: bool,
+    step2_box,
+) -> tuple[bool, str | None, str]:
+    """Update step 2 box with detection results and return (is_degraded, degraded_reason, summary)."""
+    nb_pii_found = msg.get("nb_pii", 0)
+    detectors = msg.get("detectors", [])
+    detecteurs_txt = ", ".join(detectors) if detectors else method_key
+    is_degraded = bool(msg.get("is_degraded", False))
+    degraded_reason = msg.get("degraded_reason")
+    dur_det = msg.get("duration_s", 0.0)
+    pii_summary_txt = (
+        f"{nb_pii_found} entité(s) caviardée(s)"
+        if method_key != "llm_direct"
+        else "réécriture directe sans PII"
+    )
+
+    if is_degraded:
+        step2_box.markdown(
+            f"⚡ **Étape 2/4 — Détection des données ({detection_method}) :** ⚠️ **MODE DÉGRADÉ** — "
+            f"*Détecteur principal indisponible ({degraded_reason or 'repli automatique sur les règles Regex'}) — Durée : {dur_det:.2f}s.*"
+        )
+    elif has_injection_alert:
+        step2_box.markdown(
+            f"⚡ **Étape 2/4 — Détection des données ({detection_method}) :** ✅ **TERMINÉ** — "
+            f"*{pii_summary_txt} identifiée(s) via {detecteurs_txt} en {dur_det:.2f}s (mode sécurisé).*"
+        )
+    else:
+        step2_box.markdown(
+            f"⚡ **Étape 2/4 — Détection des données ({detection_method}) :** ✅ **TERMINÉ** — "
+            f"*{pii_summary_txt} identifiée(s) via {detecteurs_txt} en {dur_det:.2f}s.*"
+        )
+    return is_degraded, degraded_reason, pii_summary_txt
+
+
+def run_caviardage_stream(
+    *,
+    payload: dict,
+    doc_hash: str,
+    detection_method: str,
+    method_key: str,
+    method_desc: str,
+    strat_label: str,
+    uses_llm: bool,
+    enable_llm_judge: bool,
+    strict_injection_filter: bool,
+    status_box,
+    step1_box,
+    step2_box,
+    step_judge_box,
+    step3_box,
+    step4_box,
+) -> tuple[dict | None, bool, str | None]:
+    """Execute the SSE redaction stream and update the 4-step Streamlit status boxes."""
+    _init_stream_step_boxes(
+        detection_method=detection_method,
+        method_desc=method_desc,
+        strat_label=strat_label,
+        uses_llm=uses_llm,
+        enable_llm_judge=enable_llm_judge,
+        strict_injection_filter=strict_injection_filter,
+        step1_box=step1_box,
+        step2_box=step2_box,
+        step_judge_box=step_judge_box,
+        step3_box=step3_box,
+        step4_box=step4_box,
+    )
+
+    # Ensure the HTTP client timeout exceeds the backend LLM timeout by at least 30s to avoid premature cutoffs.
     configured_timeout = float(st.session_state.get("llm_timeout", 90))
     client_timeout = max(240.0, configured_timeout + 30.0)
     t_start = time.perf_counter()
@@ -72,7 +167,6 @@ def run_caviardage_stream(
     is_degraded = False
     degraded_reason = None
     has_injection_alert = False
-    regles_injection: list[str] = []
     pii_summary_txt = ""
 
     for msg in api_client.post_stream(
@@ -91,65 +185,20 @@ def run_caviardage_stream(
                 step3_box=step3_box,
                 step4_box=step4_box,
             )
-
         elif event == "step1_prefilter":
-            has_injection_alert = bool(msg.get("alerte_injection", False))
-            regles_injection = msg.get("regles_injection", [])
-            if has_injection_alert:
-                regles_txt = (
-                    f" ({len(regles_injection)} règle(s) : {', '.join(regles_injection)})"
-                    if regles_injection
-                    else ""
-                )
-                step1_box.markdown(
-                    f"🛡️ **Étape 1/4 — Contrôle de sécurité amont (Préfiltre anti-injection) :** ⚠️ **ALERTE NEUTRALISÉE** — "
-                    f"*Motifs d'injection détectés{regles_txt}. Modèle durci et document traité en toute sécurité.*"
-                )
-            elif strict_injection_filter:
-                step1_box.markdown(
-                    "🛡️ **Étape 1/4 — Contrôle de sécurité amont (Préfiltre anti-injection) :** ✅ **VALIDÉ** — "
-                    "*Préfiltre anti-injection validé (aucun motif suspect détecté).*"
-                )
-            else:
-                step1_box.markdown(
-                    "🛡️ **Étape 1/4 — Contrôle de sécurité amont (Préfiltre anti-injection) :** ℹ️ *Préfiltre désactivé (mode test direct).*"
-                )
-
+            has_injection_alert = _handle_prefilter_event(msg, strict_injection_filter, step1_box)
         elif event == "step_detection":
-            nb_pii_found = msg.get("nb_pii", 0)
-            detectors = msg.get("detectors", [])
-            detecteurs_txt = ", ".join(detectors) if detectors else method_key
-            is_degraded = bool(msg.get("is_degraded", False))
-            degraded_reason = msg.get("degraded_reason")
-            dur_det = msg.get("duration_s", 0.0)
-            pii_summary_txt = (
-                f"{nb_pii_found} entité(s) caviardée(s)"
-                if method_key != "llm_direct"
-                else "réécriture directe sans PII"
+            is_degraded, degraded_reason, pii_summary_txt = _handle_detection_event(
+                msg,
+                detection_method=detection_method,
+                method_key=method_key,
+                has_injection_alert=has_injection_alert,
+                step2_box=step2_box,
             )
-
-            if is_degraded:
-                step2_box.markdown(
-                    f"⚡ **Étape 2/4 — Détection des données ({detection_method}) :** ⚠️ **MODE DÉGRADÉ** — "
-                    f"*Détecteur principal indisponible ({degraded_reason or 'repli automatique sur les règles Regex'}) — Durée : {dur_det:.2f}s.*"
-                )
-            elif has_injection_alert:
-                step2_box.markdown(
-                    f"⚡ **Étape 2/4 — Détection des données ({detection_method}) :** ✅ **TERMINÉ** — "
-                    f"*{pii_summary_txt} identifiée(s) via {detecteurs_txt} en {dur_det:.2f}s (mode sécurisé).*"
-                )
-            else:
-                step2_box.markdown(
-                    f"⚡ **Étape 2/4 — Détection des données ({detection_method}) :** ✅ **TERMINÉ** — "
-                    f"*{pii_summary_txt} identifiée(s) via {detecteurs_txt} en {dur_det:.2f}s.*"
-                )
-
         elif event == "step_judge":
             _handle_judge_event(msg, step_judge_box)
-
         elif event == "step_validation":
             _handle_validation_event(method_key, uses_llm, is_degraded, step3_box)
-
         elif event == "complete":
             result_data = msg.get("data")
             duration_s = time.perf_counter() - t_start
@@ -190,9 +239,7 @@ def _handle_stream_error(
             "🛡️ **Étape 1/4 — Contrôle de sécurité :** ❌ **REQUÊTE INVALIDE (HTTP 400)**"
         )
         step2_box.markdown("⚡ **Étape 2/4 — Détection des données :** ⏹️ **NON EXÉCUTÉ**")
-        step_judge_box.markdown(
-            "⚖️ **Arbitrage de sécurité (Juge IA) :** ⏹️ **NON EXÉCUTÉ**"
-        )
+        step_judge_box.markdown("⚖️ **Arbitrage de sécurité (Juge IA) :** ⏹️ **NON EXÉCUTÉ**")
         step3_box.markdown(
             "🔍 **Étape 3/4 — Contrôle de conformité de la sortie :** ⏹️ **NON EXÉCUTÉ**"
         )
@@ -209,9 +256,7 @@ def _handle_stream_error(
             f"*Le serveur backend n'a pas répondu dans le délai configuré ({int(configured_timeout)}s).* "
             f"Vérifiez qu'Ollama est actif."
         )
-        step_judge_box.markdown(
-            "⚖️ **Arbitrage de sécurité (Juge IA) :** ⏱️ **NON EXÉCUTÉ**"
-        )
+        step_judge_box.markdown("⚖️ **Arbitrage de sécurité (Juge IA) :** ⏱️ **NON EXÉCUTÉ**")
         step3_box.markdown(
             "🔍 **Étape 3/4 — Contrôle de conformité de la sortie :** ⏱️ **NON EXÉCUTÉ**"
         )
@@ -236,9 +281,7 @@ def _handle_stream_error(
             f"*Impossible de joindre le serveur FastAPI sur `{api_client.base_url}`.*"
         )
         step2_box.markdown("⚡ **Étape 2/4 — Détection des données :** ⏹️ **NON DÉMARRÉ**")
-        step_judge_box.markdown(
-            "⚖️ **Arbitrage de sécurité (Juge IA) :** ⏹️ **NON DÉMARRÉ**"
-        )
+        step_judge_box.markdown("⚖️ **Arbitrage de sécurité (Juge IA) :** ⏹️ **NON DÉMARRÉ**")
         step3_box.markdown(
             "🔍 **Étape 3/4 — Contrôle de conformité de la sortie :** ⏹️ **NON DÉMARRÉ**"
         )
@@ -258,9 +301,7 @@ def _handle_stream_error(
         step2_box.markdown(
             f"⚡ **Étape 2/4 — Détection des données :** ❌ **ERREUR SERVEUR (HTTP {err_status})**"
         )
-        step_judge_box.markdown(
-            "⚖️ **Arbitrage de sécurité (Juge IA) :** ⏹️ **NON EXÉCUTÉ**"
-        )
+        step_judge_box.markdown("⚖️ **Arbitrage de sécurité (Juge IA) :** ⏹️ **NON EXÉCUTÉ**")
         step3_box.markdown(
             "🔍 **Étape 3/4 — Contrôle de conformité de la sortie :** ⏹️ **NON EXÉCUTÉ**"
         )
@@ -309,9 +350,7 @@ def _handle_judge_event(msg: dict, step_judge_box) -> None:
         )
 
 
-def _handle_validation_event(
-    method_key: str, uses_llm: bool, is_degraded: bool, step3_box
-) -> None:
+def _handle_validation_event(method_key: str, uses_llm: bool, is_degraded: bool, step3_box) -> None:
     """Render step 3 output validation feedback."""
     if method_key == "llm_direct":
         step3_box.markdown(

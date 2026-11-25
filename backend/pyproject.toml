@@ -58,7 +58,7 @@ indent-style = "space"
 pythonpath = ["src"]
 testpaths = ["tests"]
 python_files = ["*test*.py"]
-addopts = "-v -s -x"
+addopts = "-v -s"
 
 [tool.coverage.run]
 branch = true

@@ -17,7 +17,7 @@ L'API est développée avec [FastAPI](https://fastapi.tiangolo.com/) et propose 
    - [4.3 POST `/api/v1/config/llm` (Modification configuration LLM)](#43-post-apiv1configllm)
    - [4.4 POST `/api/v1/config/llm/test` (Test de connectivité LLM)](#44-post-apiv1configllmtest)
    - [4.5 GET `/health` (Sonde de vie)](#45-get-health)
-   - [4.6 GET `/reset_database` (Réinitialisation base de données)](#46-get-reset_database)
+   - [4.6 POST `/reset_database` (Réinitialisation base de données)](#46-post-reset_database)
 5. [Catalogue des Données Personnelles (PII)](#5-catalogue-des-données-personnelles-pii)
 6. [Sécurité & Résilience](#6-sécurité--résilience)
    - [Protection Anti-Injection de Prompt (Couche 2)](#protection-anti-injection-de-prompt-couche-2)
@@ -329,7 +329,7 @@ Vérifie l'état de fonctionnement immédiat de l'instance FastAPI (sonde de vie
 
 ---
 
-### 4.6 GET `/reset_database`
+### 4.6 POST `/reset_database`
 
 Réinitialise le schéma relationnel et insère les jeux de données initiaux de test PostgreSQL.
 

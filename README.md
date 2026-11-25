@@ -191,7 +191,7 @@ uv run --project frontend ruff check frontend/src frontend/tests
 uv run --project frontend pytest frontend/tests
 
 # Report: automatically update test metrics in the README
-python scripts/update_readme_tests.py --run --clean
+uv run --project backend python scripts/update_readme_tests.py --run --clean
 ```
 
 ### Multi-Process Dual-Frontend System Test (Isolated Architecture Validation)

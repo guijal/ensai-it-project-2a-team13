@@ -134,9 +134,7 @@ def test_migrate_data_to_postgres_success_and_rollback():
     mock_conn.reset_mock()
     with (
         patch("src.service.db_migration_service.psycopg2.connect", return_value=mock_conn),
-        patch.object(
-            db_migration_service, "_fetch_source_table", side_effect=RuntimeError("boom")
-        ),
+        patch.object(db_migration_service, "_fetch_source_table", side_effect=RuntimeError("boom")),
     ):
         with pytest.raises(RuntimeError, match="Échec de la migration vers PostgreSQL"):
             db_migration_service.migrate_data_to_postgres(cfg)
