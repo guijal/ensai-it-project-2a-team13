@@ -120,7 +120,9 @@ class OutputValidator:
                 for e in kept_entities
             )
             if not covered:
-                warnings.append(f"Civilité et nom potentiel '{match.group()}' non détectés par le modèle.")
+                warnings.append(
+                    f"Civilité et nom potentiel '{match.group()}' non détectés par le modèle."
+                )
         return warnings
 
     def _rejection_reason(self, text: str, entity: PiiEntity) -> str | None:

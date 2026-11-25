@@ -12,6 +12,7 @@ class AuditService:
     """Service d'enregistrement et de consultation des métadonnées d'audit."""
 
     def __init__(self, audit_log_dao: AuditLogDao | None = None) -> None:
+        """Initialize the audit service with an optional DAO override."""
         self.dao = audit_log_dao if audit_log_dao is not None else AuditLogDao()
 
     def record(

@@ -8,8 +8,10 @@ def test_reset_database_run():
     mock_conn = MagicMock()
     mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
 
-    with patch("utils.reset_database.DBConnection") as mock_db, \
-         patch.dict("os.environ", {"POSTGRES_SCHEMA": "project_test"}):
+    with (
+        patch("utils.reset_database.DBConnection") as mock_db,
+        patch.dict("os.environ", {"POSTGRES_SCHEMA": "project_test"}),
+    ):
         mock_db.return_value.is_sqlite = False
         mock_db.return_value.connection.__enter__.return_value = mock_conn
 

@@ -17,7 +17,7 @@ import unicodedata
 from collections.abc import Iterable
 
 # Caractères de largeur nulle et trait d'union conditionnel, invisibles à l'écran.
-_INVISIBLE = dict.fromkeys(map(ord, "​‌‍⁠﻿­"), None)
+_INVISIBLE = dict.fromkeys(map(ord, "\u200b\u200c\u200d\u2060\ufeff\u00ad"), None)
 
 _APOSTROPHES = str.maketrans({"’": "'", "‘": "'", "ʼ": "'", "`": "'", "´": "'"})
 

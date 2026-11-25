@@ -5,6 +5,7 @@ from enum import StrEnum
 
 class Audience(StrEnum):
     """Public cible du document à caviarder."""
+
     PUBLIC = "PUBLIC"
     INTERNE = "INTERNE"
     RESTREINT = "RESTREINT"
@@ -13,6 +14,7 @@ class Audience(StrEnum):
 @dataclass
 class RedactionContext:
     """Contexte de publication du document influençant le caviardage."""
+
     population_size: int | None = None
     audience: Audience = Audience.PUBLIC
 
@@ -20,6 +22,7 @@ class RedactionContext:
 @dataclass
 class Document:
     """Document soumis au caviardage, avec son contexte et son empreinte cryptographique."""
+
     content: str
     context: RedactionContext = field(default_factory=RedactionContext)
     filename: str = "document.txt"

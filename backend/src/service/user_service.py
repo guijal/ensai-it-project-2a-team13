@@ -1,6 +1,9 @@
 import logging
 import secrets
+import sqlite3
 from typing import Any
+
+import psycopg2
 
 from src.business_object.user import User
 from src.dao.session_dao import SessionDao
@@ -10,9 +13,10 @@ from utils.security import hash_password, is_legacy_password_hash, verify_passwo
 
 logger = logging.getLogger(__name__)
 
+_PERSISTENCE_ERRORS = (sqlite3.Error, psycopg2.Error, OSError, RuntimeError, ValueError, TypeError)
+
 # Precomputed dummy PBKDF2 hash to ensure constant-time response and prevent user enumeration (ER3-3)
 _DUMMY_PBKDF2_HASH = hash_password("dummy_password_for_timing_protection_123456")
-
 
 
 class UserService:
@@ -20,7 +24,10 @@ class UserService:
 
     _sessions: dict[str, dict[str, Any]] = {}
 
-    def __init__(self, user_dao: UserDao | None = None, session_dao: SessionDao | None = None) -> None:
+    def __init__(
+        self, user_dao: UserDao | None = None, session_dao: SessionDao | None = None
+    ) -> None:
+        """Initialize the user service with optional DAO overrides for testing."""
         self.dao = user_dao if user_dao is not None else UserDao()
         self.session_dao = session_dao if session_dao is not None else SessionDao()
 
@@ -32,7 +39,7 @@ class UserService:
         # 1. Vérification session persistée active dans SessionDao
         try:
             user_id = self.session_dao.get_active_user_id(token)
-        except Exception:
+        except _PERSISTENCE_ERRORS:
             user_id = None
 
         # 2. Support des sessions mémoire / tests si non trouvée en base
@@ -70,7 +77,7 @@ class UserService:
             if SessionDao().is_token_revoked_or_expired(token):
                 cls._sessions.pop(token, None)
                 return None
-        except Exception as exc:
+        except _PERSISTENCE_ERRORS as exc:
             logger.debug("Vérification statut session en base impossible : %s", exc)
 
         if token in cls._sessions:
@@ -84,7 +91,7 @@ class UserService:
                             cls._sessions.pop(token, None)
                             return None
                         sess["role"] = user.role
-                except Exception as exc:
+                except _PERSISTENCE_ERRORS as exc:
                     logger.debug("Impossible d'actualiser le rôle de session : %s", exc)
             return sess
 
@@ -104,7 +111,7 @@ class UserService:
                     }
                     cls._sessions[token] = sess
                     return sess
-        except Exception as exc:
+        except _PERSISTENCE_ERRORS as exc:
             logger.debug("Échec résolution session en base : %s", exc)
         return None
 
@@ -135,7 +142,7 @@ class UserService:
         self.revoke_session(token)
         try:
             self.session_dao.revoke_session(token)
-        except Exception as exc:
+        except _PERSISTENCE_ERRORS as exc:
             logger.warning("Échec de la révocation de la session en base : %s", exc)
 
     def authenticate(
@@ -170,13 +177,13 @@ class UserService:
         # Mise à jour de la dernière connexion
         try:
             self.dao.update_derniere_connexion(user.id_utilisateur)
-        except Exception as e:
+        except _PERSISTENCE_ERRORS as e:
             logger.warning("Impossible de mettre à jour derniere_connexion : %s", e)
 
         token = f"token_{secrets.token_urlsafe(32)}"
         try:
             self.session_dao.create(user.id_utilisateur, token, ip_address, user_agent)
-        except Exception as exc:
+        except _PERSISTENCE_ERRORS as exc:
             logger.warning("Impossible de persister la session en base : %s", exc)
 
         session_info = {
@@ -219,6 +226,7 @@ class UserService:
     def _create_user(
         self, email: str, password: str, prenom: str, nom: str, organisation: str, role: str
     ) -> User:
+        """Validate uniqueness, hash the password, and persist a new User record."""
         email = email.strip().lower()
         existing = self.dao.get_by_email(email)
         if existing is not None:
@@ -238,8 +246,13 @@ class UserService:
         return self.dao.create(user)
 
     def create_user_with_role(
-        self, email: str, password: str, prenom: str = "", nom: str = "",
-        organisation: str = "", role: str = "utilisateur",
+        self,
+        email: str,
+        password: str,
+        prenom: str = "",
+        nom: str = "",
+        organisation: str = "",
+        role: str = "utilisateur",
     ) -> User:
         """Create a user with an explicit role for a protected admin route."""
         if role not in {"utilisateur", "superviseur", "administrateur"}:
@@ -321,7 +334,7 @@ class UserService:
         # Révoquer l'ensemble des sessions en cours pour forcer l'invalidation sur tous les devices (ER3-2)
         try:
             self.session_dao.revoke_user_sessions(user_id)
-        except Exception as exc:
+        except _PERSISTENCE_ERRORS as exc:
             logger.warning("Échec de la révocation des sessions en base : %s", exc)
         self.revoke_user_sessions(user_id)
 
@@ -329,7 +342,7 @@ class UserService:
         new_token = f"token_{secrets.token_urlsafe(32)}"
         try:
             self.session_dao.create(user.id_utilisateur, new_token, ip_address, user_agent)
-        except Exception as exc:
+        except _PERSISTENCE_ERRORS as exc:
             logger.warning("Impossible de persister la nouvelle session : %s", exc)
 
         session_info = {
@@ -383,12 +396,14 @@ class UserService:
         )
         created_user = self.dao.create(admin_user)
 
-        session = self.authenticate(norm_email, password, ip_address=ip_address, user_agent=user_agent)
+        session = self.authenticate(
+            norm_email, password, ip_address=ip_address, user_agent=user_agent
+        )
         if not session:
             token = f"token_{secrets.token_urlsafe(32)}"
             try:
                 self.session_dao.create(created_user.id_utilisateur, token, ip_address, user_agent)
-            except Exception as exc:
+            except _PERSISTENCE_ERRORS as exc:
                 logger.warning("Impossible de persister la session d'initialisation : %s", exc)
             session = {
                 "access_token": token,
@@ -401,4 +416,3 @@ class UserService:
             }
             self.register_session(token, session)
         return session
-

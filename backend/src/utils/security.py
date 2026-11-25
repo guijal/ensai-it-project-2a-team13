@@ -10,7 +10,11 @@ _PBKDF2_ITERATIONS = 600_000
 
 # Migration sunset: Legacy unsalted SHA-256 hashes are deprecated and disabled by default.
 # Can be enabled explicitly for temporary maintenance via ALLOW_LEGACY_PASSWORDS=true (ER3-6).
-ALLOW_LEGACY_PASSWORDS = os.getenv("ALLOW_LEGACY_PASSWORDS", "false").lower() in {"true", "1", "yes"}
+ALLOW_LEGACY_PASSWORDS = os.getenv("ALLOW_LEGACY_PASSWORDS", "false").lower() in {
+    "true",
+    "1",
+    "yes",
+}
 
 
 def hash_password(password: str, salt: str | None = None) -> str:

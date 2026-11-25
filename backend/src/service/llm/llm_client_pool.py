@@ -1,8 +1,10 @@
 import logging
+import sqlite3
 import threading
 import time
 from collections import OrderedDict
 
+import psycopg2
 import requests
 
 from src.dao.user_llm_config_dao import UserLlmConfigDao
@@ -29,6 +31,7 @@ class UserLlmPool:
         ttl_seconds: float = 1800.0,
         dao: UserLlmConfigDao | None = None,
     ) -> None:
+        """Initialize the LRU/TTL detector pool with a fallback default detector."""
         self.default_detector = default_detector if default_detector is not None else LlmDetector()
         self.max_size = max_size
         self.ttl_seconds = ttl_seconds
@@ -63,7 +66,7 @@ class UserLlmPool:
         # Non trouvé en cache : consultation de la BDD
         try:
             config = self.dao.get_by_user_id(user_id)
-        except Exception as exc:
+        except (sqlite3.Error, psycopg2.Error, OSError, RuntimeError, ValueError, TypeError) as exc:
             logger.warning(
                 "Impossible de charger la configuration LLM pour user %s : %s. Utilisation du fallback global.",
                 user_id,
@@ -119,5 +122,7 @@ class UserLlmPool:
                 session = getattr(detector.client, "_session", None)
                 if session is not None and hasattr(session, "close"):
                     session.close()
-            except Exception as exc:
-                logger.debug("Erreur lors de la fermeture de la session HTTP pour user %s : %s", user_id, exc)
+            except (OSError, RuntimeError, AttributeError) as exc:
+                logger.debug(
+                    "Erreur lors de la fermeture de la session HTTP pour user %s : %s", user_id, exc
+                )

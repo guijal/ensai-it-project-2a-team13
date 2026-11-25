@@ -6,7 +6,7 @@ import dotenv
 def load_environment_variables():
     """Loads environment variables from the .env file (preserves existing env vars)."""
     succes = dotenv.load_dotenv(override=False)
-    logging.info(f"Load environment variables: {'SUCCES' if succes else 'FAIL'}")
+    logging.info("Load environment variables: %s", "SUCCES" if succes else "FAIL")
 
 
 def mask_value(key, value):
@@ -39,4 +39,4 @@ def display_values(include_prefix=None, exclude_prefix=None):
             continue
         if exclude_prefix and key.startswith(exclude_prefix):
             continue
-        logging.info(f"{key}={mask_value(key, value)}")
+        logging.info("%s=%s", key, mask_value(key, value))

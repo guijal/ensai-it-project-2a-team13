@@ -1,18 +1,26 @@
 import datetime
 import logging
 import os
-import re
 import sqlite3
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 import psycopg2
-from pydantic import BaseModel, Field, field_validator
 
 from src.business_object.user import User
-from src.dao.db_connection import DBConnection, validate_db_host
+from src.dao.db_connection import DBConnection
 from src.dao.db_metadata_dao import DbMetadataDao
 from src.dao.sqlite_adapter import _sqlite_compatible_sql
+from src.service.db_config_models import (
+    CHUNK_SIZE,
+    RESERVED_NAMES,
+    ROOT_DIR,
+    SQLITE_FILENAME_REGEX,
+    DbTargetConfig,
+    ResetActiveDbRequest,
+    SqliteDbCreateRequest,
+    update_env_file_db,
+)
 from src.service.db_migration_service import (
     backup_sqlite_file,
     migrate_data_to_postgres,
@@ -24,11 +32,6 @@ from utils.security import verify_password
 logger = logging.getLogger(__name__)
 
 DATA_DIR = Path(__file__).resolve().parents[3] / "data"
-ROOT_DIR = Path(__file__).resolve().parents[3]
-CHUNK_SIZE = 500
-
-SQLITE_FILENAME_REGEX = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_\-]{1,60}\.(db|sqlite|sqlite3)$")
-RESERVED_NAMES = {"CON", "PRN", "AUX", "NUL", "INIT_DB.SQL", "POP_DB.SQL", "POP_DB_TEST.SQL", "BACKUPS"}
 
 
 def resolve_safe_sqlite_path(path_or_filename: str | Path) -> Path:
@@ -55,102 +58,48 @@ def resolve_safe_sqlite_path(path_or_filename: str | Path) -> Path:
         is_in_data = resolved_p.parent == DATA_DIR.resolve()
         is_in_tmp = "pytest" in str(resolved_p).lower() or "temp" in str(resolved_p).lower()
         if not (is_in_data or is_in_tmp):
-            raise ValueError("Tentative d'évasion de répertoire détectée : la base doit résider dans data/.")
+            raise ValueError(
+                "Tentative d'évasion de répertoire détectée : la base doit résider dans data/."
+            )
         return resolved_p
 
     # Chemins relatifs : interdiction des séparateurs et traversées hors de data/
     if p.parent not in (Path("."), Path("data")):
-        raise ValueError("Tentative d'évasion de répertoire détectée : le fichier doit résider directement dans data/.")
+        raise ValueError(
+            "Tentative d'évasion de répertoire détectée : le fichier doit résider directement dans data/."
+        )
 
     target = (DATA_DIR / filename).resolve()
     if target.parent != DATA_DIR.resolve():
-        raise ValueError("Tentative d'évasion de répertoire détectée : le fichier doit résider directement dans data/.")
+        raise ValueError(
+            "Tentative d'évasion de répertoire détectée : le fichier doit résider directement dans data/."
+        )
     if target.is_symlink():
         raise ValueError("L'utilisation de liens symboliques est formellement interdite.")
 
     return target
 
 
-class SqliteDbCreateRequest(BaseModel):
-    """Requête de création d'une nouvelle base de données SQLite dans data/."""
-
-    filename: str = Field(
-        ...,
-        min_length=4,
-        max_length=64,
-        pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_\-]{1,60}\.(db|sqlite|sqlite3)$",
-        description="Nom de fichier de la nouvelle base de données locale dans data/.",
-    )
-
-
-class ResetActiveDbRequest(BaseModel):
-    """Requête de réinitialisation de la base de données active."""
-
-    admin_password: str = Field(..., min_length=1, description="Mot de passe administrateur pour confirmation")
-
-
-class DbTargetConfig(BaseModel):
-    """Configuration de la base de données cible pour inspection ou basculement."""
-
-    engine: Literal["sqlite", "postgres"] = "postgres"
-    host: str = Field(default="localhost", max_length=253)
-    port: int = Field(default=5432, ge=1, le=65535)
-    database: str = Field(default="anonymia", pattern=r"^[a-zA-Z0-9_]{1,63}$")
-    username: str = Field(default="postgres", pattern=r"^[a-zA-Z0-9_]{1,63}$")
-    password: str = Field(default="", max_length=256)
-    schema_name: str = Field(default="project", pattern=r"^[a-zA-Z0-9_]{1,63}$")
-    sslmode: Literal["require", "prefer", "disable"] = "prefer"
-    mode: Literal["preserve", "clone", "reset"] = "preserve"
-    admin_password_confirm: str | None = None
-    sqlite_path: str | None = None
-
-    @field_validator("host")
-    @classmethod
-    def validate_host_security(cls, v: str) -> str:
-        """Valide que l'hôte cible respecte les garde-fous anti-SSRF."""
-        validate_db_host(v)
-        return v
-
-
-def update_env_file_db(engine: str, config: dict[str, Any]) -> None:
-    """Met à jour les variables de base de données dans le fichier .env si présent."""
-    env_path = ROOT_DIR / ".env"
-    if not env_path.exists():
-        return
-
-    try:
-        content = env_path.read_text(encoding="utf-8")
-        updates: dict[str, str] = {}
-        if engine == "postgres":
-            updates["POSTGRES_HOST"] = str(config.get("host", ""))
-            updates["POSTGRES_PORT"] = str(config.get("port", 5432))
-            updates["POSTGRES_DATABASE"] = str(config.get("database", "defaultdb"))
-            updates["POSTGRES_USER"] = str(config.get("username", "user"))
-            updates["POSTGRES_PASSWORD"] = str(config.get("password", ""))
-            updates["POSTGRES_SCHEMA"] = str(config.get("schema_name", "project"))
-        else:
-            updates["POSTGRES_HOST"] = ""
-            if config.get("sqlite_path"):
-                updates["SQLITE_DB_PATH"] = str(config.get("sqlite_path"))
-
-        for key, val in updates.items():
-            pattern = rf"^({key}\s*=.*)$"
-            clean_val = str(val).replace("\\", "/")
-            if re.search(pattern, content, flags=re.MULTILINE):
-                content = re.sub(pattern, lambda m, k=key, v=clean_val: f"{k}={v}", content, flags=re.MULTILINE)
-            else:
-                content += f"\n{key}={clean_val}"
-
-        env_path.write_text(content, encoding="utf-8")
-        logger.info("Fichier .env mis à jour avec les paramètres BDD (%s).", engine)
-    except Exception as exc:
-        logger.warning("Impossible de mettre à jour le fichier .env : %s", exc)
+__all__ = [
+    "CHUNK_SIZE",
+    "DATA_DIR",
+    "RESERVED_NAMES",
+    "ROOT_DIR",
+    "SQLITE_FILENAME_REGEX",
+    "DbConfigService",
+    "DbTargetConfig",
+    "ResetActiveDbRequest",
+    "SqliteDbCreateRequest",
+    "resolve_safe_sqlite_path",
+    "update_env_file_db",
+]
 
 
 class DbConfigService:
     """Service d'administration pour l'inspection, le test et la bascule dynamique du moteur BDD."""
 
     def __init__(self, metadata_dao: DbMetadataDao | None = None) -> None:
+        """Initialize the database configuration service."""
         self.metadata_dao = metadata_dao if metadata_dao is not None else DbMetadataDao()
 
     def get_current_status(self) -> dict[str, Any]:
@@ -166,7 +115,9 @@ class DbConfigService:
             "is_sqlite": is_sqlite,
             "host": "SQLite local" if is_sqlite else os.getenv("POSTGRES_HOST", "postgres"),
             "port": int(os.getenv("POSTGRES_PORT", 5432)),
-            "database": sqlite_filename if is_sqlite else os.getenv("POSTGRES_DATABASE", "defaultdb"),
+            "database": sqlite_filename
+            if is_sqlite
+            else os.getenv("POSTGRES_DATABASE", "defaultdb"),
             "sqlite_path": sqlite_path_str if is_sqlite else None,
             "username": "local" if is_sqlite else os.getenv("POSTGRES_USER", "user"),
             "schema_name": "SQLite" if is_sqlite else os.getenv("POSTGRES_SCHEMA", "project"),
@@ -203,13 +154,15 @@ class DbConfigService:
 
             is_active = (active_db_path is not None) and (resolved_entry == active_db_path)
             stat = entry.stat()
-            results.append({
-                "filename": entry.name,
-                "path": str(Path("data") / entry.name),
-                "size_bytes": stat.st_size,
-                "last_modified": datetime.datetime.fromtimestamp(stat.st_mtime).isoformat(),
-                "is_active": is_active,
-            })
+            results.append(
+                {
+                    "filename": entry.name,
+                    "path": str(Path("data") / entry.name),
+                    "size_bytes": stat.st_size,
+                    "last_modified": datetime.datetime.fromtimestamp(stat.st_mtime).isoformat(),
+                    "is_active": is_active,
+                }
+            )
 
         results.sort(key=lambda x: (not x["is_active"], x["filename"].lower()))
         return results
@@ -226,7 +179,9 @@ class DbConfigService:
         except FileExistsError as exc:
             raise ValueError(f"Le fichier '{target_path.name}' existe déjà.") from exc
         except Exception as exc:
-            raise RuntimeError(f"Impossible de créer le fichier '{target_path.name}' : {exc}") from exc
+            raise RuntimeError(
+                f"Impossible de créer le fichier '{target_path.name}' : {exc}"
+            ) from exc
 
         conn = None
         try:
@@ -240,7 +195,9 @@ class DbConfigService:
                 conn.close()
             if target_path.exists():
                 target_path.unlink(missing_ok=True)
-            raise RuntimeError(f"Échec de l'initialisation du schéma dans '{target_path.name}' : {exc}") from exc
+            raise RuntimeError(
+                f"Échec de l'initialisation du schéma dans '{target_path.name}' : {exc}"
+            ) from exc
         finally:
             if conn:
                 conn.close()
@@ -248,7 +205,9 @@ class DbConfigService:
         logger.info("Nouvelle base SQLite créée et initialisée : %s", target_path)
         return {
             "filename": target_path.name,
-            "path": str(Path("data") / target_path.name) if target_path.parent == DATA_DIR.resolve() else str(target_path),
+            "path": str(Path("data") / target_path.name)
+            if target_path.parent == DATA_DIR.resolve()
+            else str(target_path),
             "created": True,
         }
 
@@ -289,13 +248,16 @@ class DbConfigService:
     def reset_active_database(self, current_admin: User, admin_password: str) -> dict[str, Any]:
         """Réinitialise la base active à zéro (état vierge) après confirmation mot de passe."""
         if not admin_password:
-            raise ValueError("Le mot de passe administrateur est obligatoire pour confirmer la réinitialisation.")
+            raise ValueError(
+                "Le mot de passe administrateur est obligatoire pour confirmer la réinitialisation."
+            )
         if not verify_password(admin_password, current_admin.mdp_hash):
             raise ValueError("Mot de passe administrateur incorrect. Opération annulée.")
 
         backup_file = self.backup_current_sqlite()
 
         from src.utils.reset_database import ResetDatabase
+
         ResetDatabase().run(seed=False)
 
         UserService.clear_all_sessions()
@@ -307,11 +269,15 @@ class DbConfigService:
             "message": "Base de données réinitialisée avec succès. Redirection vers l'assistant d'initialisation.",
         }
 
-    def inspect_target(self, config: DbTargetConfig, current_admin_email: str | None = None) -> dict[str, Any]:
+    def inspect_target(
+        self, config: DbTargetConfig, current_admin_email: str | None = None
+    ) -> dict[str, Any]:
         """Sonde la base cible (PostgreSQL ou SQLite) et retourne le rapport de pré-vol."""
         is_active = self.is_target_active(config)
         if config.engine == "postgres":
-            res = DBConnection.test_target_postgres(config.model_dump(), current_admin_email=current_admin_email)
+            res = DBConnection.test_target_postgres(
+                config.model_dump(), current_admin_email=current_admin_email
+            )
             res["is_active"] = is_active
             return res
 
@@ -346,7 +312,12 @@ class DbConfigService:
             cur.execute("SELECT name FROM sqlite_master WHERE type='table'")
             tables = {r[0] for r in cur.fetchall()}
             counts = {}
-            for t in ("utilisateur", "audit_log", "configuration_llm_utilisateur", "session_utilisateur"):
+            for t in (
+                "utilisateur",
+                "audit_log",
+                "configuration_llm_utilisateur",
+                "session_utilisateur",
+            ):
                 if t in tables:
                     cur.execute(f"SELECT COUNT(*) FROM {t}")
                     counts[t] = cur.fetchone()[0]
@@ -416,7 +387,9 @@ class DbConfigService:
         # 1. Exigence de mot de passe administrateur pour les opérations destructives
         if config.mode in ("clone", "reset"):
             if not config.admin_password_confirm:
-                raise ValueError("La confirmation par mot de passe administrateur est requise pour cette opération.")
+                raise ValueError(
+                    "La confirmation par mot de passe administrateur est requise pour cette opération."
+                )
             if not verify_password(config.admin_password_confirm, current_admin.mdp_hash):
                 raise ValueError("Mot de passe administrateur incorrect. Opération annulée.")
 
@@ -449,7 +422,9 @@ class DbConfigService:
                 try:
                     with conn_pg.cursor() as cur:
                         init_sql = (DATA_DIR / "init_db.sql").read_text(encoding="utf-8")
-                        cur.execute(f"DROP SCHEMA IF EXISTS {config.schema_name} CASCADE; CREATE SCHEMA {config.schema_name};")
+                        cur.execute(
+                            f"DROP SCHEMA IF EXISTS {config.schema_name} CASCADE; CREATE SCHEMA {config.schema_name};"
+                        )
                         cur.execute(init_sql)
                     conn_pg.commit()
                 finally:
@@ -476,6 +451,7 @@ class DbConfigService:
 
         elif config.engine == "sqlite":
             target_path = resolve_safe_sqlite_path(config.sqlite_path or "anonymia.db")
+            # Normalise le chemin en relatif ('data/<nom>') pour la portabilité du fichier .env.
             if target_path.parent == DATA_DIR.resolve():
                 target_switch_config["sqlite_path"] = str(Path("data") / target_path.name)
             else:
@@ -483,6 +459,7 @@ class DbConfigService:
             if config.mode == "clone":
                 migrated_counts = self.migrate_data_to_sqlite(target_path)
             elif config.mode == "reset":
+                # Désactive temporairement les clés étrangères pour supprimer les tables dans n'importe quel ordre.
                 init_sql = (DATA_DIR / "init_db.sql").read_text(encoding="utf-8")
                 sqlite_sql = _sqlite_compatible_sql(init_sql)
                 conn = sqlite3.connect(str(target_path))
@@ -511,7 +488,9 @@ class DbConfigService:
         update_env_file_db(config.engine, target_switch_config)
 
         # 8. Bilan de bascule
-        redirect_to_wizard = (config.mode == "reset") or (config.mode == "preserve" and preflight.get("is_empty", False))
+        redirect_to_wizard = (config.mode == "reset") or (
+            config.mode == "preserve" and preflight.get("is_empty", False)
+        )
 
         return {
             "success": True,

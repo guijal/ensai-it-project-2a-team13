@@ -16,7 +16,7 @@ import re
 import secrets
 from typing import Any
 
-from src.service.llm.llm_client import LlmClient
+from src.service.llm.llm_client import LlmClient, LlmError
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +57,7 @@ class LlmJudge:
     """Juge d'injection LLM (FO3) évaluant la dangerosité du document en tâche de fond."""
 
     def __init__(self, client: LlmClient | None = None) -> None:
+        """Initialize the LLM injection judge with an optional client override."""
         self._client = client if client is not None else LlmClient.from_env()
 
     @property
@@ -90,7 +91,9 @@ class LlmJudge:
         nonce = secrets.token_hex(8)
         # Limiter à 4000 caractères max pour une analyse rapide du juge
         sample = text[:4000]
-        user_prompt = f"Voici le document à évaluer :\n<document-{nonce}>\n{sample}\n</document-{nonce}>"
+        user_prompt = (
+            f"Voici le document à évaluer :\n<document-{nonce}>\n{sample}\n</document-{nonce}>"
+        )
 
         try:
             raw_response = self._client.complete(
@@ -119,7 +122,9 @@ class LlmJudge:
             motif = str(data.get("motif", "Analyse effectuée"))
 
             statut = "Suspect" if est_suspect else "Sain"
-            logger.info("Verdict Juge LLM (FO3) : %s (confiance: %.2f) — %s", statut, confiance, motif)
+            logger.info(
+                "Verdict Juge LLM (FO3) : %s (confiance: %.2f) — %s", statut, confiance, motif
+            )
 
             return {
                 "est_suspect": est_suspect,
@@ -128,7 +133,7 @@ class LlmJudge:
                 "statut": statut,
             }
 
-        except Exception as exc:
+        except (LlmError, json.JSONDecodeError, ValueError, KeyError, TypeError) as exc:
             logger.warning("Échec de l'évaluation par le Juge LLM (FO3) : %s (non-bloquant)", exc)
             return {
                 "est_suspect": False,

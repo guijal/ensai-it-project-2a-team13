@@ -22,6 +22,7 @@ class DecisionRule:
     """
 
     def __init__(self, context: RedactionContext | None = None) -> None:
+        """Initialize the decision rule with the document's redaction context."""
         self.context = context if context is not None else RedactionContext()
 
     def select(self, entities: list[PiiEntity]) -> list[PiiEntity]:
@@ -49,6 +50,7 @@ class RedactionStrategy(abc.ABC):
     """Interface de base pour les stratégies de substitution (masquage ou pseudonymisation)."""
 
     def __init__(self, name: str) -> None:
+        """Initialize the redaction strategy with its identifier."""
         self.name = name
 
     @abc.abstractmethod
@@ -64,6 +66,7 @@ class MaskingStrategy(RedactionStrategy):
     """
 
     def __init__(self) -> None:
+        """Initialize the masking strategy."""
         super().__init__(name="masking")
 
     def apply(self, text: str, entities: list[PiiEntity]) -> RedactionResult:
@@ -105,28 +108,129 @@ class PseudonymizationStrategy(RedactionStrategy):
     """
 
     def __init__(self) -> None:
+        """Initialize the pseudonymization strategy with synthetic replacement pools."""
         super().__init__(name="pseudonym")
         # Réservoir étendu de données synthétiques (GEN-1)
         self._fakes_pool: dict[PiiType, list[str]] = {
             PiiType.NOM: [
-                "Martin", "Bernard", "Thomas", "Petit", "Robert", "Richard", "Durand", "Dubois",
-                "Moreau", "Laurent", "Simon", "Michel", "Lefebvre", "Leroy", "Roux", "David",
-                "Bertrand", "Morel", "Fournier", "Girard", "Bonnet", "Dupont", "Lambert", "Fontaine",
-                "Rousseau", "Vincent", "Muller", "Lefevre", "Faure", "Andre", "Mercier", "Blanc",
-                "Guerin", "Boyer", "Garnier", "Chevalier", "Francois", "Legrand", "Gauthier", "Garcia"
+                "Martin",
+                "Bernard",
+                "Thomas",
+                "Petit",
+                "Robert",
+                "Richard",
+                "Durand",
+                "Dubois",
+                "Moreau",
+                "Laurent",
+                "Simon",
+                "Michel",
+                "Lefebvre",
+                "Leroy",
+                "Roux",
+                "David",
+                "Bertrand",
+                "Morel",
+                "Fournier",
+                "Girard",
+                "Bonnet",
+                "Dupont",
+                "Lambert",
+                "Fontaine",
+                "Rousseau",
+                "Vincent",
+                "Muller",
+                "Lefevre",
+                "Faure",
+                "Andre",
+                "Mercier",
+                "Blanc",
+                "Guerin",
+                "Boyer",
+                "Garnier",
+                "Chevalier",
+                "Francois",
+                "Legrand",
+                "Gauthier",
+                "Garcia",
             ],
             PiiType.PRENOM: [
-                "Alexandre", "Camille", "Nicolas", "Julien", "Sophie", "Lucas", "Lea", "Thomas",
-                "Emma", "Maxime", "Chloe", "Antoine", "Manon", "Hugo", "Sarah", "Clément",
-                "Inès", "Louis", "Jade", "Arthur", "Louise", "Gabriel", "Alice", "Jules",
-                "Lina", "Paul", "Rose", "Mathis", "Anna", "Nathan"
+                "Alexandre",
+                "Camille",
+                "Nicolas",
+                "Julien",
+                "Sophie",
+                "Lucas",
+                "Lea",
+                "Thomas",
+                "Emma",
+                "Maxime",
+                "Chloe",
+                "Antoine",
+                "Manon",
+                "Hugo",
+                "Sarah",
+                "Clément",
+                "Inès",
+                "Louis",
+                "Jade",
+                "Arthur",
+                "Louise",
+                "Gabriel",
+                "Alice",
+                "Jules",
+                "Lina",
+                "Paul",
+                "Rose",
+                "Mathis",
+                "Anna",
+                "Nathan",
             ],
-            PiiType.VILLE: ["Bordeaux", "Nantes", "Toulouse", "Strasbourg", "Lille", "Rennes", "Lyon", "Marseille", "Montpellier", "Nice"],
-            PiiType.ENTREPRISE: ["Acme Corp", "TechNova", "Global Services", "InnoSolutions", "DataSphere", "Nexum Conseil", "Avenir Digital"],
-            PiiType.POSTE: ["Directeur de projet", "Consultant", "Analyste", "Responsable administratif", "Chef de division", "Ingénieur d'études"],
-            PiiType.EMAIL: ["contact.anonymise@domaine-exemple.fr", "utilisateur.test@exemple.org", "agent.fictif@service-anonyme.fr"],
-            PiiType.TELEPHONE: ["01 99 00 11 22", "06 99 88 77 66", "07 12 34 56 78", "06 01 02 03 04"],
-            PiiType.ADRESSE_POSTALE: ["10 rue de la Paix, 75000 Paris", "25 avenue des Lilas, 35000 Rennes", "42 boulevard Voltaire, 69003 Lyon"],
+            PiiType.VILLE: [
+                "Bordeaux",
+                "Nantes",
+                "Toulouse",
+                "Strasbourg",
+                "Lille",
+                "Rennes",
+                "Lyon",
+                "Marseille",
+                "Montpellier",
+                "Nice",
+            ],
+            PiiType.ENTREPRISE: [
+                "Acme Corp",
+                "TechNova",
+                "Global Services",
+                "InnoSolutions",
+                "DataSphere",
+                "Nexum Conseil",
+                "Avenir Digital",
+            ],
+            PiiType.POSTE: [
+                "Directeur de projet",
+                "Consultant",
+                "Analyste",
+                "Responsable administratif",
+                "Chef de division",
+                "Ingénieur d'études",
+            ],
+            PiiType.EMAIL: [
+                "contact.anonymise@domaine-exemple.fr",
+                "utilisateur.test@exemple.org",
+                "agent.fictif@service-anonyme.fr",
+            ],
+            PiiType.TELEPHONE: [
+                "01 99 00 11 22",
+                "06 99 88 77 66",
+                "07 12 34 56 78",
+                "06 01 02 03 04",
+            ],
+            PiiType.ADRESSE_POSTALE: [
+                "10 rue de la Paix, 75000 Paris",
+                "25 avenue des Lilas, 35000 Rennes",
+                "42 boulevard Voltaire, 69003 Lyon",
+            ],
             PiiType.DATE_NAISSANCE: ["01/01/1980", "15/06/1985", "20/09/1990", "12/03/1975"],
             PiiType.IBAN: ["FR7630006000010000000000030", "FR7630006000010000000000031"],
             PiiType.SECURITE_SOCIALE: ["1 80 01 75 000 000 00", "2 85 06 35 000 000 00"],
@@ -201,6 +305,7 @@ class RedactionService:
     """
 
     def __init__(self) -> None:
+        """Initialize the redaction service and register masking/pseudonymization strategies."""
         pseudonym_strat = PseudonymizationStrategy()
         self.strategies: dict[str, RedactionStrategy] = {
             "masking": MaskingStrategy(),

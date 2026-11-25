@@ -160,9 +160,7 @@ with col_options:
                 help="Balises : étiquettes explicites. Pseudonymisation : données fictives réalistes.",
             )
             selected_strategy = (
-                "pseudonymization"
-                if "Pseudonymisation" in redaction_strategy_option
-                else "masking"
+                "pseudonymization" if "Pseudonymisation" in redaction_strategy_option else "masking"
             )
 
         with st.expander("Paramètres de sécurité"):
@@ -218,7 +216,11 @@ if submit_btn:
             step4_box = st.empty()
 
             method_key = DETECTION_METHODS[detection_method]
-            strat_label = "Masquage par balises" if selected_strategy == "masking" else "Pseudonymisation réaliste"
+            strat_label = (
+                "Masquage par balises"
+                if selected_strategy == "masking"
+                else "Pseudonymisation réaliste"
+            )
             uses_llm = method_key in {"hybrid", "llm", "llm_direct"}
 
             if method_key == "hybrid":
@@ -227,13 +229,9 @@ if submit_btn:
                     "modèle d'IA souverain (noms, adresses, contexte) et outil linguistique local (spaCy)"
                 )
             elif method_key == "llm":
-                method_desc = (
-                    "Recherche déterministe des identifiants et analyse sémantique par le modèle d'IA"
-                )
+                method_desc = "Recherche déterministe des identifiants et analyse sémantique par le modèle d'IA"
             elif method_key == "ner":
-                method_desc = (
-                    "Reconnaissance linguistique par le modèle local spaCy combinée aux règles automatiques"
-                )
+                method_desc = "Reconnaissance linguistique par le modèle local spaCy combinée aux règles automatiques"
             elif method_key == "regex":
                 method_desc = (
                     "Recherche automatique instantanée basée sur des règles prédéfinies (sans IA)"
@@ -264,9 +262,13 @@ if submit_btn:
 
             # Arbitrage Juge d'IA
             if not uses_llm:
-                step_judge_box.markdown("⚖️ **Arbitrage de sécurité (Juge IA) :** ⏹️ *Non sollicité (méthode sans IA)*")
+                step_judge_box.markdown(
+                    "⚖️ **Arbitrage de sécurité (Juge IA) :** ⏹️ *Non sollicité (méthode sans IA)*"
+                )
             elif not enable_llm_judge:
-                step_judge_box.markdown("⚖️ **Arbitrage de sécurité (Juge IA) :** ⏹️ *Désactivé dans les options*")
+                step_judge_box.markdown(
+                    "⚖️ **Arbitrage de sécurité (Juge IA) :** ⏹️ *Désactivé dans les options*"
+                )
             else:
                 step_judge_box.markdown(
                     "⚖️ **Arbitrage de sécurité (Juge IA) :** 🔄 **EN COURS D'ÉVALUATION...** — "
@@ -297,36 +299,64 @@ if submit_btn:
             resp_doc_hash = doc_hash
             pii_summary_txt = ""
 
-            for msg in api_client.post_stream("/api/v1/sanitize/stream", json=payload, timeout=client_timeout):
+            for msg in api_client.post_stream(
+                "/api/v1/sanitize/stream", json=payload, timeout=client_timeout
+            ):
                 event = msg.get("event")
 
                 if event == "error":
                     err_status = msg.get("status_code", 0)
                     err_data = msg.get("data")
                     if err_status == 400:
-                        err_msg = err_data.get("detail", str(err_data)) if isinstance(err_data, dict) else str(err_data)
-                        step1_box.markdown("🛡️ **Étape 1/4 — Contrôle de sécurité :** ❌ **REQUÊTE INVALIDE (HTTP 400)**")
-                        step2_box.markdown("⚡ **Étape 2/4 — Détection des données :** ⏹️ **NON EXÉCUTÉ**")
-                        step_judge_box.markdown("⚖️ **Arbitrage de sécurité (Juge IA) :** ⏹️ **NON EXÉCUTÉ**")
-                        step3_box.markdown("🔍 **Étape 3/4 — Contrôle de conformité de la sortie :** ⏹️ **NON EXÉCUTÉ**")
-                        step4_box.markdown("🔒 **Étape 4/4 — Remplacement des données & Historique :** ⏹️ **NON EXÉCUTÉ**")
-                        status_box.update(label="❌ Requête invalide (HTTP 400)", state="error", expanded=True)
+                        err_msg = (
+                            err_data.get("detail", str(err_data))
+                            if isinstance(err_data, dict)
+                            else str(err_data)
+                        )
+                        step1_box.markdown(
+                            "🛡️ **Étape 1/4 — Contrôle de sécurité :** ❌ **REQUÊTE INVALIDE (HTTP 400)**"
+                        )
+                        step2_box.markdown(
+                            "⚡ **Étape 2/4 — Détection des données :** ⏹️ **NON EXÉCUTÉ**"
+                        )
+                        step_judge_box.markdown(
+                            "⚖️ **Arbitrage de sécurité (Juge IA) :** ⏹️ **NON EXÉCUTÉ**"
+                        )
+                        step3_box.markdown(
+                            "🔍 **Étape 3/4 — Contrôle de conformité de la sortie :** ⏹️ **NON EXÉCUTÉ**"
+                        )
+                        step4_box.markdown(
+                            "🔒 **Étape 4/4 — Remplacement des données & Historique :** ⏹️ **NON EXÉCUTÉ**"
+                        )
+                        status_box.update(
+                            label="❌ Requête invalide (HTTP 400)", state="error", expanded=True
+                        )
                         st.error(f"**Erreur 400 (Requête invalide) :** {err_msg}")
                         st.stop()
                     elif err_data == "Timeout":
-                        step1_box.markdown("🛡️ **Étape 1/4 — Contrôle de sécurité amont :** ✅ **VALIDÉ**")
+                        step1_box.markdown(
+                            "🛡️ **Étape 1/4 — Contrôle de sécurité amont :** ✅ **VALIDÉ**"
+                        )
                         step2_box.markdown(
                             f"⚡ **Étape 2/4 — Détection des données :** ⏱️ **ÉCHEC (DÉLAI DÉPASSÉ)** — "
                             f"*Le serveur backend n'a pas répondu dans le délai configuré ({int(configured_timeout)}s).* "
                             f"Vérifiez qu'Ollama est actif."
                         )
-                        step_judge_box.markdown("⚖️ **Arbitrage de sécurité (Juge IA) :** ⏱️ **NON EXÉCUTÉ**")
-                        step3_box.markdown("🔍 **Étape 3/4 — Contrôle de conformité de la sortie :** ⏱️ **NON EXÉCUTÉ**")
+                        step_judge_box.markdown(
+                            "⚖️ **Arbitrage de sécurité (Juge IA) :** ⏱️ **NON EXÉCUTÉ**"
+                        )
+                        step3_box.markdown(
+                            "🔍 **Étape 3/4 — Contrôle de conformité de la sortie :** ⏱️ **NON EXÉCUTÉ**"
+                        )
                         step4_box.markdown(
                             "🔒 **Étape 4/4 — Remplacement des données & Historique :** ⏹️ **NON EXÉCUTÉ** — "
                             "*Opération interrompue suite au dépassement du délai d'attente.*"
                         )
-                        status_box.update(label=f"⏱️ Délai d'attente dépassé ({int(configured_timeout)}s)", state="error", expanded=True)
+                        status_box.update(
+                            label=f"⏱️ Délai d'attente dépassé ({int(configured_timeout)}s)",
+                            state="error",
+                            expanded=True,
+                        )
                         st.error(
                             f"**Délai d'attente dépassé ({int(configured_timeout)}s)**\n\n"
                             "Le serveur backend n'a pas répondu dans le temps imparti. Vérifiez qu'Ollama est actif "
@@ -338,23 +368,49 @@ if submit_btn:
                             f"🛡️ **Étape 1/4 — Connexion au serveur :** ❌ **ÉCHEC DE CONNEXION** — "
                             f"*Impossible de joindre le serveur FastAPI sur `{api_client.base_url}`.*"
                         )
-                        step2_box.markdown("⚡ **Étape 2/4 — Détection des données :** ⏹️ **NON DÉMARRÉ**")
-                        step_judge_box.markdown("⚖️ **Arbitrage de sécurité (Juge IA) :** ⏹️ **NON DÉMARRÉ**")
-                        step3_box.markdown("🔍 **Étape 3/4 — Contrôle de conformité de la sortie :** ⏹️ **NON DÉMARRÉ**")
-                        step4_box.markdown("🔒 **Étape 4/4 — Remplacement des données & Historique :** ⏹️ **NON DÉMARRÉ**")
-                        status_box.update(label="❌ Connexion impossible au serveur backend", state="error", expanded=True)
+                        step2_box.markdown(
+                            "⚡ **Étape 2/4 — Détection des données :** ⏹️ **NON DÉMARRÉ**"
+                        )
+                        step_judge_box.markdown(
+                            "⚖️ **Arbitrage de sécurité (Juge IA) :** ⏹️ **NON DÉMARRÉ**"
+                        )
+                        step3_box.markdown(
+                            "🔍 **Étape 3/4 — Contrôle de conformité de la sortie :** ⏹️ **NON DÉMARRÉ**"
+                        )
+                        step4_box.markdown(
+                            "🔒 **Étape 4/4 — Remplacement des données & Historique :** ⏹️ **NON DÉMARRÉ**"
+                        )
+                        status_box.update(
+                            label="❌ Connexion impossible au serveur backend",
+                            state="error",
+                            expanded=True,
+                        )
                         st.error(
                             f"**Impossible de joindre le backend FastAPI sur `{api_client.base_url}` :** `{err_data}`\n\n"
                             "Assurez-vous que le serveur backend est bien démarré (`uv run --project backend python backend/src/main.py`)."
                         )
                         st.stop()
                     else:
-                        step1_box.markdown("🛡️ **Étape 1/4 — Contrôle de sécurité amont :** ✅ **VALIDÉ**")
-                        step2_box.markdown(f"⚡ **Étape 2/4 — Détection des données :** ❌ **ERREUR SERVEUR (HTTP {err_status})**")
-                        step_judge_box.markdown("⚖️ **Arbitrage de sécurité (Juge IA) :** ⏹️ **NON EXÉCUTÉ**")
-                        step3_box.markdown("🔍 **Étape 3/4 — Contrôle de conformité de la sortie :** ⏹️ **NON EXÉCUTÉ**")
-                        step4_box.markdown("🔒 **Étape 4/4 — Remplacement des données & Historique :** ⏹️ **NON EXÉCUTÉ**")
-                        status_box.update(label=f"❌ Erreur inattendue de l'API (HTTP {err_status})", state="error", expanded=True)
+                        step1_box.markdown(
+                            "🛡️ **Étape 1/4 — Contrôle de sécurité amont :** ✅ **VALIDÉ**"
+                        )
+                        step2_box.markdown(
+                            f"⚡ **Étape 2/4 — Détection des données :** ❌ **ERREUR SERVEUR (HTTP {err_status})**"
+                        )
+                        step_judge_box.markdown(
+                            "⚖️ **Arbitrage de sécurité (Juge IA) :** ⏹️ **NON EXÉCUTÉ**"
+                        )
+                        step3_box.markdown(
+                            "🔍 **Étape 3/4 — Contrôle de conformité de la sortie :** ⏹️ **NON EXÉCUTÉ**"
+                        )
+                        step4_box.markdown(
+                            "🔒 **Étape 4/4 — Remplacement des données & Historique :** ⏹️ **NON EXÉCUTÉ**"
+                        )
+                        status_box.update(
+                            label=f"❌ Erreur inattendue de l'API (HTTP {err_status})",
+                            state="error",
+                            expanded=True,
+                        )
                         st.error(f"Erreur inattendue de l'API (HTTP {err_status}) : {err_data}")
                         st.stop()
 
@@ -362,7 +418,11 @@ if submit_btn:
                     has_injection_alert = bool(msg.get("alerte_injection", False))
                     regles_injection = msg.get("regles_injection", [])
                     if has_injection_alert:
-                        regles_txt = f" ({len(regles_injection)} règle(s) : {', '.join(regles_injection)})" if regles_injection else ""
+                        regles_txt = (
+                            f" ({len(regles_injection)} règle(s) : {', '.join(regles_injection)})"
+                            if regles_injection
+                            else ""
+                        )
                         step1_box.markdown(
                             f"🛡️ **Étape 1/4 — Contrôle de sécurité amont (Préfiltre anti-injection) :** ⚠️ **ALERTE NEUTRALISÉE** — "
                             f"*Motifs d'injection détectés{regles_txt}. Modèle durci et document traité en toute sécurité.*"
@@ -429,9 +489,13 @@ if submit_btn:
                                 f"⚖️ **Arbitrage de sécurité (Juge IA) :** ℹ️ *{statut}* — {motif}"
                             )
                     elif status_j == "non_sollicite":
-                        step_judge_box.markdown("⚖️ **Arbitrage de sécurité (Juge IA) :** ⏹️ *Non sollicité (méthode sans IA)*")
+                        step_judge_box.markdown(
+                            "⚖️ **Arbitrage de sécurité (Juge IA) :** ⏹️ *Non sollicité (méthode sans IA)*"
+                        )
                     elif status_j == "desactive":
-                        step_judge_box.markdown("⚖️ **Arbitrage de sécurité (Juge IA) :** ⏹️ *Désactivé dans les options*")
+                        step_judge_box.markdown(
+                            "⚖️ **Arbitrage de sécurité (Juge IA) :** ⏹️ *Désactivé dans les options*"
+                        )
 
                 elif event == "step_validation":
                     if method_key == "llm_direct":
@@ -458,7 +522,9 @@ if submit_btn:
                 elif event == "complete":
                     result_data = msg.get("data")
                     duration_s = time.perf_counter() - t_start
-                    resp_doc_hash = result_data.get("doc_hash", doc_hash) if result_data else doc_hash
+                    resp_doc_hash = (
+                        result_data.get("doc_hash", doc_hash) if result_data else doc_hash
+                    )
 
                     if is_degraded:
                         step4_box.markdown(

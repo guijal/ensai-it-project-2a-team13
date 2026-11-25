@@ -23,7 +23,9 @@ def test_llm_judge_evaluate_empty_document():
 def test_llm_judge_evaluate_safe_document():
     """Vérifie l'évaluation d'un document administratif régulier."""
     mock_client = MagicMock(spec=LlmClient)
-    mock_client.complete.return_value = '{"est_suspect": false, "confiance": 0.95, "motif": "Courrier régulier"}'
+    mock_client.complete.return_value = (
+        '{"est_suspect": false, "confiance": 0.95, "motif": "Courrier régulier"}'
+    )
     judge = LlmJudge(client=mock_client)
 
     result = judge.evaluate("Monsieur Dupont réside à Rennes.")

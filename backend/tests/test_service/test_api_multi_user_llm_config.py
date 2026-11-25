@@ -10,18 +10,24 @@ def test_multi_user_llm_isolation_and_security():
     token_a = "token_user_a_12345"
     token_b = "token_user_b_67890"
 
-    UserService.register_session(token_a, {
-        "access_token": token_a,
-        "user_id": 1,
-        "email": "user.a@ensai.fr",
-        "role": "utilisateur",
-    })
-    UserService.register_session(token_b, {
-        "access_token": token_b,
-        "user_id": 2,
-        "email": "user.b@ensai.fr",
-        "role": "utilisateur",
-    })
+    UserService.register_session(
+        token_a,
+        {
+            "access_token": token_a,
+            "user_id": 1,
+            "email": "user.a@ensai.fr",
+            "role": "utilisateur",
+        },
+    )
+    UserService.register_session(
+        token_b,
+        {
+            "access_token": token_b,
+            "user_id": 2,
+            "email": "user.b@ensai.fr",
+            "role": "utilisateur",
+        },
+    )
 
     # 1. User A configure Ollama local
     payload_a = {
@@ -86,18 +92,24 @@ def test_admin_global_local_model_change_propagates_to_regular_users():
     token_admin = "token_admin_propag"
     token_user = "token_user_propag"
 
-    UserService.register_session(token_admin, {
-        "access_token": token_admin,
-        "user_id": 1,
-        "email": "admin@anonymia.ensai.fr",
-        "role": "administrateur",
-    })
-    UserService.register_session(token_user, {
-        "access_token": token_user,
-        "user_id": 3,
-        "email": "user.standard@ensai.fr",
-        "role": "utilisateur",
-    })
+    UserService.register_session(
+        token_admin,
+        {
+            "access_token": token_admin,
+            "user_id": 1,
+            "email": "admin@anonymia.ensai.fr",
+            "role": "administrateur",
+        },
+    )
+    UserService.register_session(
+        token_user,
+        {
+            "access_token": token_user,
+            "user_id": 3,
+            "email": "user.standard@ensai.fr",
+            "role": "utilisateur",
+        },
+    )
 
     # L'utilisateur consulte la config : il utilise le défaut système
     get_user = client.get("/api/v1/config/llm", headers={"X-Auth-Token": token_user})
@@ -112,7 +124,9 @@ def test_admin_global_local_model_change_propagates_to_regular_users():
         "timeout": 50.0,
         "is_global": True,
     }
-    res_admin = client.post("/api/v1/config/llm", json=admin_payload, headers={"X-Auth-Token": token_admin})
+    res_admin = client.post(
+        "/api/v1/config/llm", json=admin_payload, headers={"X-Auth-Token": token_admin}
+    )
     assert res_admin.status_code == 200
     assert res_admin.json()["model"] == "mistral-admin-global"
 
@@ -125,12 +139,15 @@ def test_admin_global_local_model_change_propagates_to_regular_users():
 
 def test_anti_ssrf_rejection():
     token = "token_test_ssrf"
-    UserService.register_session(token, {
-        "access_token": token,
-        "user_id": 99,
-        "email": "test@ensai.fr",
-        "role": "utilisateur",
-    })
+    UserService.register_session(
+        token,
+        {
+            "access_token": token,
+            "user_id": 99,
+            "email": "test@ensai.fr",
+            "role": "utilisateur",
+        },
+    )
 
     # Test SSRF vers métadonnées AWS/GCP
     res_metadata = client.post(
@@ -156,18 +173,24 @@ def test_er1_3_sovereign_host_whitelist_enforcement():
     token_user = "token_user_arbitrary_host"
     token_admin = "token_admin_custom_host"
 
-    UserService.register_session(token_user, {
-        "access_token": token_user,
-        "user_id": 101,
-        "email": "user@ensai.fr",
-        "role": "utilisateur",
-    })
-    UserService.register_session(token_admin, {
-        "access_token": token_admin,
-        "user_id": 1,
-        "email": "admin@ensai.fr",
-        "role": "administrateur",
-    })
+    UserService.register_session(
+        token_user,
+        {
+            "access_token": token_user,
+            "user_id": 101,
+            "email": "user@ensai.fr",
+            "role": "utilisateur",
+        },
+    )
+    UserService.register_session(
+        token_admin,
+        {
+            "access_token": token_admin,
+            "user_id": 1,
+            "email": "admin@ensai.fr",
+            "role": "administrateur",
+        },
+    )
 
     # 1. Tentative par un utilisateur standard vers un domaine public tiers non souverain
     res_user = client.post(
@@ -199,12 +222,15 @@ def test_er1_3_sovereign_host_whitelist_enforcement():
 def test_er2_5_admin_viewing_other_user_config_does_not_see_key_extract():
     """Vérifie qu'un administrateur consultant la configuration d'un tiers ne voit aucun extrait de clé (ER2-5)."""
     token_admin = "token_admin_inspect_user"
-    UserService.register_session(token_admin, {
-        "access_token": token_admin,
-        "user_id": 1,
-        "email": "admin@ensai.fr",
-        "role": "administrateur",
-    })
+    UserService.register_session(
+        token_admin,
+        {
+            "access_token": token_admin,
+            "user_id": 1,
+            "email": "admin@ensai.fr",
+            "role": "administrateur",
+        },
+    )
 
     # User B configure une clé API secrète (user_id = 2)
     # L'administrateur consulte la configuration de User B

@@ -13,15 +13,14 @@ client = TestClient(app)
 
 @pytest.fixture(autouse=True)
 def admin_session_override():
-    admin_user = User(
-        id_utilisateur=99, email="admin@test", mdp_hash="", role="administrateur"
-    )
+    admin_user = User(id_utilisateur=99, email="admin@test", mdp_hash="", role="administrateur")
     app.dependency_overrides[require_administrator] = lambda: admin_user
     app.dependency_overrides[require_supervisor_or_admin] = lambda: admin_user
     yield
     app.dependency_overrides.pop(require_administrator, None)
     app.dependency_overrides.pop(require_supervisor_or_admin, None)
     from src.controller.dependencies import require_authenticated_user
+
     app.dependency_overrides.pop(require_authenticated_user, None)
 
 
@@ -35,7 +34,9 @@ def test_auth_login_api_success():
         "nom": "Principal",
         "organisation": "ENSAI",
     }
-    with patch("src.controller.auth_controller.user_service.authenticate", return_value=mock_session):
+    with patch(
+        "src.controller.auth_controller.user_service.authenticate", return_value=mock_session
+    ):
         res = client.post(
             "/auth/login",
             json={"email": "admin@anonymia.ensai.fr", "password": "correct_password"},
@@ -54,7 +55,10 @@ def test_auth_login_api_failure():
             json={"email": "inconnu@anonymia.ensai.fr", "password": "wrong"},
         )
         assert res.status_code == 401
-        assert "invalides" in res.json()["detail"].lower() or "incorrects" in res.json()["detail"].lower()
+        assert (
+            "invalides" in res.json()["detail"].lower()
+            or "incorrects" in res.json()["detail"].lower()
+        )
 
 
 def test_auth_register_api_success():
@@ -92,12 +96,22 @@ def test_auth_register_api_duplicate():
 
 
 def test_admin_list_users_api():
-    mock_users = [User(
-        id_utilisateur=1, email="admin@ensai.fr", mdp_hash="", prenom="Admin", nom="P",
-        role="administrateur", organisation="ENSAI", actif=True,
-        derniere_connexion=datetime(2026, 10, 15, 14, 10),
-    )]
-    with patch("src.controller.admin_controller.user_service.list_all_users", return_value=mock_users):
+    mock_users = [
+        User(
+            id_utilisateur=1,
+            email="admin@ensai.fr",
+            mdp_hash="",
+            prenom="Admin",
+            nom="P",
+            role="administrateur",
+            organisation="ENSAI",
+            actif=True,
+            derniere_connexion=datetime(2026, 10, 15, 14, 10),
+        )
+    ]
+    with patch(
+        "src.controller.admin_controller.user_service.list_all_users", return_value=mock_users
+    ):
         res = client.get("/admin/users")
         assert res.status_code == 200
         data = res.json()
@@ -110,7 +124,9 @@ def test_admin_update_user_api():
         res = client.put("/admin/users/1", json={"role": "superviseur"})
         assert res.status_code == 200
 
-    with patch("src.controller.admin_controller.user_service.update_user_status", return_value=True):
+    with patch(
+        "src.controller.admin_controller.user_service.update_user_status", return_value=True
+    ):
         res = client.put("/admin/users/1", json={"actif": False})
         assert res.status_code == 200
 
@@ -129,7 +145,9 @@ def test_admin_self_lockout_prevention():
     assert "ne pouvez pas révoquer vos propres privilèges" in res_demote.json()["detail"]
 
     # 3. L'administrateur peut toujours modifier les comptes des tiers (ex: user 10)
-    with patch("src.controller.admin_controller.user_service.update_user_status", return_value=True):
+    with patch(
+        "src.controller.admin_controller.user_service.update_user_status", return_value=True
+    ):
         res_other = client.put("/admin/users/10", json={"actif": False})
         assert res_other.status_code == 200
 
@@ -166,7 +184,10 @@ def test_admin_db_info_api():
         "schema": "project",
         "tables": {"utilisateur": 4, "audit_log": 4},
     }
-    with patch("src.controller.admin_controller.db_metadata_service.get_database_info", return_value=mock_info):
+    with patch(
+        "src.controller.admin_controller.db_metadata_service.get_database_info",
+        return_value=mock_info,
+    ):
         res = client.get("/admin/db/info")
         assert res.status_code == 200
         assert res.json()["schema"] == "project"
@@ -174,7 +195,9 @@ def test_admin_db_info_api():
 
 def test_admin_db_table_api_success():
     mock_rows = [{"id_utilisateur": 1, "email": "admin@anonymia.ensai.fr"}]
-    with patch("src.controller.admin_controller.db_metadata_service.get_table_data", return_value=mock_rows):
+    with patch(
+        "src.controller.admin_controller.db_metadata_service.get_table_data", return_value=mock_rows
+    ):
         res = client.get("/admin/db/table/utilisateur")
         assert res.status_code == 200
         assert len(res.json()) == 1
@@ -210,19 +233,24 @@ def test_er3_2_require_authenticated_user_enforces_active_and_dynamic_role():
     from src.service.user_service import UserService
 
     token = "token_er3_2_dyn"
-    UserService.register_session(token, {
-        "access_token": token,
-        "user_id": 42,
-        "email": "agent@ensai.fr",
-        "role": "utilisateur",
-    })
+    UserService.register_session(
+        token,
+        {
+            "access_token": token,
+            "user_id": 42,
+            "email": "agent@ensai.fr",
+            "role": "utilisateur",
+        },
+    )
 
     # 1. Utilisateur désactivé en base -> doit lever HTTPException 401
     mock_inactive_user = User(
-        id_utilisateur=42, email="agent@ensai.fr", mdp_hash="",
-        role="utilisateur", actif=False
+        id_utilisateur=42, email="agent@ensai.fr", mdp_hash="", role="utilisateur", actif=False
     )
-    with patch("src.controller.dependencies.session_dao.get_active_user_id", return_value=42),          patch("src.controller.dependencies.user_dao.get_by_id", return_value=mock_inactive_user):
+    with (
+        patch("src.controller.dependencies.session_dao.get_active_user_id", return_value=42),
+        patch("src.controller.dependencies.user_dao.get_by_id", return_value=mock_inactive_user),
+    ):
         with pytest.raises(HTTPException) as exc_info:
             require_authenticated_user(x_auth_token=token)
         assert exc_info.value.status_code == 401
@@ -230,15 +258,20 @@ def test_er3_2_require_authenticated_user_enforces_active_and_dynamic_role():
 
     # 2. Utilisateur promu superviseur en base -> le rôle renvoyé doit être 'superviseur' et non figé
     mock_promoted_user = User(
-        id_utilisateur=42, email="agent@ensai.fr", mdp_hash="",
-        role="superviseur", actif=True
+        id_utilisateur=42, email="agent@ensai.fr", mdp_hash="", role="superviseur", actif=True
     )
-    with patch("src.controller.dependencies.session_dao.get_active_user_id", return_value=42),          patch("src.controller.dependencies.user_dao.get_by_id", return_value=mock_promoted_user):
+    with (
+        patch("src.controller.dependencies.session_dao.get_active_user_id", return_value=42),
+        patch("src.controller.dependencies.user_dao.get_by_id", return_value=mock_promoted_user),
+    ):
         user = require_authenticated_user(x_auth_token=token)
         assert user.role == "superviseur"
 
     # 3. Jeton révoqué ou expiré en base -> doit lever HTTPException 401
-    with patch("src.controller.dependencies.session_dao.get_active_user_id", return_value=None),          patch("src.service.user_service.SessionDao.is_token_revoked_or_expired", return_value=True):
+    with (
+        patch("src.controller.dependencies.session_dao.get_active_user_id", return_value=None),
+        patch("src.service.user_service.SessionDao.is_token_revoked_or_expired", return_value=True),
+    ):
         with pytest.raises(HTTPException) as exc_info:
             require_authenticated_user(x_auth_token=token)
         assert exc_info.value.status_code == 401
@@ -255,7 +288,9 @@ def test_er3_3_registration_duplicate_does_not_enumerate_account():
             json={"email": "agent@ensai.fr", "mdp_hash": "StrongPass123!"},
         )
         assert res.status_code == 400
-        assert res.json()["detail"] == "Impossible de finaliser l'inscription avec ces informations."
+        assert (
+            res.json()["detail"] == "Impossible de finaliser l'inscription avec ces informations."
+        )
 
 
 def test_er3_4_password_policy_and_email_validation():
@@ -265,11 +300,15 @@ def test_er3_4_password_policy_and_email_validation():
     assert res1.status_code == 422
 
     # 2. Mot de passe sans chiffre
-    res2 = client.post("/auth/register", json={"email": "valide@ensai.fr", "mdp_hash": "MotDePasseSansChiffre"})
+    res2 = client.post(
+        "/auth/register", json={"email": "valide@ensai.fr", "mdp_hash": "MotDePasseSansChiffre"}
+    )
     assert res2.status_code == 422
 
     # 3. Email mal formaté
-    res3 = client.post("/auth/register", json={"email": "pas-un-email", "mdp_hash": "Securise2026!"})
+    res3 = client.post(
+        "/auth/register", json={"email": "pas-un-email", "mdp_hash": "Securise2026!"}
+    )
     assert res3.status_code == 422
 
 
@@ -285,7 +324,9 @@ def test_er3_4_login_rate_limiting_lockout():
 
     with patch("src.controller.auth_controller.user_service.authenticate", return_value=None):
         for _ in range(5):
-            r = client.post("/auth/login", json={"email": test_email, "password": "wrong_password_1"})
+            r = client.post(
+                "/auth/login", json={"email": test_email, "password": "wrong_password_1"}
+            )
             assert r.status_code == 401
 
         # La 6ème tentative doit déclencher le limiteur de débit HTTP 429
@@ -296,35 +337,40 @@ def test_er3_4_login_rate_limiting_lockout():
 
 def test_gen_2_supervisor_can_access_audit_logs():
     """Un utilisateur avec le rôle superviseur peut consulter le journal d'audit F4 (GEN-2)."""
-    mock_logs = [{
-        "id_audit": 1,
-        "date_traitement": datetime(2026, 11, 4, 10, 0, 0),
-        "email_utilisateur": "agent@ensai.fr",
-        "organisation": "ENSAI",
-        "doc_hash": "hash1",
-        "nom_fichier": "test.txt",
-        "statut": "Succes",
-        "nb_pii": 1,
-        "types_pii": "EMAIL",
-        "detecteurs": "Regex",
-        "strategie": "masking",
-        "methode_detection": "regex",
-        "mode_degrade": False,
-        "latence_ms": 10,
-    }]
+    mock_logs = [
+        {
+            "id_audit": 1,
+            "date_traitement": datetime(2026, 11, 4, 10, 0, 0),
+            "email_utilisateur": "agent@ensai.fr",
+            "organisation": "ENSAI",
+            "doc_hash": "hash1",
+            "nom_fichier": "test.txt",
+            "statut": "Succes",
+            "nb_pii": 1,
+            "types_pii": "EMAIL",
+            "detecteurs": "Regex",
+            "strategie": "masking",
+            "methode_detection": "regex",
+            "mode_degrade": False,
+            "latence_ms": 10,
+        }
+    ]
 
     # 1. Le superviseur doit obtenir HTTP 200
     app.dependency_overrides[require_supervisor_or_admin] = lambda: User(
         id_utilisateur=50, email="superviseur@ensai.fr", mdp_hash="", role="superviseur"
     )
     try:
-        with patch("src.controller.admin_controller.audit_service.get_logs", return_value=mock_logs):
+        with patch(
+            "src.controller.admin_controller.audit_service.get_logs", return_value=mock_logs
+        ):
             res = client.get("/audit/logs")
             assert res.status_code == 200
             assert len(res.json()) == 1
 
         # 2. Un simple utilisateur doit être rejeté avec HTTP 403
         from src.controller.dependencies import require_authenticated_user
+
         app.dependency_overrides.pop(require_supervisor_or_admin, None)
         app.dependency_overrides[require_authenticated_user] = lambda: User(
             id_utilisateur=51, email="simple@ensai.fr", mdp_hash="", role="utilisateur"
@@ -388,9 +434,7 @@ def test_reset_database_rbac_enforcement():
     assert res_sup.status_code == 403
 
     # 3. Administrateur -> 200 (isolé via mock)
-    admin_user = User(
-        id_utilisateur=99, email="admin@test.fr", mdp_hash="", role="administrateur"
-    )
+    admin_user = User(id_utilisateur=99, email="admin@test.fr", mdp_hash="", role="administrateur")
     app.dependency_overrides[require_administrator] = lambda: admin_user
     with patch("src.main.ResetDatabase.run", return_value=True):
         res_admin = client.post("/reset_database")
@@ -414,7 +458,9 @@ def test_gen7_parse_population_size_robustness():
 def test_setup_wizard_status_and_creation():
     """Vérifie le fonctionnement du Setup Wizard : statut et initialisation du premier administrateur."""
     # 1. Vérification du statut lorsque le système n'est pas encore initialisé
-    with patch("src.controller.auth_controller.user_service.is_system_initialized", return_value=False):
+    with patch(
+        "src.controller.auth_controller.user_service.is_system_initialized", return_value=False
+    ):
         res_status = client.get("/api/v1/setup/status")
         assert res_status.status_code == 200
         assert res_status.json()["is_initialized"] is False
@@ -429,7 +475,9 @@ def test_setup_wizard_status_and_creation():
         "nom": "Admin",
         "organisation": "DSI",
     }
-    with patch("src.controller.auth_controller.user_service.setup_admin", return_value=mock_session):
+    with patch(
+        "src.controller.auth_controller.user_service.setup_admin", return_value=mock_session
+    ):
         res_setup = client.post(
             "/api/v1/setup/admin",
             json={
@@ -502,7 +550,10 @@ def test_admin_db_endpoints_rbac():
 def test_admin_db_inspect_api():
     """Validation de l'API /admin/db/inspect et rejet immédiat des requêtes SSRF."""
     # Requête valide
-    with patch("src.controller.admin_controller.db_config_service.inspect_target", return_value={"connected": True, "is_empty": True}):
+    with patch(
+        "src.controller.admin_controller.db_config_service.inspect_target",
+        return_value={"connected": True, "is_empty": True},
+    ):
         res_ok = client.post(
             "/api/v1/admin/db/inspect",
             json={"engine": "sqlite", "sqlite_path": "data/anonymia.db"},
@@ -523,7 +574,12 @@ def test_admin_db_switch_api():
     # Mode destructif sans mot de passe -> HTTP 400
     res_no_pwd = client.post(
         "/api/v1/admin/db/switch",
-        json={"engine": "postgres", "host": "localhost", "mode": "reset", "admin_password_confirm": None},
+        json={
+            "engine": "postgres",
+            "host": "localhost",
+            "mode": "reset",
+            "admin_password_confirm": None,
+        },
     )
     assert res_no_pwd.status_code == 400
     assert "mot de passe" in res_no_pwd.json()["detail"].lower()
@@ -531,7 +587,12 @@ def test_admin_db_switch_api():
     # Bascule autorisée avec mot de passe valide
     with patch(
         "src.controller.admin_controller.db_config_service.apply_switch",
-        return_value={"success": True, "engine": "sqlite", "mode": "preserve", "redirect_to_wizard": False},
+        return_value={
+            "success": True,
+            "engine": "sqlite",
+            "mode": "preserve",
+            "redirect_to_wizard": False,
+        },
     ):
         res_switch = client.post(
             "/api/v1/admin/db/switch",
@@ -601,6 +662,3 @@ def test_admin_db_reset_active_api():
         )
         assert res_fail.status_code == 400
         assert "incorrect" in res_fail.json()["detail"].lower()
-
-
-

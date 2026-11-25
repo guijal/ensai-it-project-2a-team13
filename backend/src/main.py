@@ -20,7 +20,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from src.controller import admin_controller, auth_controller, redaction_controller
+from src.controller import (
+    admin_controller,
+    auth_controller,
+    llm_config_controller,
+    redaction_controller,
+    redaction_stream_controller,
+)
 from src.controller.dependencies import require_administrator
 from utils.env_variables import display_values, load_environment_variables
 from utils.log_utils import LogMiddleware, get_logger, initialize_logs
@@ -99,7 +105,9 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 # En-têtes de sécurité et CORS
 app.add_middleware(SecurityHeadersMiddleware)
 
-_raw_origins = os.getenv("CORS_ORIGINS", "http://localhost:8501,http://127.0.0.1:8501,http://localhost:8000")
+_raw_origins = os.getenv(
+    "CORS_ORIGINS", "http://localhost:8501,http://127.0.0.1:8501,http://localhost:8000"
+)
 _allowed_origins = [o.strip() for o in _raw_origins.split(",") if o.strip()]
 
 app.add_middleware(
@@ -144,6 +152,8 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 # ---------------------------------------------------------------------------
 
 app.include_router(redaction_controller.router)
+app.include_router(redaction_stream_controller.router)
+app.include_router(llm_config_controller.router)
 app.include_router(auth_controller.router)
 app.include_router(admin_controller.router)
 

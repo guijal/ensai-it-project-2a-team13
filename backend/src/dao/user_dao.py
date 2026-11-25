@@ -69,9 +69,7 @@ class UserDao:
         try:
             with DBConnection().connection as connection:
                 with connection.cursor() as cursor:
-                    cursor.execute(
-                        "SELECT * FROM utilisateur ORDER BY id_utilisateur"
-                    )
+                    cursor.execute("SELECT * FROM utilisateur ORDER BY id_utilisateur")
                     rows = cursor.fetchall()
         except Exception as e:
             logger.error("Erreur lors du listing des utilisateurs : %s", e)
@@ -252,4 +250,3 @@ class UserDao:
             date_creation=row.get("date_creation"),
             derniere_connexion=row.get("derniere_connexion"),
         )
-

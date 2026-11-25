@@ -33,7 +33,9 @@ def validate_db_host(host: str) -> bool:
     try:
         ip = ipaddress.ip_address(h)
         if ip.is_link_local or str(ip).startswith("169.254."):
-            raise ValueError("L'accès aux adresses de métadonnées de liaison locale (169.254.x.x) est strictement interdit.")
+            raise ValueError(
+                "L'accès aux adresses de métadonnées de liaison locale (169.254.x.x) est strictement interdit."
+            )
         if ip.is_unspecified or str(ip) in ("0.0.0.0", "255.255.255.255"):
             raise ValueError("L'hôte spécifié est une adresse non routable ou broadcast interdite.")
     except ValueError as exc:
@@ -44,7 +46,11 @@ def validate_db_host(host: str) -> bool:
             addr_info = socket.getaddrinfo(h, None)
             for _, _, _, _, sockaddr in addr_info:
                 resolved = ipaddress.ip_address(sockaddr[0])
-                if resolved.is_link_local or str(resolved).startswith("169.254.") or resolved.is_unspecified:
+                if (
+                    resolved.is_link_local
+                    or str(resolved).startswith("169.254.")
+                    or resolved.is_unspecified
+                ):
                     raise ValueError("L'hôte résout vers une adresse de métadonnées interdite.")
         except socket.gaierror:
             pass
@@ -56,14 +62,17 @@ class _PooledConnectionContext:
     """Gestionnaire de contexte pour acquérir et restituer proprement une connexion du pool PostgreSQL (GEN-3)."""
 
     def __init__(self, pool: ThreadedConnectionPool):
+        """Store the PostgreSQL pool reference for context-managed checkout."""
         self._pool = pool
         self._conn = None
 
     def __enter__(self):
+        """Acquire a connection from the pool on context entry."""
         self._conn = self._pool.getconn()
         return self._conn
 
     def __exit__(self, exc_type, exc_val, exc_tb):
+        """Commit or rollback the transaction and return the connection to the pool."""
         if self._conn is not None:
             try:
                 if exc_type is not None:
@@ -82,6 +91,7 @@ class DBConnection(metaclass=Singleton):
     """
 
     def __init__(self):
+        """Initialize PostgreSQL connection pool or fall back to local SQLite."""
         self.__is_sqlite = False
         self.__pg_pool: ThreadedConnectionPool | None = None
         pg_host = os.environ.get("POSTGRES_HOST", "").strip()
@@ -103,7 +113,12 @@ class DBConnection(metaclass=Singleton):
                     cursor_factory=RealDictCursor,
                     connect_timeout=3,
                 )
-                logger.info("Pool PostgreSQL initialisé (%d-%d connexions) sur %s", min_conn, max_conn, pg_host)
+                logger.info(
+                    "Pool PostgreSQL initialisé (%d-%d connexions) sur %s",
+                    min_conn,
+                    max_conn,
+                    pg_host,
+                )
                 return
             except Exception:
                 logger.exception("Connexion PostgreSQL configurée mais indisponible")
@@ -128,7 +143,11 @@ class DBConnection(metaclass=Singleton):
     def reset_instance(cls):
         """Réinitialise l'instance singleton pour les tests ou la reconnexion."""
         instance = Singleton._instances.get(cls)
-        if instance is not None and hasattr(instance, "_DBConnection__pg_pool") and instance._DBConnection__pg_pool:
+        if (
+            instance is not None
+            and hasattr(instance, "_DBConnection__pg_pool")
+            and instance._DBConnection__pg_pool
+        ):
             try:
                 instance._DBConnection__pg_pool.closeall()
             except Exception as exc:
@@ -172,7 +191,12 @@ class DBConnection(metaclass=Singleton):
                     )
                     existing_tables = {r["table_name"] for r in cur.fetchall()}
                     counts: dict[str, int] = {}
-                    for t in ("utilisateur", "audit_log", "configuration_llm_utilisateur", "session_utilisateur"):
+                    for t in (
+                        "utilisateur",
+                        "audit_log",
+                        "configuration_llm_utilisateur",
+                        "session_utilisateur",
+                    ):
                         if t in existing_tables:
                             cur.execute(f"SELECT COUNT(*) AS count FROM {schema}.{t}")
                             counts[t] = cur.fetchone()["count"]

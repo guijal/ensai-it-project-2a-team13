@@ -216,16 +216,16 @@ Pipeline status can be viewed in the **Actions** tab of the GitHub repository. O
 <!-- TESTS_REPORT_START -->
 ## Test Execution and Coverage Report
 
-> *Last automated update: **2026-11-23 at 14:42**.*
+> *Last automated update: **2026-11-25 at 11:21**.*
 
 ### 1. Summary by Directory
 
 | Directory | Tests | Passed | Failed | Skipped | Success Rate | Code Coverage |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **backend** | 550 | **500** | 0 | 50 | **100%** | **85%** |
+| **backend** | 551 | **501** | 0 | 50 | **100%** | **87%** |
 | **data** | 3 | **3** | 0 | 0 | **100%** | **100%** |
 | **frontend** | 116 | **116** | 0 | 0 | **100%** | **89%** |
-| **TOTAL** | **669** | **619** | **0** | **50** | **100%** | **86%** |
+| **TOTAL** | **670** | **620** | **0** | **50** | **100%** | **87%** |
 
 ### 2. Files Grouped by Directory
 
@@ -238,10 +238,11 @@ Pipeline status can be viewed in the **Actions** tab of the GitHub repository. O
 | `src/business_object/pii_type.py` | — | — | — | — | — | **97%** |
 | `src/business_object/user.py` | — | — | — | — | — | **100%** |
 | `src/business_object/user_llm_config.py` | — | — | — | — | — | **100%** |
-| `src/controller/admin_controller.py` | — | — | — | — | — | **82%** |
-| `src/controller/auth_controller.py` | — | — | — | — | — | **97%** |
+| `src/controller/admin_controller.py` | — | — | — | — | — | **83%** |
+| `src/controller/auth_controller.py` | — | — | — | — | — | **99%** |
 | `src/controller/dependencies.py` | — | — | — | — | — | **89%** |
-| `src/controller/redaction_controller.py` | — | — | — | — | — | **71%** |
+| `src/controller/llm_config_controller.py` | — | — | — | — | — | **90%** |
+| `src/controller/redaction_controller.py` | — | — | — | — | — | **70%** |
 | `src/dao/audit_log_dao.py` | — | — | — | — | — | **96%** |
 | `src/dao/db_connection.py` | — | — | — | — | — | **77%** |
 | `src/dao/db_metadata_dao.py` | — | — | — | — | — | **89%** |
@@ -252,9 +253,10 @@ Pipeline status can be viewed in the **Actions** tab of the GitHub repository. O
 | `src/main.py` | — | — | — | — | — | **91%** |
 | `src/service/audit_service.py` | — | — | — | — | — | **100%** |
 | `src/service/base_detector.py` | — | — | — | — | — | **90%** |
-| `src/service/db_config_service.py` | — | — | — | — | — | **64%** |
+| `src/service/db_config_service.py` | — | — | — | — | — | **70%** |
 | `src/service/db_metadata_service.py` | — | — | — | — | — | **100%** |
-| `src/service/detection_service.py` | — | — | — | — | — | **89%** |
+| `src/service/db_migration_service.py` | — | — | — | — | — | **57%** |
+| `src/service/detection_service.py` | — | — | — | — | — | **93%** |
 | `src/service/llm/injection_prefilter.py` | — | — | — | — | — | **100%** |
 | `src/service/llm/llm_client.py` | — | — | — | — | — | **99%** |
 | `src/service/llm/llm_client_pool.py` | — | — | — | — | — | **90%** |
@@ -263,10 +265,11 @@ Pipeline status can be viewed in the **Actions** tab of the GitHub repository. O
 | `src/service/llm/llm_judge.py` | — | — | — | — | — | **100%** |
 | `src/service/llm/output_validator.py` | — | — | — | — | — | **100%** |
 | `src/service/llm/system_prompt.py` | — | — | — | — | — | **100%** |
-| `src/service/llm/url_validator.py` | — | — | — | — | — | **83%** |
+| `src/service/llm/url_validator.py` | — | — | — | — | — | **82%** |
 | `src/service/ner_detector.py` | — | — | — | — | — | **100%** |
 | `src/service/redaction_service.py` | — | — | — | — | — | **94%** |
 | `src/service/regex_detector.py` | — | — | — | — | — | **97%** |
+| `src/service/sanitization_helpers.py` | — | — | — | — | — | **91%** |
 | `src/service/user_service.py` | — | — | — | — | — | **70%** |
 | `src/service/validators.py` | — | — | — | — | — | **77%** |
 | `src/utils/crypto_utils.py` | — | — | — | — | — | **83%** |
@@ -287,9 +290,9 @@ Pipeline status can be viewed in the **Actions** tab of the GitHub repository. O
 | **📁 backend/tests/test_service** | | | | | | |
 | `test_api_multi_user_llm_config.py` | 5 | 5 | 0 | 0 | 100% | — |
 | `test_audit_service.py` | 4 | 4 | 0 | 0 | 100% | 100% (`audit_service.py`) |
-| `test_auth_admin_api.py` | 28 | 28 | 0 | 0 | 100% | 97% (`auth_controller.py`) |
+| `test_auth_admin_api.py` | 28 | 28 | 0 | 0 | 100% | 99% (`auth_controller.py`) |
 | `test_change_password.py` | 4 | 4 | 0 | 0 | 100% | — |
-| `test_db_config_service.py` | 22 | 22 | 0 | 0 | 100% | 64% (`db_config_service.py`) |
+| `test_db_config_service.py` | 22 | 22 | 0 | 0 | 100% | 70% (`db_config_service.py`) |
 | `test_e2e_contract.py` | 1 | 1 | 0 | 0 | 100% | 100% (`Pipeline E2E (API Contract)`) |
 | `test_e2e_full_chain.py` | 1 | 1 | 0 | 0 | 100% | — |
 | `test_integration_pipeline.py` | 28 | 28 | 0 | 0 | 100% | 100% (`Pipeline API (global)`) |
@@ -302,7 +305,7 @@ Pipeline status can be viewed in the **Actions** tab of the GitHub repository. O
 | `test_autre_identifiant.py` | 3 | 3 | 0 | 0 | 100% | — |
 | `test_date_naissance.py` | 10 | 2 | 0 | 8 *(live)* | 100% | 98% (`llm_detector.py (live)`) |
 | `test_injection_prefilter.py` | 84 | 84 | 0 | 0 | 100% | 100% (`injection_prefilter.py`) |
-| `test_llm_client.py` | 41 | 41 | 0 | 0 | 100% | 99% (`llm_client.py`) |
+| `test_llm_client.py` | 42 | 42 | 0 | 0 | 100% | 99% (`llm_client.py`) |
 | `test_llm_detector.py` | 33 | 33 | 0 | 0 | 100% | 98% (`llm_detector.py`) |
 | `test_llm_direct_redactor.py` | 7 | 7 | 0 | 0 | 100% | 96% (`llm_direct_redactor.py`) |
 | `test_llm_judge.py` | 6 | 6 | 0 | 0 | 100% | 100% (`llm_judge.py`) |
@@ -337,16 +340,18 @@ Pipeline status can be viewed in the **Actions** tab of the GitHub repository. O
 | **📁 frontend/src (source files)** | | | | | | |
 | `src/app.py` | — | — | — | — | — | **96%** |
 | `src/pages/1_Authentification.py` | — | — | — | — | — | **89%** |
-| `src/pages/2_Caviardage.py` | — | — | — | — | — | **88%** |
+| `src/pages/2_Caviardage.py` | — | — | — | — | — | **87%** |
 | `src/pages/3_Historique_Audit.py` | — | — | — | — | — | **95%** |
 | `src/pages/4_Administration.py` | — | — | — | — | — | **90%** |
 | `src/pages/5_Configuration.py` | — | — | — | — | — | **90%** |
-| `src/utils/api_client.py` | — | — | — | — | — | **65%** |
+| `src/utils/api_client.py` | — | — | — | — | — | **68%** |
 | `src/utils/auth_guard.py` | — | — | — | — | — | **91%** |
+| `src/utils/caviardage_results.py` | — | — | — | — | — | **95%** |
+| `src/utils/caviardage_styles.py` | — | — | — | — | — | **83%** |
 | `src/utils/env_variables.py` | — | — | — | — | — | **100%** |
 | `src/utils/log_init.py` | — | — | — | — | — | **100%** |
 | **📁 frontend/tests** | | | | | | |
-| `test_api_client.py` | 11 | 11 | 0 | 0 | 100% | 65% (`api_client.py`) |
+| `test_api_client.py` | 11 | 11 | 0 | 0 | 100% | 68% (`api_client.py`) |
 | `test_app.py` | 9 | 9 | 0 | 0 | 100% | 96% (`app.py`) |
 | `test_auth_guard.py` | 11 | 11 | 0 | 0 | 100% | 91% (`auth_guard.py`) |
 | `test_caviardage_detector_highlight.py` | 4 | 4 | 0 | 0 | 100% | — |
@@ -355,6 +360,6 @@ Pipeline status can be viewed in the **Actions** tab of the GitHub repository. O
 | `test_pages_admin.py` | 19 | 19 | 0 | 0 | 100% | 90% (`4_Administration.py`) |
 | `test_pages_audit.py` | 14 | 14 | 0 | 0 | 100% | 95% (`3_Historique_Audit.py`) |
 | `test_pages_auth.py` | 13 | 13 | 0 | 0 | 100% | 89% (`1_Authentification.py`) |
-| `test_pages_caviardage.py` | 16 | 16 | 0 | 0 | 100% | 88% (`2_Caviardage.py`) |
+| `test_pages_caviardage.py` | 16 | 16 | 0 | 0 | 100% | 87% (`2_Caviardage.py`) |
 | `test_pages_config.py` | 11 | 11 | 0 | 0 | 100% | 90% (`5_Configuration.py`) |
 <!-- TESTS_REPORT_END -->

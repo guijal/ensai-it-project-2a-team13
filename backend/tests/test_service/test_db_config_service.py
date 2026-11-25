@@ -28,6 +28,7 @@ def mock_update_env():
 @pytest.fixture(autouse=True)
 def cleanup_data_target_dbs():
     """Garantit qu'aucun fichier temporaire de test (target_*.db) ne subsiste dans data/."""
+
     def _cleanup():
         for pattern in ["target_*.db"]:
             for p in DATA_DIR.glob(pattern):
@@ -35,6 +36,7 @@ def cleanup_data_target_dbs():
                     p.unlink(missing_ok=True)
                 except Exception:
                     pass
+
     _cleanup()
     yield
     _cleanup()
@@ -74,13 +76,17 @@ def test_ssrf_rejection_invalid_hostnames():
 def test_parameter_injection_rejection():
     """Vérifie que database, username et schema_name sont strictement contrôlés par whitelist regex."""
     with pytest.raises(ValidationError):
-        DbTargetConfig(engine="postgres", host="localhost", database="db; DROP TABLE utilisateur;--")
+        DbTargetConfig(
+            engine="postgres", host="localhost", database="db; DROP TABLE utilisateur;--"
+        )
 
     with pytest.raises(ValidationError):
         DbTargetConfig(engine="postgres", host="localhost", schema_name="project,public")
 
     with pytest.raises(ValidationError):
-        DbTargetConfig(engine="postgres", host="localhost", username="user; DELETE FROM audit_log;--")
+        DbTargetConfig(
+            engine="postgres", host="localhost", username="user; DELETE FROM audit_log;--"
+        )
 
 
 # ==============================================================================
@@ -91,9 +97,16 @@ def test_parameter_injection_rejection():
 def test_inspect_target_unreachable_returns_clean_error():
     """Un serveur cible inaccessible renvoie un diagnostic d'erreur sanitisé sans crasher."""
     service = DbConfigService()
-    config = DbTargetConfig(engine="postgres", host="nonexistent-db.test", port=5432, password="secret_password_123")
+    config = DbTargetConfig(
+        engine="postgres", host="nonexistent-db.test", port=5432, password="secret_password_123"
+    )
 
-    with patch("psycopg2.connect", side_effect=psycopg2.OperationalError("could not connect to server: password=secret_password_123")):
+    with patch(
+        "psycopg2.connect",
+        side_effect=psycopg2.OperationalError(
+            "could not connect to server: password=secret_password_123"
+        ),
+    ):
         res = service.inspect_target(config)
 
     assert res["connected"] is False
@@ -118,8 +131,12 @@ def test_inspect_target_populated_sqlite_database(tmp_path):
     db_file = tmp_path / "populated.db"
     conn = SQLiteConnectionAdapter(db_file)
     with conn.cursor() as cur:
-        cur.execute("INSERT INTO utilisateur (email, mdp_hash, prenom, nom) VALUES ('u1@test.fr', 'h', 'P', 'N')")
-        cur.execute("INSERT INTO utilisateur (email, mdp_hash, prenom, nom) VALUES ('u2@test.fr', 'h', 'P', 'N')")
+        cur.execute(
+            "INSERT INTO utilisateur (email, mdp_hash, prenom, nom) VALUES ('u1@test.fr', 'h', 'P', 'N')"
+        )
+        cur.execute(
+            "INSERT INTO utilisateur (email, mdp_hash, prenom, nom) VALUES ('u2@test.fr', 'h', 'P', 'N')"
+        )
         cur.execute("INSERT INTO audit_log (doc_hash, statut) VALUES ('h1', 'Succes')")
     conn.close()
 
@@ -143,15 +160,26 @@ def test_mode1_preserve_target_database(tmp_path):
     target_file = tmp_path / "target_preserve.db"
     conn = SQLiteConnectionAdapter(target_file)
     with conn.cursor() as cur:
-        cur.execute("INSERT INTO utilisateur (email, mdp_hash, prenom, nom) VALUES ('target_existing@test.fr', 'h', 'T', 'E')")
+        cur.execute(
+            "INSERT INTO utilisateur (email, mdp_hash, prenom, nom) VALUES ('target_existing@test.fr', 'h', 'T', 'E')"
+        )
     conn.close()
 
     service = DbConfigService()
-    admin_user = User(id_utilisateur=1, email="admin@test.fr", mdp_hash=hash_password("admin_pass_123"), role="administrateur")
+    admin_user = User(
+        id_utilisateur=1,
+        email="admin@test.fr",
+        mdp_hash=hash_password("admin_pass_123"),
+        role="administrateur",
+    )
     config = DbTargetConfig(engine="sqlite", sqlite_path=str(target_file), mode="preserve")
 
-    with patch.object(service, "inspect_target", return_value={"connected": True, "is_empty": False}), \
-         patch.object(DBConnection, "switch_engine") as mock_switch:
+    with (
+        patch.object(
+            service, "inspect_target", return_value={"connected": True, "is_empty": False}
+        ),
+        patch.object(DBConnection, "switch_engine") as mock_switch,
+    ):
         outcome = service.apply_switch(config, current_admin=admin_user)
 
     assert outcome["success"] is True
@@ -172,11 +200,18 @@ def test_mode1_fresh_target_redirects_to_wizard(tmp_path):
     """En Mode 1, si la cible est complètement vierge, le setup wizard doit être déclenché."""
     target_file = tmp_path / "target_fresh.db"
     service = DbConfigService()
-    admin_user = User(id_utilisateur=1, email="admin@test.fr", mdp_hash=hash_password("admin_pass_123"), role="administrateur")
+    admin_user = User(
+        id_utilisateur=1,
+        email="admin@test.fr",
+        mdp_hash=hash_password("admin_pass_123"),
+        role="administrateur",
+    )
     config = DbTargetConfig(engine="sqlite", sqlite_path=str(target_file), mode="preserve")
 
-    with patch.object(service, "inspect_target", return_value={"connected": True, "is_empty": True}), \
-         patch.object(DBConnection, "switch_engine") as mock_switch:
+    with (
+        patch.object(service, "inspect_target", return_value={"connected": True, "is_empty": True}),
+        patch.object(DBConnection, "switch_engine") as mock_switch,
+    ):
         outcome = service.apply_switch(config, current_admin=admin_user)
 
     assert outcome["success"] is True
@@ -203,7 +238,12 @@ def test_mode2_backup_snapshot_created(tmp_path):
 def test_mode2_clone_requires_valid_admin_password():
     """Le Mode 2 exige le mot de passe administrateur et rejette les mots de passe erronés."""
     service = DbConfigService()
-    admin_user = User(id_utilisateur=1, email="admin@test.fr", mdp_hash=hash_password("admin_pass_123"), role="administrateur")
+    admin_user = User(
+        id_utilisateur=1,
+        email="admin@test.fr",
+        mdp_hash=hash_password("admin_pass_123"),
+        role="administrateur",
+    )
 
     # Sans mot de passe
     config_no_pwd = DbTargetConfig(engine="postgres", mode="clone", admin_password_confirm=None)
@@ -212,7 +252,9 @@ def test_mode2_clone_requires_valid_admin_password():
             service.apply_switch(config_no_pwd, current_admin=admin_user)
 
     # Avec mauvais mot de passe
-    config_bad_pwd = DbTargetConfig(engine="postgres", mode="clone", admin_password_confirm="mauvais_pass")
+    config_bad_pwd = DbTargetConfig(
+        engine="postgres", mode="clone", admin_password_confirm="mauvais_pass"
+    )
     with patch.object(service, "inspect_target", return_value={"connected": True}):
         with pytest.raises(ValueError, match="Mot de passe administrateur incorrect"):
             service.apply_switch(config_bad_pwd, current_admin=admin_user)
@@ -221,10 +263,32 @@ def test_mode2_clone_requires_valid_admin_password():
 def test_mode2_chunked_migration_large_volume(tmp_path):
     """Vérifie que la migration traite par lots (CHUNK_SIZE = 500) un grand volume de logs."""
     service = DbConfigService()
-    config = DbTargetConfig(engine="postgres", host="localhost", mode="clone", admin_password_confirm="admin_pass_123")
+    config = DbTargetConfig(
+        engine="postgres", host="localhost", mode="clone", admin_password_confirm="admin_pass_123"
+    )
 
     # Création d'un mock simulant la source avec 1250 logs d'audit
-    fake_logs = [{"id_audit": i, "date_traitement": "2026-11-22T10:00:00", "id_utilisateur": 1, "email_utilisateur": "u@test.fr", "organisation": "ENSAI", "doc_hash": f"hash_{i}", "nom_fichier": "doc.txt", "statut": "Succes", "nb_pii": 1, "types_pii": "EMAIL", "detecteurs": "RegexDetector", "strategie": "masking", "methode_detection": "hybrid", "mode_degrade": False, "latence_ms": 10, "verdict_juge": "Sain"} for i in range(1, 1251)]
+    fake_logs = [
+        {
+            "id_audit": i,
+            "date_traitement": "2026-11-22T10:00:00",
+            "id_utilisateur": 1,
+            "email_utilisateur": "u@test.fr",
+            "organisation": "ENSAI",
+            "doc_hash": f"hash_{i}",
+            "nom_fichier": "doc.txt",
+            "statut": "Succes",
+            "nb_pii": 1,
+            "types_pii": "EMAIL",
+            "detecteurs": "RegexDetector",
+            "strategie": "masking",
+            "methode_detection": "hybrid",
+            "mode_degrade": False,
+            "latence_ms": 10,
+            "verdict_juge": "Sain",
+        }
+        for i in range(1, 1251)
+    ]
 
     mock_pg_conn = MagicMock()
     mock_pg_cur = MagicMock()
@@ -240,7 +304,20 @@ def test_mode2_chunked_migration_large_volume(tmp_path):
 
                 # 1er appel : users=[], 2e appel : configs=[], puis 3 chunks de logs (500, 500, 250, [])
                 mock_src_cur.fetchall.side_effect = [
-                    [{"id_utilisateur": 1, "email": "admin@test.fr", "mdp_hash": "h", "prenom": "A", "nom": "D", "role": "administrateur", "organisation": "ENSAI", "actif": 1, "date_creation": "2026-11-22", "derniere_connexion": None}],
+                    [
+                        {
+                            "id_utilisateur": 1,
+                            "email": "admin@test.fr",
+                            "mdp_hash": "h",
+                            "prenom": "A",
+                            "nom": "D",
+                            "role": "administrateur",
+                            "organisation": "ENSAI",
+                            "actif": 1,
+                            "date_creation": "2026-11-22",
+                            "derniere_connexion": None,
+                        }
+                    ],
                     [],  # configs
                     fake_logs[0:500],
                     fake_logs[500:1000],
@@ -259,7 +336,9 @@ def test_mode2_chunked_migration_large_volume(tmp_path):
 def test_mode2_rollback_on_failure():
     """En cas d'échec au milieu du transfert, un ROLLBACK intégral est opéré sur la cible."""
     service = DbConfigService()
-    config = DbTargetConfig(engine="postgres", host="localhost", mode="clone", admin_password_confirm="admin_pass_123")
+    config = DbTargetConfig(
+        engine="postgres", host="localhost", mode="clone", admin_password_confirm="admin_pass_123"
+    )
 
     mock_pg_conn = MagicMock()
     mock_pg_cur = MagicMock()
@@ -281,12 +360,21 @@ def test_mode2_rollback_on_failure():
 def test_mode3_reset_wipes_target_and_redirects_to_wizard(tmp_path):
     """En Mode 3, la cible est purgée à blanc et force la redirection vers le Setup Wizard."""
     service = DbConfigService()
-    admin_user = User(id_utilisateur=1, email="admin@test.fr", mdp_hash=hash_password("admin_pass_123"), role="administrateur")
-    config = DbTargetConfig(engine="postgres", host="localhost", mode="reset", admin_password_confirm="admin_pass_123")
+    admin_user = User(
+        id_utilisateur=1,
+        email="admin@test.fr",
+        mdp_hash=hash_password("admin_pass_123"),
+        role="administrateur",
+    )
+    config = DbTargetConfig(
+        engine="postgres", host="localhost", mode="reset", admin_password_confirm="admin_pass_123"
+    )
 
     mock_pg_conn = MagicMock()
     with patch("psycopg2.connect", return_value=mock_pg_conn):
-        with patch.object(service, "inspect_target", return_value={"connected": True, "is_empty": False}):
+        with patch.object(
+            service, "inspect_target", return_value={"connected": True, "is_empty": False}
+        ):
             with patch.object(DBConnection, "switch_engine"):
                 outcome = service.apply_switch(config, current_admin=admin_user)
 
@@ -419,19 +507,31 @@ def test_apply_switch_rejects_self_cloning(tmp_path):
     service = DbConfigService()
     active_sqlite = tmp_path / "anonymia.db"
     active_sqlite.touch()
-    admin_user = User(id_utilisateur=1, email="admin@test.fr", mdp_hash=hash_password("admin_pass_123"), role="administrateur")
+    admin_user = User(
+        id_utilisateur=1,
+        email="admin@test.fr",
+        mdp_hash=hash_password("admin_pass_123"),
+        role="administrateur",
+    )
 
     with patch("src.service.db_config_service.DATA_DIR", tmp_path):
         with patch.dict(os.environ, {"SQLITE_DB_PATH": str(active_sqlite)}):
             with patch("src.service.db_config_service.DBConnection") as mock_db:
                 mock_db.return_value.is_sqlite = True
                 # Clonage sur soi-même -> rejeté
-                cfg_clone = DbTargetConfig(engine="sqlite", sqlite_path="anonymia.db", mode="clone", admin_password_confirm="admin_pass_123")
+                cfg_clone = DbTargetConfig(
+                    engine="sqlite",
+                    sqlite_path="anonymia.db",
+                    mode="clone",
+                    admin_password_confirm="admin_pass_123",
+                )
                 with pytest.raises(ValueError, match="déjà active"):
                     service.apply_switch(cfg_clone, current_admin=admin_user)
 
                 # Préservation sur soi-même -> rejeté
-                cfg_preserve = DbTargetConfig(engine="sqlite", sqlite_path="anonymia.db", mode="preserve")
+                cfg_preserve = DbTargetConfig(
+                    engine="sqlite", sqlite_path="anonymia.db", mode="preserve"
+                )
                 with pytest.raises(ValueError, match="déjà active"):
                     service.apply_switch(cfg_preserve, current_admin=admin_user)
 
@@ -439,7 +539,12 @@ def test_apply_switch_rejects_self_cloning(tmp_path):
 def test_reset_active_database_security_and_execution():
     """Vérifie la réinitialisation de la base active avec contrôle strict du mot de passe."""
     service = DbConfigService()
-    admin_user = User(id_utilisateur=1, email="admin@test.fr", mdp_hash=hash_password("admin_pass_123"), role="administrateur")
+    admin_user = User(
+        id_utilisateur=1,
+        email="admin@test.fr",
+        mdp_hash=hash_password("admin_pass_123"),
+        role="administrateur",
+    )
 
     # 1. Mot de passe manquant ou erroné
     with pytest.raises(ValueError, match="obligatoire"):
@@ -449,9 +554,11 @@ def test_reset_active_database_security_and_execution():
         service.reset_active_database(admin_user, "mauvais_pass")
 
     # 2. Mot de passe correct -> Réinitialisation + purge sessions
-    with patch("src.utils.reset_database.ResetDatabase.run") as mock_reset, \
-         patch("src.service.user_service.UserService.clear_all_sessions") as mock_clear, \
-         patch.object(service, "backup_current_sqlite", return_value=Path("backup.db")):
+    with (
+        patch("src.utils.reset_database.ResetDatabase.run") as mock_reset,
+        patch("src.service.user_service.UserService.clear_all_sessions") as mock_clear,
+        patch.object(service, "backup_current_sqlite", return_value=Path("backup.db")),
+    ):
         res = service.reset_active_database(admin_user, "admin_pass_123")
 
     assert res["success"] is True
@@ -466,17 +573,27 @@ def test_local_sqlite_to_sqlite_switch(tmp_path):
     src_db = tmp_path / "anonymia.db"
     src_db.touch()
     dst_db = tmp_path / "second.db"
-    admin_user = User(id_utilisateur=1, email="admin@test.fr", mdp_hash=hash_password("admin_pass_123"), role="administrateur")
+    admin_user = User(
+        id_utilisateur=1,
+        email="admin@test.fr",
+        mdp_hash=hash_password("admin_pass_123"),
+        role="administrateur",
+    )
 
     with patch("src.service.db_config_service.DATA_DIR", tmp_path):
         with patch.dict(os.environ, {"SQLITE_DB_PATH": str(src_db)}):
             with patch.object(DBConnection, "is_sqlite", new=True):
-                with patch.object(service, "create_sqlite_database") as mock_create, \
-                     patch.object(service, "migrate_data_to_sqlite", return_value={"utilisateur": 3}) as mock_migrate, \
-                     patch.object(DBConnection, "switch_engine") as mock_switch:
-
+                with (
+                    patch.object(service, "create_sqlite_database") as mock_create,
+                    patch.object(
+                        service, "migrate_data_to_sqlite", return_value={"utilisateur": 3}
+                    ) as mock_migrate,
+                    patch.object(DBConnection, "switch_engine") as mock_switch,
+                ):
                     # Bascule preserve
-                    cfg_preserve = DbTargetConfig(engine="sqlite", sqlite_path="second.db", mode="preserve")
+                    cfg_preserve = DbTargetConfig(
+                        engine="sqlite", sqlite_path="second.db", mode="preserve"
+                    )
                     res_p = service.apply_switch(cfg_preserve, current_admin=admin_user)
                     assert res_p["success"] is True
                     mock_create.assert_called_once()
@@ -486,7 +603,12 @@ def test_local_sqlite_to_sqlite_switch(tmp_path):
 
                     # Bascule clone
                     dst_db.touch()
-                    cfg_clone = DbTargetConfig(engine="sqlite", sqlite_path="second.db", mode="clone", admin_password_confirm="admin_pass_123")
+                    cfg_clone = DbTargetConfig(
+                        engine="sqlite",
+                        sqlite_path="second.db",
+                        mode="clone",
+                        admin_password_confirm="admin_pass_123",
+                    )
                     res_c = service.apply_switch(cfg_clone, current_admin=admin_user)
                     assert res_c["success"] is True
                     assert res_c["migrated_counts"]["utilisateur"] == 3

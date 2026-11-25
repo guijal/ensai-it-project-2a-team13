@@ -28,6 +28,7 @@ def logout():
     if token:
         try:
             from utils.api_client import api_client
+
             api_client.post("/auth/logout")
         except Exception as exc:
             logging.warning("Échec notification déconnexion distante : %s", exc)

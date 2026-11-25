@@ -174,11 +174,12 @@ class LlmClient:
                     models = _served_models(response)
                     if models is not None:
                         return models
-            except Exception as exc:
+            except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
                 logger.debug("Impossible de lister les modèles sur %s : %s", url, exc)
         return []
 
     def __repr__(self) -> str:
+        """Return a safe representation of the client without exposing the API key."""
         # La clé d'API n'apparaît jamais, même dans une trace de débogage.
         return f"LlmClient(base_url={self._base_url!r}, model={self._model!r}, timeout={self._timeout:g})"
 
@@ -276,6 +277,7 @@ class LlmClient:
         return False
 
     def _post_with_retries(self, payload: dict[str, Any]) -> Any:
+        """Send a chat completion POST request with exponential backoff on transient errors."""
         url = self._url("/chat/completions")
         error: LlmError = LlmUnavailableError("Aucune tentative effectuée")
         for attempt in range(self._max_retries + 1):
@@ -288,7 +290,9 @@ class LlmClient:
                 error = LlmUnavailableError(f"Service injoignable ({type(exc).__name__})")
             except requests.Timeout as exc:
                 # Le modèle a été trop lent : il ne le sera pas moins à la tentative suivante.
-                raise LlmUnavailableError(f"Délai maximal de {self._timeout:g} s dépassé (le document est probablement trop volumineux ou complexe pour ce modèle local)") from exc
+                raise LlmUnavailableError(
+                    f"Délai maximal de {self._timeout:g} s dépassé (le document est probablement trop volumineux ou complexe pour ce modèle local)"
+                ) from exc
             except requests.RequestException as exc:
                 raise LlmUnavailableError(f"Requête impossible ({type(exc).__name__})") from exc
             else:
@@ -303,21 +307,26 @@ class LlmClient:
 
     @staticmethod
     def _extract_content(response: Any) -> str:
+        """Extract and validate the assistant message content from the HTTP JSON response."""
         try:
             choice = response.json()["choices"][0]
             content = choice["message"]["content"]
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise LlmResponseError("Réponse au format inattendu") from exc
         if choice.get("finish_reason") == "length":
-            raise LlmResponseError("Réponse tronquée : le document est probablement trop volumineux pour ce modèle local (limite de contexte de 8k tokens atteinte)")
+            raise LlmResponseError(
+                "Réponse tronquée : le document est probablement trop volumineux pour ce modèle local (limite de contexte de 8k tokens atteinte)"
+            )
         if not isinstance(content, str) or not content.strip():
             raise LlmResponseError("Réponse vide")
         return content
 
     def _url(self, path: str) -> str:
+        """Build the full endpoint URL from the configured base URL."""
         return f"{self._base_url}{path}"
 
     def _headers(self) -> dict[str, str]:
+        """Build HTTP request headers, including Bearer authorization when configured."""
         headers = {"Content-Type": "application/json"}
         if self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"

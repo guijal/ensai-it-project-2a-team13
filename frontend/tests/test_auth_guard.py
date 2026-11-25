@@ -29,6 +29,7 @@ def test_get_current_user_custom():
 
 def test_logout():
     from unittest.mock import patch
+
     st.session_state["access_token"] = "token"
     st.session_state["user_role"] = "administrateur"
     st.session_state["current_user"] = {"email": "admin@ensai.fr"}
@@ -42,6 +43,7 @@ def test_logout():
 
 def test_check_authentication_unauthorized_stops():
     from unittest.mock import patch
+
     st.session_state.clear()
 
     with patch("streamlit.stop") as mock_stop:
@@ -60,6 +62,7 @@ def test_check_authentication_allowed_roles_success():
 
 def test_check_authentication_allowed_roles_forbidden():
     from unittest.mock import patch
+
     st.session_state.clear()
     st.session_state["access_token"] = "token"
     st.session_state["user_role"] = "utilisateur"
@@ -101,11 +104,12 @@ def test_render_user_sidebar_authenticated():
     }
     st.session_state["user_role"] = "administrateur"
 
-    with patch("streamlit.sidebar"), \
-         patch("streamlit.write") as mock_write, \
-         patch("streamlit.caption") as mock_caption, \
-         patch("streamlit.button", return_value=False):
-
+    with (
+        patch("streamlit.sidebar"),
+        patch("streamlit.write") as mock_write,
+        patch("streamlit.caption") as mock_caption,
+        patch("streamlit.button", return_value=False),
+    ):
         render_user_sidebar()
         # Vérification des affichages
         write_calls = [str(call.args[0]) for call in mock_write.call_args_list if call.args]
@@ -123,10 +127,11 @@ def test_render_user_sidebar_unauthenticated():
 
     st.session_state.clear()
 
-    with patch("streamlit.sidebar"), \
-         patch("streamlit.caption") as mock_caption, \
-         patch("streamlit.button", return_value=False):
-
+    with (
+        patch("streamlit.sidebar"),
+        patch("streamlit.caption") as mock_caption,
+        patch("streamlit.button", return_value=False),
+    ):
         render_user_sidebar()
         caption_calls = [str(call.args[0]) for call in mock_caption.call_args_list if call.args]
         assert any("Visiteur non connecte" in c for c in caption_calls)

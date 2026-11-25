@@ -6,6 +6,7 @@ Vérifie la chaîne complète :
 3. Vérification de la persistance automatique et conforme dans le registre d'audit.
 4. Garantie d'étanchéité par rapport à la base de données réelle.
 """
+
 from fastapi.testclient import TestClient
 from src.main import app
 

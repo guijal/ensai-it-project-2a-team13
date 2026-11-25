@@ -27,7 +27,7 @@ st.markdown("---")
 current_user = get_current_user()
 user_email = current_user.get("email", "votre compte")
 user_role = current_user.get("role", "utilisateur")
-is_admin = (user_role == "administrateur")
+is_admin = user_role == "administrateur"
 
 # 1. Recuperation de la configuration active depuis le backend
 backend_config = {}
@@ -92,7 +92,9 @@ with col_prov:
         if "11434" in active_url
         else "http://127.0.0.1:11434"
     )
-    raw_sys_model = backend_config.get("system_model") or backend_config.get("model") or "qwen3.5:2b"
+    raw_sys_model = (
+        backend_config.get("system_model") or backend_config.get("model") or "qwen3.5:2b"
+    )
     default_ollama_model = (
         "qwen3.5:2b"
         if ("sspcloud" in raw_sys_model.lower() or "mistral-7b" in raw_sys_model.lower())
@@ -133,8 +135,12 @@ with col_prov:
             current_installed = st.session_state.get("refreshed_models", installed_models)
             if not current_installed:
                 try:
-                    probe_res = api_client.get("/api/v1/config/llm", params={"base_url": ollama_url})
-                    if probe_res.get("status_code") == 200 and isinstance(probe_res.get("data"), dict):
+                    probe_res = api_client.get(
+                        "/api/v1/config/llm", params={"base_url": ollama_url}
+                    )
+                    if probe_res.get("status_code") == 200 and isinstance(
+                        probe_res.get("data"), dict
+                    ):
                         detected = probe_res["data"].get("installed_models", [])
                         if detected:
                             current_installed = detected

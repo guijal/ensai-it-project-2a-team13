@@ -93,10 +93,7 @@ def test_carte_bancaire_multiples():
     Tester la détection de plusieurs cartes bancaires dans un même texte.
     """
     # GIVEN
-    text = (
-        "Carte principale : 4111 1111 1111 1111, "
-        "carte secondaire : 5555 5555 5555 4444."
-    )
+    text = "Carte principale : 4111 1111 1111 1111, carte secondaire : 5555 5555 5555 4444."
 
     # WHEN
     matches = list(carte_bancaire_regex.finditer(text))

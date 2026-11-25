@@ -78,7 +78,7 @@ The application supports a dual-persistence architecture handled transparently b
 To reset the schema and seed sample demonstration data:
 - Via the API: call `POST /reset_database` (authenticated administrator)
 - Source SQL scripts are located in the `data/` directory:
-  - `data/init_db.sql`: idempotent creation of the `utilisateur` and `audit_log` tables.
+  - `data/init_db.sql`: idempotent creation of the `utilisateur`, `configuration_llm_utilisateur`, `audit_log`, and `session_utilisateur` tables.
   - `data/pop_db.sql`: initial user accounts and demonstration data.
   - `data/pop_db_test.sql`: lightweight dataset dedicated to unit and integration testing.
 

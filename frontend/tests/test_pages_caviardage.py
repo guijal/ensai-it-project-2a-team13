@@ -288,7 +288,8 @@ def test_caviardage_invalid_request_400_stops_processing():
     at.text_area[0].set_value("Test invalide")
 
     with patch(
-        "utils.api_client.api_client.post", return_value={"status_code": 400, "data": "requete invalide"}
+        "utils.api_client.api_client.post",
+        return_value={"status_code": 400, "data": "requete invalide"},
     ):
         next(button for button in at.button if "Lancer le caviardage" in button.label).click().run()
 

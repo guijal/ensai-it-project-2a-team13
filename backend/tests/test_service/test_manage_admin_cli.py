@@ -1,4 +1,5 @@
 """Tests unitaires pour le script CLI de secours scripts/manage_admin.py."""
+
 import argparse
 import sys
 from pathlib import Path
@@ -62,7 +63,15 @@ def test_cmd_list_empty_and_populated():
 
     # 2. Base avec utilisateurs
     sample_users = [
-        User(id_utilisateur=1, email="admin@ensai.fr", role="administrateur", actif=True, prenom="A", nom="B", mdp_hash=""),
+        User(
+            id_utilisateur=1,
+            email="admin@ensai.fr",
+            role="administrateur",
+            actif=True,
+            prenom="A",
+            nom="B",
+            mdp_hash="",
+        ),
     ]
     with patch("scripts.manage_admin.UserDao.list_all", return_value=sample_users):
         res = cmd_list(args)
@@ -79,10 +88,18 @@ def test_cmd_create_success():
         organisation="ENSAI",
     )
 
-    with patch("scripts.manage_admin.UserDao.get_by_email", return_value=None), \
-         patch("scripts.manage_admin.UserDao.create") as mock_create:
+    with (
+        patch("scripts.manage_admin.UserDao.get_by_email", return_value=None),
+        patch("scripts.manage_admin.UserDao.create") as mock_create,
+    ):
         mock_create.return_value = User(
-            id_utilisateur=10, email="new_admin@ensai.fr", role="administrateur", actif=True, prenom="Super", nom="Admin", mdp_hash=""
+            id_utilisateur=10,
+            email="new_admin@ensai.fr",
+            role="administrateur",
+            actif=True,
+            prenom="Super",
+            nom="Admin",
+            mdp_hash="",
         )
         res = cmd_create(args)
 
@@ -94,11 +111,21 @@ def test_cmd_reset_password_success_and_not_found():
     """Vérifie la réinitialisation de mot de passe par le CLI."""
     # 1. Succès
     args_ok = argparse.Namespace(email="admin@ensai.fr", password="NewPassword2026!")
-    mock_user = User(id_utilisateur=1, email="admin@ensai.fr", role="administrateur", actif=False, prenom="A", nom="B", mdp_hash="")
+    mock_user = User(
+        id_utilisateur=1,
+        email="admin@ensai.fr",
+        role="administrateur",
+        actif=False,
+        prenom="A",
+        nom="B",
+        mdp_hash="",
+    )
 
-    with patch("scripts.manage_admin.UserDao.get_by_email", return_value=mock_user), \
-         patch("scripts.manage_admin.UserDao.update_password") as mock_pwd, \
-         patch("scripts.manage_admin.UserDao.update_actif") as mock_actif:
+    with (
+        patch("scripts.manage_admin.UserDao.get_by_email", return_value=mock_user),
+        patch("scripts.manage_admin.UserDao.update_password") as mock_pwd,
+        patch("scripts.manage_admin.UserDao.update_actif") as mock_actif,
+    ):
         res = cmd_reset_password(args_ok)
 
     assert res == 0

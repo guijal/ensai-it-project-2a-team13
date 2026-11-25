@@ -5,6 +5,7 @@ class PiiCategory(StrEnum):
     """
     Catégories de sensibilité des données personnelles selon le rapport d'analyse.
     """
+
     DIRECT = "DIRECT"
     QUASI = "QUASI"
 
@@ -13,6 +14,7 @@ class PiiType(StrEnum):
     """
     Types d'informations personnellement identifiables (PII).
     """
+
     # Identifiants directs (traités par Regex)
     IBAN = "IBAN"
     SECURITE_SOCIALE = "SECURITE_SOCIALE"

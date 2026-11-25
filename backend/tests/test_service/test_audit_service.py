@@ -39,9 +39,7 @@ def test_audit_service_record_propagates_exception():
 
 def test_audit_service_get_logs():
     mock_dao = MagicMock()
-    mock_dao.list_all.return_value = [
-        {"id_audit": 1, "doc_hash": "hash1", "statut": "Succes"}
-    ]
+    mock_dao.list_all.return_value = [{"id_audit": 1, "doc_hash": "hash1", "statut": "Succes"}]
 
     service = AuditService(audit_log_dao=mock_dao)
     logs = service.get_logs()

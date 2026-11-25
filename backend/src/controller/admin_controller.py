@@ -28,15 +28,21 @@ db_config_service = DbConfigService()
 class UpdateUserRequest(BaseModel):
     """Mise à jour des informations d'un utilisateur par l'administrateur."""
 
-    role: str | None = Field(default=None, description="Nouveau rôle : utilisateur, superviseur, administrateur")
-    actif: bool | None = Field(default=None, description="Statut actif (désactivation logique si False)")
+    role: str | None = Field(
+        default=None, description="Nouveau rôle : utilisateur, superviseur, administrateur"
+    )
+    actif: bool | None = Field(
+        default=None, description="Statut actif (désactivation logique si False)"
+    )
 
 
 class CreateUserRequest(BaseModel):
     """Création d'un compte et attribution de rôle réservées à l'administration (ER3-4)."""
 
     email: EmailStr = Field(..., max_length=255, description="Adresse e-mail valide")
-    mdp_hash: str = Field(..., min_length=8, max_length=128, description="Mot de passe robuste (lettre + chiffre)")
+    mdp_hash: str = Field(
+        ..., min_length=8, max_length=128, description="Mot de passe robuste (lettre + chiffre)"
+    )
     prenom: str = Field(default="", max_length=100)
     nom: str = Field(default="", max_length=100)
     organisation: str = Field(default="ENSAI", max_length=100)
@@ -93,7 +99,8 @@ def list_users(_admin=Depends(require_administrator)):
                 "actif": user.actif,
                 "derniere_connexion": (
                     user.derniere_connexion.strftime("%Y-%m-%d %H:%M")
-                    if user.derniere_connexion else "Jamais"
+                    if user.derniere_connexion
+                    else "Jamais"
                 ),
             }
             for user in user_service.list_all_users()
@@ -173,12 +180,19 @@ def update_user(user_id: int, request: UpdateUserRequest, _admin=Depends(require
     responses={200: {"description": "Liste des entrées du journal d'audit."}},
 )
 @router.get("/api/v1/audit/logs", include_in_schema=False)
-def get_audit_logs(limit: int = Query(default=200, ge=1, le=1000, description="Nombre maximal d'enregistrements (1-1000)"), _user=Depends(require_supervisor_or_admin)):
+def get_audit_logs(
+    limit: int = Query(
+        default=200, ge=1, le=1000, description="Nombre maximal d'enregistrements (1-1000)"
+    ),
+    _user=Depends(require_supervisor_or_admin),
+):
     """Retourne la liste des opérations de caviardage enregistrées."""
     return [
         {
             "id": row["id_audit"],
-            "date": row["date_traitement"].strftime("%Y-%m-%d %H:%M:%S") if row["date_traitement"] else "",
+            "date": row["date_traitement"].strftime("%Y-%m-%d %H:%M:%S")
+            if row["date_traitement"]
+            else "",
             "utilisateur": row["email_utilisateur"] or "",
             "organisation": row["organisation"] or "",
             "doc_hash": row["doc_hash"],
@@ -219,7 +233,13 @@ def get_database_info(_admin=Depends(require_administrator)):
     },
 )
 @router.get("/api/v1/admin/db/table/{table_name}", include_in_schema=False)
-def get_table_data(table_name: str, limit: int = Query(default=200, ge=1, le=1000, description="Nombre maximal d'enregistrements (1-1000)"), _admin=Depends(require_administrator)):
+def get_table_data(
+    table_name: str,
+    limit: int = Query(
+        default=200, ge=1, le=1000, description="Nombre maximal d'enregistrements (1-1000)"
+    ),
+    _admin=Depends(require_administrator),
+):
     """Retourne les données brutes d'une table."""
     try:
         return db_metadata_service.get_table_data(table_name, limit=limit)
@@ -261,7 +281,9 @@ def get_db_config(_admin=Depends(require_administrator)):
 def inspect_target_db(payload: DbTargetConfig, admin_user=Depends(require_administrator)):
     """Sonde la base cible sans modifier l'état actif."""
     try:
-        return db_config_service.inspect_target(payload, current_admin_email=admin_user.email if hasattr(admin_user, "email") else None)
+        return db_config_service.inspect_target(
+            payload, current_admin_email=admin_user.email if hasattr(admin_user, "email") else None
+        )
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -325,7 +347,9 @@ def list_sqlite_files(_admin=Depends(require_administrator)):
     },
     status_code=status.HTTP_201_CREATED,
 )
-@router.post("/api/v1/admin/db/sqlite/create", status_code=status.HTTP_201_CREATED, include_in_schema=False)
+@router.post(
+    "/api/v1/admin/db/sqlite/create", status_code=status.HTTP_201_CREATED, include_in_schema=False
+)
 def create_sqlite_file(payload: SqliteDbCreateRequest, _admin=Depends(require_administrator)):
     """Crée une nouvelle base SQLite dans data/."""
     try:

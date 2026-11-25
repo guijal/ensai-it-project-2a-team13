@@ -10,6 +10,7 @@ class PiiDetector(ABC):
     """
 
     def __init__(self, name: str) -> None:
+        """Initialize the detector with its display identifier."""
         self.name = name
 
     @abstractmethod

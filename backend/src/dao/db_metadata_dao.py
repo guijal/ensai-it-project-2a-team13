@@ -39,7 +39,9 @@ class DbMetadataDao:
         info: dict[str, Any] = {
             "schema": "SQLite" if is_sqlite else schema,
             "host": "SQLite local" if is_sqlite else os.getenv("POSTGRES_HOST", ""),
-            "database": "fichier local" if is_sqlite else os.getenv("POSTGRES_DATABASE", "defaultdb"),
+            "database": "fichier local"
+            if is_sqlite
+            else os.getenv("POSTGRES_DATABASE", "defaultdb"),
             "tables": {},
         }
         try:
@@ -79,7 +81,10 @@ class DbMetadataDao:
                     cursor.execute(query, {"limit": limit})
                     rows = cursor.fetchall()
             if table_name == "audit_log":
-                rows = [dict(row, nom_fichier=safe_filename_extension(row.get("nom_fichier"))) for row in rows]
+                rows = [
+                    dict(row, nom_fichier=safe_filename_extension(row.get("nom_fichier")))
+                    for row in rows
+                ]
             return [dict(r) for r in rows]
         except Exception as exc:
             logger.error("Erreur lors de la récupération de la table %s : %s", table_name, exc)

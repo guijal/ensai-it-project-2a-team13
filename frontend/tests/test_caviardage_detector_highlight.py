@@ -13,6 +13,7 @@ caviardage_module = importlib.util.module_from_spec(spec)
 
 def _load_module():
     import sys
+
     sys.modules["caviardage_module"] = caviardage_module
     spec.loader.exec_module(caviardage_module)
     return caviardage_module
@@ -33,7 +34,9 @@ def test_normalize_detector_key():
 def test_resolve_entity_style_detector_mode():
     mod = _load_module()
     # 1. Regex
-    cfg_regex, tag_regex = mod.resolve_entity_style("EMAIL", 1.0, "detector", detector="RegexDetector")
+    cfg_regex, tag_regex = mod.resolve_entity_style(
+        "EMAIL", 1.0, "detector", detector="RegexDetector"
+    )
     assert tag_regex == "[Regex]"
     assert cfg_regex["bg"] == "#cffafe"
 

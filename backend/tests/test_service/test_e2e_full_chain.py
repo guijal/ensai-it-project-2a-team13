@@ -474,7 +474,9 @@ def test_full_backend_lifecycle_chain():
     assert cfg_data["api_key_masked"] == "********"
 
     # L'administrateur réinitialise la configuration LLM du tiers
-    admin_del_tier_cfg = client.delete(f"/api/v1/config/llm?user_id={user_id}", headers=admin_headers)
+    admin_del_tier_cfg = client.delete(
+        f"/api/v1/config/llm?user_id={user_id}", headers=admin_headers
+    )
     assert admin_del_tier_cfg.status_code == 200
 
     # 12.8 Privilège Administrateur : désactivation autorisée du filtre anti-injection
@@ -548,7 +550,9 @@ def test_full_backend_lifecycle_chain():
 
     # Table interne ou injection SQL rejetée avec 400
     for forbidden_table in ["session_utilisateur", "utilisateur;DROP%20TABLE"]:
-        table_bad_res = client.get(f"/api/v1/admin/db/table/{forbidden_table}", headers=admin_headers)
+        table_bad_res = client.get(
+            f"/api/v1/admin/db/table/{forbidden_table}", headers=admin_headers
+        )
         assert table_bad_res.status_code == 400
 
     # =========================================================================
@@ -557,7 +561,12 @@ def test_full_backend_lifecycle_chain():
     victim_email = "bruteforce.target@anonymia.ensai.fr"
     client.post(
         "/api/v1/auth/register",
-        json={"email": victim_email, "mdp_hash": "VraiMotDePasse1!", "prenom": "Target", "nom": "Test"},
+        json={
+            "email": victim_email,
+            "mdp_hash": "VraiMotDePasse1!",
+            "prenom": "Target",
+            "nom": "Test",
+        },
     )
     # 5 tentatives infructueuses
     for _ in range(5):

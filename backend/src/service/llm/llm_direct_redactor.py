@@ -60,6 +60,7 @@ class LlmDirectRedactor:
     """
 
     def __init__(self, client: LlmClient | None = None) -> None:
+        """Initialize the direct LLM redactor with an optional client override."""
         self._client = client if client is not None else LlmClient.from_env()
 
     @property

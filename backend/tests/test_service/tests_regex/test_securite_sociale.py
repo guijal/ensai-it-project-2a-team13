@@ -183,4 +183,3 @@ def test_securite_sociale_texte_utilisateur_caviardage():
 
     assert "[SECURITE_SOCIALE_1]" in result.text
     assert "1 82 05 35 123 456 78" not in result.text
-

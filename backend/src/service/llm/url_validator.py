@@ -25,14 +25,19 @@ SOVEREIGN_DOMAIN_SUFFIXES = (
 
 
 def _is_commercial_host(host: str) -> bool:
+    """Return True if host matches a known non-sovereign commercial LLM provider."""
     from src.service.llm.llm_client import COMMERCIAL_HOSTS
+
     return any(host == c or host.endswith("." + c) for c in COMMERCIAL_HOSTS)
 
 
 def _is_sovereign_whitelisted(host: str, is_loopback: bool) -> bool:
+    """Return True if host is loopback, institutional sovereign domain, or explicitly allowed."""
     if is_loopback:
         return True
-    if any(host.endswith(suffix) or host == suffix.lstrip(".") for suffix in SOVEREIGN_DOMAIN_SUFFIXES):
+    if any(
+        host.endswith(suffix) or host == suffix.lstrip(".") for suffix in SOVEREIGN_DOMAIN_SUFFIXES
+    ):
         return True
     extra = os.environ.get("LLM_ALLOWED_HOSTS", "")
     if extra:
@@ -86,27 +91,35 @@ def validate_llm_url(base_url: str, is_admin: bool = False) -> None:
         elif ip.is_private and not ip.is_loopback:
             # Rejeter les adresses de réseau local (10.x, 192.168.x, 172.16.x) sauf si explicitement autorisé
             logger.warning("Tentative d'accès à une IP privée LAN : %s", host)
-            raise ValueError(f"L'accès direct à l'adresse réseau privée {host} est restreint pour des raisons de sécurité.")
+            raise ValueError(
+                f"L'accès direct à l'adresse réseau privée {host} est restreint pour des raisons de sécurité."
+            )
     except ValueError as val_err:
         if "L'accès direct à l'adresse réseau privée" in str(val_err):
             raise
         # Ce n'est pas une adresse IP littérale (nom de domaine)
-        pass
 
     # 3b. Résolution DNS anti-SSRF (DNS rebinding vers IP privée ou métadonnées) (ER2-3)
     if not is_loopback:
         import socket
+
         try:
             resolved_addrs = socket.getaddrinfo(host, None)
             for addr_info in resolved_addrs:
                 ip_str = addr_info[4][0]
                 resolved_ip = ipaddress.ip_address(ip_str)
                 if resolved_ip.is_loopback:
-                    raise ValueError(f"L'hôte {host} résout vers une adresse locale privée ({ip_str}) non autorisée.")
+                    raise ValueError(
+                        f"L'hôte {host} résout vers une adresse locale privée ({ip_str}) non autorisée."
+                    )
                 if resolved_ip.is_private or resolved_ip.is_link_local or resolved_ip.is_reserved:
-                    raise ValueError(f"L'hôte {host} résout vers une adresse réseau privée LAN ({ip_str}) non autorisée.")
+                    raise ValueError(
+                        f"L'hôte {host} résout vers une adresse réseau privée LAN ({ip_str}) non autorisée."
+                    )
                 if ip_str in CLOUD_METADATA_HOSTS:
-                    raise ValueError(f"L'hôte {host} résout vers une adresse de métadonnées cloud ({ip_str}).")
+                    raise ValueError(
+                        f"L'hôte {host} résout vers une adresse de métadonnées cloud ({ip_str})."
+                    )
         except socket.gaierror:
             pass
 

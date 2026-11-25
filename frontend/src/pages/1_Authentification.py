@@ -27,7 +27,7 @@ if is_authenticated():
         )
         st.write(f"**Rôle :** `{current_user.get('role')}`")
     with col2:
-        org_display = current_user.get('organisation') or "—"
+        org_display = current_user.get("organisation") or "—"
         st.write(f"**Organisation :** {org_display}")
         st.write(f"**Identifiant :** `{current_user.get('user_id')}`")
 
@@ -40,15 +40,23 @@ if is_authenticated():
                 help="8 caractères minimum, avec au moins un chiffre et une lettre.",
             )
             confirm_pwd = st.text_input("Confirmer le nouveau mot de passe", type="password")
-            submitted_pwd = st.form_submit_button("Mettre à jour le mot de passe", use_container_width=True)
+            submitted_pwd = st.form_submit_button(
+                "Mettre à jour le mot de passe", use_container_width=True
+            )
 
             if submitted_pwd:
                 if not curr_pwd or not new_pwd or not confirm_pwd:
                     st.error("Veuillez renseigner tous les champs.")
                 elif new_pwd != confirm_pwd:
                     st.error("Le nouveau mot de passe et sa confirmation ne correspondent pas.")
-                elif len(new_pwd) < 8 or not re.search(r"\d", new_pwd) or not re.search(r"[A-Za-z]", new_pwd):
-                    st.error("Le mot de passe doit comporter au moins 8 caractères, dont une lettre et un chiffre.")
+                elif (
+                    len(new_pwd) < 8
+                    or not re.search(r"\d", new_pwd)
+                    or not re.search(r"[A-Za-z]", new_pwd)
+                ):
+                    st.error(
+                        "Le mot de passe doit comporter au moins 8 caractères, dont une lettre et un chiffre."
+                    )
                 elif curr_pwd == new_pwd:
                     st.error("Le nouveau mot de passe doit être différent du mot de passe actuel.")
                 else:
@@ -64,7 +72,9 @@ if is_authenticated():
                         data = pwd_resp.get("data", {})
                         if isinstance(data, dict) and "access_token" in data:
                             st.session_state["access_token"] = data["access_token"]
-                        st.success("Votre mot de passe a été modifié avec succès. Votre session a été sécurisée.")
+                        st.success(
+                            "Votre mot de passe a été modifié avec succès. Votre session a été sécurisée."
+                        )
                     else:
                         err_msg = pwd_resp.get("data")
                         if isinstance(err_msg, dict):
@@ -105,20 +115,38 @@ if is_system_uninitialized:
             adm_prenom = st.text_input("Prénom", placeholder="Jean")
             adm_nom = st.text_input("Nom", placeholder="Dupont")
         with col_s2:
-            adm_email = st.text_input("Adresse e-mail professionnelle (Admin)", placeholder="admin@mon-organisation.fr")
-            adm_org = st.text_input("Organisation / Entreprise", placeholder="Nom de l'organisation")
+            adm_email = st.text_input(
+                "Adresse e-mail professionnelle (Admin)", placeholder="admin@mon-organisation.fr"
+            )
+            adm_org = st.text_input(
+                "Organisation / Entreprise", placeholder="Nom de l'organisation"
+            )
 
-        adm_pass = st.text_input("Mot de passe administrateur", type="password", help="8 caractères minimum, avec au moins une lettre et un chiffre.")
+        adm_pass = st.text_input(
+            "Mot de passe administrateur",
+            type="password",
+            help="8 caractères minimum, avec au moins une lettre et un chiffre.",
+        )
         adm_pass_confirm = st.text_input("Confirmer le mot de passe", type="password")
 
-        submitted_setup = st.form_submit_button("Initialiser la plateforme & Créer l'administrateur", type="primary", use_container_width=True)
+        submitted_setup = st.form_submit_button(
+            "Initialiser la plateforme & Créer l'administrateur",
+            type="primary",
+            use_container_width=True,
+        )
         if submitted_setup:
             if not adm_email or not adm_pass:
                 st.error("L'adresse e-mail et le mot de passe sont obligatoires.")
             elif adm_pass != adm_pass_confirm:
                 st.error("Les deux mots de passe ne correspondent pas.")
-            elif len(adm_pass) < 8 or not re.search(r"\d", adm_pass) or not re.search(r"[A-Za-z]", adm_pass):
-                st.error("Le mot de passe doit comporter au moins 8 caractères, dont une lettre et un chiffre.")
+            elif (
+                len(adm_pass) < 8
+                or not re.search(r"\d", adm_pass)
+                or not re.search(r"[A-Za-z]", adm_pass)
+            ):
+                st.error(
+                    "Le mot de passe doit comporter au moins 8 caractères, dont une lettre et un chiffre."
+                )
             else:
                 resp = api_client.post(
                     "/api/v1/setup/admin",
@@ -143,7 +171,9 @@ if is_system_uninitialized:
                         "nom": data.get("nom", adm_nom),
                         "organisation": data.get("organisation", adm_org),
                     }
-                    st.success("Plateforme initialisée avec succès ! Vous êtes connecté en tant qu'administrateur principal.")
+                    st.success(
+                        "Plateforme initialisée avec succès ! Vous êtes connecté en tant qu'administrateur principal."
+                    )
                     st.rerun()
                 else:
                     err_detail = resp.get("data")
@@ -152,9 +182,7 @@ if is_system_uninitialized:
                     st.error(f"Échec de l'initialisation : {err_detail or 'Erreur serveur.'}")
     st.stop()
 
-tab_login, tab_register = st.tabs(
-    ["Connexion", "Création de compte"]
-)
+tab_login, tab_register = st.tabs(["Connexion", "Création de compte"])
 
 with tab_login:
     st.subheader("Connexion à Anonymia")
@@ -209,7 +237,9 @@ with tab_register:
             reg_email = st.text_input(
                 "Adresse e-mail professionnelle", placeholder="jean.dupont@entreprise.fr"
             )
-            reg_org = st.text_input("Organisation / Entreprise", placeholder="Nom de votre organisation")
+            reg_org = st.text_input(
+                "Organisation / Entreprise", placeholder="Nom de votre organisation"
+            )
 
         reg_pass = st.text_input("Mot de passe", type="password")
         reg_pass_confirm = st.text_input("Confirmer le mot de passe", type="password")
@@ -238,5 +268,5 @@ with tab_register:
                     if isinstance(err_msg, dict):
                         err_msg = err_msg.get("detail", str(err_msg))
                     st.error(
-                        f"Echec de la création de compte : {err_msg or 'Erreur lors de l\'inscription.'}"
+                        f"Echec de la création de compte : {err_msg or "Erreur lors de l'inscription."}"
                     )

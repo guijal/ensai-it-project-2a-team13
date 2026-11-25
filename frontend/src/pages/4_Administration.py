@@ -69,7 +69,7 @@ with tab_users:
         target_user = next(u for u in users if u["email"] == selected_email)
         current_user = st.session_state.get("current_user", {})
         current_user_id = current_user.get("user_id")
-        is_self = (current_user_id is not None and current_user_id == target_user["user_id"])
+        is_self = current_user_id is not None and current_user_id == target_user["user_id"]
 
         with col_action1:
             new_role = st.selectbox(
@@ -79,9 +79,13 @@ with tab_users:
             )
             if st.button("Enregistrer le role", use_container_width=True):
                 if is_self and new_role != "administrateur":
-                    st.error("Action impossible : vous ne pouvez pas révoquer vos propres privilèges administrateur.")
+                    st.error(
+                        "Action impossible : vous ne pouvez pas révoquer vos propres privilèges administrateur."
+                    )
                 else:
-                    put_res = api_client.put(f"/admin/users/{target_user['user_id']}", json={"role": new_role})
+                    put_res = api_client.put(
+                        f"/admin/users/{target_user['user_id']}", json={"role": new_role}
+                    )
                     if put_res.get("status_code") == 200:
                         target_user["role"] = new_role
                         st.success(f"Role de {selected_email} mis a jour : `{new_role}`")
@@ -111,10 +115,14 @@ with tab_users:
                 )
             else:
                 if st.button(btn_label, type=btn_type, use_container_width=True):
-                    put_res = api_client.put(f"/admin/users/{target_user['user_id']}", json={"actif": new_status})
+                    put_res = api_client.put(
+                        f"/admin/users/{target_user['user_id']}", json={"actif": new_status}
+                    )
                     if put_res.get("status_code") == 200:
                         target_user["actif"] = new_status
-                        st.info(f"Statut du compte {selected_email} : {'Actif' if new_status else 'Desactive'}")
+                        st.info(
+                            f"Statut du compte {selected_email} : {'Actif' if new_status else 'Desactive'}"
+                        )
                         st.rerun()
                     else:
                         err_detail = put_res.get("data")
@@ -133,7 +141,11 @@ with tab_database:
     db_info = api_client.get("/admin/db/info")
     col_m1, col_m2, col_m3, col_m4 = st.columns(4)
 
-    info_data = db_info.get("data") if db_info.get("status_code") == 200 and isinstance(db_info.get("data"), dict) else {}
+    info_data = (
+        db_info.get("data")
+        if db_info.get("status_code") == 200 and isinstance(db_info.get("data"), dict)
+        else {}
+    )
     schema_name = info_data.get("schema", "project")
     host_name = info_data.get("host", "postgres")
     tables_counts = info_data.get("tables", {})
@@ -166,7 +178,9 @@ with tab_database:
     table_res = api_client.get(f"/admin/db/table/{selected_table}")
     if table_res.get("status_code") == 200 and isinstance(table_res.get("data"), list):
         table_rows = table_res.get("data")
-        st.caption(f"Affichage de **{len(table_rows)}** enregistrement(s) dans la table `{selected_table}`.")
+        st.caption(
+            f"Affichage de **{len(table_rows)}** enregistrement(s) dans la table `{selected_table}`."
+        )
         if table_rows:
             st.dataframe(pd.DataFrame(table_rows), use_container_width=True)
         else:
@@ -215,7 +229,9 @@ with tab_create:
                     err_reg = reg_res.get("data")
                     if isinstance(err_reg, dict):
                         err_reg = err_reg.get("detail", str(err_reg))
-                    st.error(f"Echec de creation de l'utilisateur : {err_reg or 'Erreur lors de la creation.'}")
+                    st.error(
+                        f"Echec de creation de l'utilisateur : {err_reg or 'Erreur lors de la creation.'}"
+                    )
 
 with tab_engine:
     st.subheader("Gestion et Bascule Dynamique du Moteur BDD")
@@ -226,7 +242,11 @@ with tab_engine:
 
     # 1. Statut actuel
     cfg_res = api_client.get("/admin/db/config")
-    cfg_data = cfg_res.get("data") if cfg_res.get("status_code") == 200 and isinstance(cfg_res.get("data"), dict) else {}
+    cfg_data = (
+        cfg_res.get("data")
+        if cfg_res.get("status_code") == 200 and isinstance(cfg_res.get("data"), dict)
+        else {}
+    )
 
     cur_engine = cfg_data.get("engine", "sqlite")
     cur_host = cfg_data.get("host", "local")
@@ -238,7 +258,9 @@ with tab_engine:
     st.markdown("##### 1. Statut du Moteur Actuel")
     c_st1, c_st2, c_st3, c_st4 = st.columns(4)
     with c_st1:
-        st.metric("Moteur Actif", "🟢 SQLite Local" if cur_engine == "sqlite" else "🔵 PostgreSQL Distant")
+        st.metric(
+            "Moteur Actif", "🟢 SQLite Local" if cur_engine == "sqlite" else "🔵 PostgreSQL Distant"
+        )
     with c_st2:
         st.metric("Hôte / Fichier", cur_host)
     with c_st3:
@@ -261,13 +283,17 @@ with tab_engine:
         c_p1, c_p2 = st.columns(2)
         with c_p1:
             tgt_host = st.text_input("Hôte PostgreSQL", value="localhost", key="tgt_host")
-            tgt_port = st.number_input("Port", value=5432, min_value=1, max_value=65535, key="tgt_port")
+            tgt_port = st.number_input(
+                "Port", value=5432, min_value=1, max_value=65535, key="tgt_port"
+            )
             tgt_db = st.text_input("Nom de la base", value="defaultdb", key="tgt_db")
         with c_p2:
             tgt_user = st.text_input("Utilisateur", value="user", key="tgt_user")
             tgt_pwd = st.text_input("Mot de passe", type="password", key="tgt_pwd")
             tgt_schema = st.text_input("Schéma (search_path)", value="project", key="tgt_schema")
-            tgt_ssl = st.selectbox("Mode SSL", ["prefer", "require", "disable"], index=0, key="tgt_ssl")
+            tgt_ssl = st.selectbox(
+                "Mode SSL", ["prefer", "require", "disable"], index=0, key="tgt_ssl"
+            )
         tgt_sqlite_path = None
         is_target_active = (
             cur_engine == "postgres"
@@ -281,7 +307,8 @@ with tab_engine:
         sqlite_files_res = api_client.get("/admin/db/sqlite/files")
         sqlite_files = (
             sqlite_files_res.get("data")
-            if sqlite_files_res.get("status_code") == 200 and isinstance(sqlite_files_res.get("data"), list)
+            if sqlite_files_res.get("status_code") == 200
+            and isinstance(sqlite_files_res.get("data"), list)
             else []
         )
 
@@ -334,7 +361,9 @@ with tab_engine:
                     if not new_db_name:
                         st.error("Veuillez saisir un nom de fichier.")
                     else:
-                        create_res = api_client.post("/admin/db/sqlite/create", json={"filename": new_db_name.strip()})
+                        create_res = api_client.post(
+                            "/admin/db/sqlite/create", json={"filename": new_db_name.strip()}
+                        )
                         if create_res.get("status_code") == 201:
                             st.success(f"Base '{new_db_name}' créée avec succès dans data/.")
                             st.rerun()
@@ -363,14 +392,24 @@ with tab_engine:
                 type="password",
                 key="admin_pwd_reset_active_input",
             )
-            if st.button("🚨 Réinitialiser la base de données active", type="primary", key="btn_reset_active_db"):
+            if st.button(
+                "🚨 Réinitialiser la base de données active",
+                type="primary",
+                key="btn_reset_active_db",
+            ):
                 if not reset_pwd:
-                    st.error("Le mot de passe administrateur est obligatoire pour valider la réinitialisation.")
+                    st.error(
+                        "Le mot de passe administrateur est obligatoire pour valider la réinitialisation."
+                    )
                 else:
                     with st.spinner("Réinitialisation en cours..."):
-                        res_reset = api_client.post("/admin/db/reset_active", json={"admin_password": reset_pwd})
+                        res_reset = api_client.post(
+                            "/admin/db/reset_active", json={"admin_password": reset_pwd}
+                        )
                     if res_reset.get("status_code") == 200:
-                        st.success("Base réinitialisée avec succès ! Redirection vers l'assistant d'initialisation...")
+                        st.success(
+                            "Base réinitialisée avec succès ! Redirection vers l'assistant d'initialisation..."
+                        )
                         st.session_state.clear()
                         st.switch_page("pages/1_Authentification.py")
                     else:
@@ -401,7 +440,11 @@ with tab_engine:
                     st.session_state["db_inspect_payload"] = inspect_payload
                     st.success("✅ Connexion à la base cible réussie !")
                 else:
-                    err_detail = insp_res.get("data", {}).get("error") if isinstance(insp_res.get("data"), dict) else str(insp_res.get("data"))
+                    err_detail = (
+                        insp_res.get("data", {}).get("error")
+                        if isinstance(insp_res.get("data"), dict)
+                        else str(insp_res.get("data"))
+                    )
                     st.session_state["db_inspect_result"] = None
                     st.error(f"❌ {err_detail or 'Impossible de joindre la base cible.'}")
 
@@ -413,7 +456,9 @@ with tab_engine:
             target_rows = inspect_data.get("total_rows", 0)
             target_tables = inspect_data.get("tables", {})
             adm_status = inspect_data.get("current_admin_status")
-            current_user_email = st.session_state.get("current_user", {}).get("email", "administrateur")
+            current_user_email = st.session_state.get("current_user", {}).get(
+                "email", "administrateur"
+            )
 
             if is_empty_target:
                 st.info(
@@ -473,12 +518,16 @@ with tab_engine:
                     key="admin_pwd_confirm_input",
                 )
             else:
-                st.caption("Mode non destructif : les tables existantes de la cible sont préservées.")
+                st.caption(
+                    "Mode non destructif : les tables existantes de la cible sont préservées."
+                )
 
             # Action 2 : Confirmer et Basculer
             if st.button("🚀 2. Confirmer et Basculer de Base", type="primary"):
                 if mode_code in ("clone", "reset") and not admin_pwd_confirm:
-                    st.error("Le mot de passe administrateur est obligatoire pour valider une opération destructive.")
+                    st.error(
+                        "Le mot de passe administrateur est obligatoire pour valider une opération destructive."
+                    )
                 else:
                     switch_payload = dict(st.session_state["db_inspect_payload"])
                     switch_payload["mode"] = mode_code

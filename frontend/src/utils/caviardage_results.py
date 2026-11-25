@@ -20,7 +20,9 @@ def _render_legend(title: str, styles_iter, label_key: str = "label") -> None:
     st.caption(f"**{title} :** {legend_items}", unsafe_allow_html=True)
 
 
-def _render_status_banners(res_data: dict, res_hash: str, res_degraded: bool, res_reason: str | None) -> None:
+def _render_status_banners(
+    res_data: dict, res_hash: str, res_degraded: bool, res_reason: str | None
+) -> None:
     """Render degraded mode, success, injection prefilter, and LLM judge banners."""
     if res_degraded:
         extra_msg = f"\n\n*Motif : {res_reason}*" if res_reason else ""
@@ -169,7 +171,9 @@ def render_caviardage_results(cached: dict) -> None:
                     (s for k, s in DETECTOR_STYLES.items() if k != "default"),
                 )
             else:
-                _render_legend("Légende de confiance", CONFIDENCE_STYLES.values(), label_key="badge")
+                _render_legend(
+                    "Légende de confiance", CONFIDENCE_STYLES.values(), label_key="badge"
+                )
 
         col_orig, col_redacted = st.columns(2)
         with col_orig:
@@ -194,7 +198,9 @@ def render_caviardage_results(cached: dict) -> None:
 
     with tab_pii:
         st.markdown(f"**Nombre d'entités sensibles identifiées :** `{len(piis)}`")
-        with st.expander("ℹ️ Comprendre l'indice de confiance et les choix d'anonymisation", expanded=False):
+        with st.expander(
+            "ℹ️ Comprendre l'indice de confiance et les choix d'anonymisation", expanded=False
+        ):
             st.markdown(
                 """
                 **L'indice de confiance (70% à 100%)** reflète le niveau de certitude du système dans l'identification d'une donnée personnelle (PII).
@@ -241,7 +247,9 @@ def render_caviardage_results(cached: dict) -> None:
         )
         output_filename = f"caviarde_{res_filename}"
         if res_degraded:
-            st.warning("⚠️ **Mode dégradé détecté :** le caviardage est incomplet et ne protège pas toutes les PII.")
+            st.warning(
+                "⚠️ **Mode dégradé détecté :** le caviardage est incomplet et ne protège pas toutes les PII."
+            )
             confirm_download = st.checkbox(
                 "Je confirme avoir conscience que ce document est incomplet et peut contenir des PII résiduelles.",
                 key="confirm_degraded_download",
@@ -255,7 +263,9 @@ def render_caviardage_results(cached: dict) -> None:
                     type="primary",
                 )
             else:
-                st.info("Cochez la case de confirmation ci-dessus pour débloquer le téléchargement.")
+                st.info(
+                    "Cochez la case de confirmation ci-dessus pour débloquer le téléchargement."
+                )
         else:
             st.download_button(
                 label=f"Télécharger {output_filename}",

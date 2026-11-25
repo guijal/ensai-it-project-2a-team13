@@ -3,7 +3,7 @@ import hashlib
 import logging
 import os
 
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet, InvalidToken
 
 logger = logging.getLogger(__name__)
 
@@ -45,7 +45,7 @@ def encrypt_secret(plain_text: str | None) -> str | None:
     try:
         f = Fernet(_get_fernet_key())
         return f.encrypt(plain_text.strip().encode("utf-8")).decode("utf-8")
-    except Exception as exc:
+    except (InvalidToken, ValueError, TypeError) as exc:
         logger.error("Erreur lors du chiffrement du secret : %s", exc)
         raise
 
@@ -64,8 +64,10 @@ def decrypt_secret(cipher_text: str | None) -> str | None:
     try:
         f = Fernet(_get_fernet_key())
         return f.decrypt(cipher_text.strip().encode("utf-8")).decode("utf-8")
-    except Exception as exc:
-        logger.warning("Échec du déchiffrement du secret (clé invalide ou texte corrompu) : %s", exc)
+    except (InvalidToken, ValueError, TypeError) as exc:
+        logger.warning(
+            "Échec du déchiffrement du secret (clé invalide ou texte corrompu) : %s", exc
+        )
         return None
 
 

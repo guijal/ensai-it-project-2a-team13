@@ -318,32 +318,27 @@ Cinq barrières encadrent cette fonctionnalité : confinement strict des fichier
 
 ## Gouvernance, outils et chronologie (Gantt)
 
-L'équipe de cinq élèves-ingénieurs a désigné **Guilhem Jalras** comme référent technique et garant de l'architecture globale, et **Pablo Morier** comme chef de projet (coordination, animation et suivi tuteur). La collaboration s'est appuyée sur quatre canaux complémentaires (@fig-orga) : WhatsApp (entraide quotidienne), les points hebdomadaires du jeudi (`doc/suivi- folder/`), Google Docs (cadrage initial) et GitHub (code et CI).
+L'équipe de cinq élèves-ingénieurs s'est appuyée sur une gouvernance claire : **Pablo Morier** a assuré le rôle de chef de projet (animation des réunions, suivi du calendrier et liaison avec le tuteur), tandis que **Guilhem Jalras** a tenu le rôle de référent technique (cohérence architecturale, arbitrage des choix d'implémentation et qualité logicielle).
 
-```{mermaid}
-%%| label: fig-orga
-%%| fig-cap: "Canaux de communication et de collaboration de l'équipe."
-%%| fig-width: 6.0
-flowchart LR
-    A["WhatsApp<br/>Entraide &amp; alertes"] --- B["Points du Jeudi<br/>Sprint hebdomadaire"]
-    B --- C["Google Docs<br/>Cadrage &amp; analyse"]
-    C --- D["GitHub &amp; Actions<br/>Code, PR &amp; CI/CD"]
-```
+Au quotidien, le travail collectif s'est structuré autour de quatre outils complémentaires : des points hebdomadaires chaque jeudi formalisés par des comptes rendus de suivi, un fil WhatsApp pour l'entraide rapide et les alertes de blocage, Google Docs pour la rédaction du cadrage initial, et GitHub (dépôt, revues de code et intégration continue GitHub Actions) pour le développement.
 
-Le cycle de vie du projet s'est étalé sur 12 semaines, jalonnées sur la @fig-gantt.
+Le cycle de vie du projet s'est étalé sur **13 semaines, du 28 août au 25 novembre 2026**, rythmées par cinq jalons principaux : le dossier d'analyse (17 septembre), la V1 fonctionnelle (22 octobre), la V2 avec persistance SQL (29 octobre), l'audit de sécurité complet (12 novembre) et la livraison finale (25 novembre), comme le synthétise la @fig-gantt.
 
-![Chronologie et jalons clés du projet Anonymia (28 août – 23 novembre 2026).](figures/gantt_projet.svg){#fig-gantt width=98%}
+![Chronologie et jalons clés du projet Anonymia (28 août - 25 novembre 2026).](figures/gantt_projet.svg){#fig-gantt width=100%}
 
-La répartition des responsabilités s'est articulée autour de cinq pôles complémentaires :
-- **Maxime Bounéa :** modélisation des cas d'utilisation UML, moteur `RegexDetector` et validateurs (Luhn, clés 97), pipeline unifié de benchmark F1/F2 (`benchmarks`), intégration du corpus enseignant et rapports Markdown.
+La répartition des responsabilités a permis de faire avancer parallèlement les différents sous-systèmes tout en conservant des interfaces stables :
+
+- **Maxime Bounéa :** modélisation des cas d'utilisation UML, moteur `RegexDetector` et validateurs mathématiques (Luhn, clés 97), pipeline unifié de benchmark F1/F2 (`benchmarks`), intégration du corpus enseignant et rapports d'évaluation.
 - **Elouan Dumas :** règles de pseudonymisation cohérente, adaptateur SQLite/PostgreSQL, couches DAO (`UserDao`, `SessionDao`, `AuditLogDao`), page d'audit Streamlit et remédiations de sécurité sur la persistance.
-- **Guilhem Jalras :** référent technique, architecture découplée, API FastAPI, sessions sécurisées, `DbConfigService` (bascule à chaud), *Setup Wizard*, CLI *Break-Glass*, test système dual frontend et coordination des 28 remédiations d'audit.
-- **Pablo Morier :** chef de projet, schéma relationnel initial, tests unitaires des cas limites regex et du mode dégradé, intégration du benchmark international **REDACT** (543 docs, `scorer.py`) et refonte ergonomique Streamlit.
-- **Édouard Vigneron :** sous-système d'IA souveraine (`service/llm`), défense anti-injection à 4 couches, arbitre `LlmJudge` (**FO3**), caviardeur direct `LlmDirectRedactor` (**FO2**), `NerDetector` spaCy (**FO1**) et schéma BDD final épuré.
+- **Guilhem Jalras :** référent technique, architecture découplée, API REST FastAPI, gestion des sessions révocables, `DbConfigService` (bascule à chaud), *Setup Wizard*, CLI *Break-Glass*, test système dual frontend et coordination des 28 remédiations d'audit.
+- **Pablo Morier :** chef de projet, schéma relationnel initial, tests unitaires des cas limites regex et du mode dégradé, intégration du benchmark international **REDACT** (543 documents, `scorer.py`) et refonte ergonomique de l'interface Streamlit.
+- **Édouard Vigneron :** sous-système d'IA souveraine (`service/llm`), défense anti-injection à 4 couches, arbitre `LlmJudge` (**FO3**), caviardeur direct `LlmDirectRedactor` (**FO2**), détecteur local `NerDetector` (**FO1**) et schéma de base de données final épuré.
 
 ## Retour d'expérience sur la gestion du code et des branches
 
-En début de projet, de nombreux commits effectués directement sur `main` ont généré trois frictions formatrices : une réécriture d'historique (*force-push*) ayant créé des doublons, une divergence de nommage sur la pseudonymisation entre frontend et API, et une CI GitHub Actions restée rouge plusieurs semaines à cause de l'initialisation PostgreSQL. Dès l'immersion, l'équipe a instauré des tests de contrat bout-en-bout (`test_e2e_contract.py`), le maintien strict d'une CI verte et l'interdiction de réécrire l'historique partagé.
+Les premières semaines de développement ont mis en évidence trois frictions organisationnelles riches d'enseignements. D'abord, plusieurs développements poussés directement sur la branche `main` et une réécriture d'historique (*force-push*) ont provoqué des doublons de commits et des conflits évitables. Ensuite, l'absence de contrat d'interface figé au démarrage a entraîné une divergence de nommage sur la pseudonymisation entre le frontend et l'API. Enfin, la chaîne d'intégration continue GitHub Actions est restée en échec pendant près de trois semaines à cause d'un défaut d'initialisation de PostgreSQL dans les *runners*.
+
+À partir de la semaine d'immersion, l'équipe a corrigé ces pratiques en instaurant trois règles strictes : l'interdiction de réécrire l'historique partagé sur `main`, la vérification automatique de l'alignement frontend/backend par des tests de contrat bout-en-bout (`test_e2e_contract.py`), et le maintien d'une intégration continue systématiquement verte avant toute fusion.
 
 {{< pagebreak >}}
 

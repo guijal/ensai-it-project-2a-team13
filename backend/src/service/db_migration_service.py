@@ -113,7 +113,9 @@ def migrate_data_to_postgres(config) -> dict[str, int]:
         while True:
             with DBConnection().connection as conn_src:
                 with conn_src.cursor() as cur_src:
-                    cur_src.execute(f"SELECT * FROM audit_log ORDER BY id_audit LIMIT {CHUNK_SIZE} OFFSET {offset}")
+                    cur_src.execute(
+                        f"SELECT * FROM audit_log ORDER BY id_audit LIMIT {CHUNK_SIZE} OFFSET {offset}"
+                    )
                     chunk = cur_src.fetchall()
             if not chunk:
                 break
@@ -208,7 +210,9 @@ def migrate_data_to_sqlite(target_path: Path) -> dict[str, int]:
         while True:
             with DBConnection().connection as conn_src:
                 with conn_src.cursor() as cur_src:
-                    cur_src.execute(f"SELECT * FROM audit_log ORDER BY id_audit LIMIT {CHUNK_SIZE} OFFSET {offset}")
+                    cur_src.execute(
+                        f"SELECT * FROM audit_log ORDER BY id_audit LIMIT {CHUNK_SIZE} OFFSET {offset}"
+                    )
                     chunk = cur_src.fetchall()
             if not chunk:
                 break

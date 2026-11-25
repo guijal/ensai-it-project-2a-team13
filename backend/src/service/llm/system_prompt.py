@@ -133,6 +133,7 @@ class SystemPrompt:
     """
 
     def __init__(self) -> None:
+        """Pre-render the immutable system prompt from PII definitions and few-shot example."""
         definitions = "\n".join(
             f"- {pii_type.value} : {definition}"
             for pii_type, definition in LLM_PII_DEFINITIONS.items()

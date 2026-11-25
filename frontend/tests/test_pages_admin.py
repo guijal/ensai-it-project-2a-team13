@@ -279,7 +279,10 @@ def test_admin_page_self_lockout_prevention():
         if path == "/admin/users":
             return {"status_code": 200, "data": sample_users}
         if path == "/admin/db/info":
-            return {"status_code": 200, "data": {"schema": "project", "host": "postgres", "tables": {}}}
+            return {
+                "status_code": 200,
+                "data": {"schema": "project", "host": "postgres", "tables": {}},
+            }
         if "/admin/db/table/" in path:
             return {"status_code": 200, "data": []}
         return {"status_code": 404, "data": "Not found"}
@@ -439,7 +442,10 @@ def test_admin_page_database_reset_success():
         if path == "/admin/users":
             return {"status_code": 200, "data": [user]}
         if path == "/admin/db/info":
-            return {"status_code": 200, "data": {"schema": "anonymia", "host": "db.internal", "tables": {}}}
+            return {
+                "status_code": 200,
+                "data": {"schema": "anonymia", "host": "db.internal", "tables": {}},
+            }
         if path.startswith("/admin/db/table/"):
             return {"status_code": 200, "data": []}
         if path == "/admin/db/config":
@@ -480,19 +486,32 @@ def test_admin_page_database_reset_success():
         assert any("base de données actuellement active" in str(inf.value) for inf in at.info)
 
         # Bouton sans mot de passe -> erreur
-        reset_btn = next(b for b in at.button if "Réinitialiser la base de données active" in b.label)
+        reset_btn = next(
+            b for b in at.button if "Réinitialiser la base de données active" in b.label
+        )
         reset_btn.click().run()
-        assert any("mot de passe administrateur est obligatoire" in str(err.value).lower() for err in at.error)
+        assert any(
+            "mot de passe administrateur est obligatoire" in str(err.value).lower()
+            for err in at.error
+        )
 
         # Avec mot de passe admin valide
-        pwd_input = next(t for t in at.text_input if "mot de passe administrateur pour confirmer" in t.label.lower())
+        pwd_input = next(
+            t
+            for t in at.text_input
+            if "mot de passe administrateur pour confirmer" in t.label.lower()
+        )
         pwd_input.input("AdminPass2026!")
 
-        reset_btn = next(b for b in at.button if "Réinitialiser la base de données active" in b.label)
+        reset_btn = next(
+            b for b in at.button if "Réinitialiser la base de données active" in b.label
+        )
         reset_btn.click().run()
 
     assert not at.exception
-    mock_post.assert_called_with("/admin/db/reset_active", json={"admin_password": "AdminPass2026!"})
+    mock_post.assert_called_with(
+        "/admin/db/reset_active", json={"admin_password": "AdminPass2026!"}
+    )
     mock_switch.assert_called_once_with("pages/1_Authentification.py")
 
 
@@ -629,13 +648,20 @@ def test_admin_db_engine_tab_display():
     at = AppTest.from_file(ADMIN_PAGE_PATH, default_timeout=10)
     at.session_state["access_token"] = "token_admin"
     at.session_state["user_role"] = "administrateur"
-    at.session_state["current_user"] = {"user_id": 1, "email": "admin@ensai.fr", "role": "administrateur"}
+    at.session_state["current_user"] = {
+        "user_id": 1,
+        "email": "admin@ensai.fr",
+        "role": "administrateur",
+    }
 
     def custom_get(path, *args, **kwargs):
         if path == "/admin/users":
             return {"status_code": 200, "data": []}
         if path == "/admin/db/info":
-            return {"status_code": 200, "data": {"schema": "project", "host": "local", "tables": {}}}
+            return {
+                "status_code": 200,
+                "data": {"schema": "project", "host": "local", "tables": {}},
+            }
         if "/admin/db/table/" in path:
             return {"status_code": 200, "data": []}
         if path == "/admin/db/config":
@@ -667,19 +693,33 @@ def test_admin_db_engine_inspect_and_switch_flow():
     at = AppTest.from_file(ADMIN_PAGE_PATH, default_timeout=10)
     at.session_state["access_token"] = "token_admin"
     at.session_state["user_role"] = "administrateur"
-    at.session_state["current_user"] = {"user_id": 1, "email": "admin@ensai.fr", "role": "administrateur"}
+    at.session_state["current_user"] = {
+        "user_id": 1,
+        "email": "admin@ensai.fr",
+        "role": "administrateur",
+    }
 
     def custom_get(path, *args, **kwargs):
         if path == "/admin/users":
             return {"status_code": 200, "data": []}
         if path == "/admin/db/info":
-            return {"status_code": 200, "data": {"schema": "project", "host": "local", "tables": {}}}
+            return {
+                "status_code": 200,
+                "data": {"schema": "project", "host": "local", "tables": {}},
+            }
         if "/admin/db/table/" in path:
             return {"status_code": 200, "data": []}
         if path == "/admin/db/config":
             return {
                 "status_code": 200,
-                "data": {"engine": "sqlite", "host": "data/anonymia.db", "database": "anonymia", "schema_name": "main", "tables": {}, "total_rows": 0},
+                "data": {
+                    "engine": "sqlite",
+                    "host": "data/anonymia.db",
+                    "database": "anonymia",
+                    "schema_name": "main",
+                    "tables": {},
+                    "total_rows": 0,
+                },
             }
         return {"status_code": 404, "data": "not found"}
 
@@ -719,10 +759,16 @@ def test_admin_db_engine_inspect_and_switch_flow():
 
         # Si mot de passe vide -> Erreur
         switch_btn.click().run()
-        assert any("mot de passe administrateur est obligatoire" in str(e.value).lower() for e in at.error)
+        assert any(
+            "mot de passe administrateur est obligatoire" in str(e.value).lower() for e in at.error
+        )
 
         # Renseigner le mot de passe admin et simuler bascule réussie
-        pwd_input = next(t for t in at.text_input if "mot de passe administrateur pour autoriser" in t.label.lower())
+        pwd_input = next(
+            t
+            for t in at.text_input
+            if "mot de passe administrateur pour autoriser" in t.label.lower()
+        )
         pwd_input.input("SuperAdminPassword2026!")
 
         mock_switch_res = {
@@ -747,7 +793,11 @@ def test_admin_db_engine_sqlite_list_and_create_flow():
     at = AppTest.from_file(ADMIN_PAGE_PATH, default_timeout=10)
     at.session_state["access_token"] = "token_admin"
     at.session_state["user_role"] = "administrateur"
-    at.session_state["current_user"] = {"user_id": 1, "email": "admin@ensai.fr", "role": "administrateur"}
+    at.session_state["current_user"] = {
+        "user_id": 1,
+        "email": "admin@ensai.fr",
+        "role": "administrateur",
+    }
 
     mock_sqlite_files = [
         {"filename": "anonymia.db", "size_bytes": 2048, "is_active": True},
@@ -758,13 +808,23 @@ def test_admin_db_engine_sqlite_list_and_create_flow():
         if path == "/admin/users":
             return {"status_code": 200, "data": []}
         if path == "/admin/db/info":
-            return {"status_code": 200, "data": {"schema": "project", "host": "local", "tables": {}}}
+            return {
+                "status_code": 200,
+                "data": {"schema": "project", "host": "local", "tables": {}},
+            }
         if "/admin/db/table/" in path:
             return {"status_code": 200, "data": []}
         if path == "/admin/db/config":
             return {
                 "status_code": 200,
-                "data": {"engine": "sqlite", "host": "data/anonymia.db", "database": "anonymia.db", "schema_name": "main", "tables": {}, "total_rows": 0},
+                "data": {
+                    "engine": "sqlite",
+                    "host": "data/anonymia.db",
+                    "database": "anonymia.db",
+                    "schema_name": "main",
+                    "tables": {},
+                    "total_rows": 0,
+                },
             }
         if path == "/admin/db/sqlite/files":
             return {"status_code": 200, "data": mock_sqlite_files}
@@ -778,7 +838,9 @@ def test_admin_db_engine_sqlite_list_and_create_flow():
         engine_radio.set_value(engine_radio.options[1]).run()
 
         # Vérifier que le selectbox contient les 2 bases SQLite
-        sqlite_select = next(s for s in at.selectbox if "Sélectionner la base SQLite locale" in s.label)
+        sqlite_select = next(
+            s for s in at.selectbox if "Sélectionner la base SQLite locale" in s.label
+        )
         assert len(sqlite_select.options) == 2
         assert any("anonymia.db" in opt and "Active" in opt for opt in sqlite_select.options)
         assert any("archives.sqlite" in opt for opt in sqlite_select.options)
@@ -788,11 +850,14 @@ def test_admin_db_engine_sqlite_list_and_create_flow():
         new_db_input.input("dev_test.db")
 
         mock_create_res = {"status_code": 201, "data": {"filename": "dev_test.db", "created": True}}
-        with patch("utils.api_client.api_client.post", return_value=mock_create_res) as mock_post, \
-             patch("streamlit.rerun"):
+        with (
+            patch("utils.api_client.api_client.post", return_value=mock_create_res) as mock_post,
+            patch("streamlit.rerun"),
+        ):
             create_btn = next(b for b in at.button if "Créer la base" in b.label)
             create_btn.click().run()
 
-        mock_post.assert_called_once_with("/admin/db/sqlite/create", json={"filename": "dev_test.db"})
+        mock_post.assert_called_once_with(
+            "/admin/db/sqlite/create", json={"filename": "dev_test.db"}
+        )
         assert any("créée avec succès" in str(s.value) for s in at.success)
-

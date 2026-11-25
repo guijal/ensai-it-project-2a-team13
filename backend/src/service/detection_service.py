@@ -62,7 +62,9 @@ class DetectionService:
         self.dao = dao if dao is not None else UserLlmConfigDao()
         self.judge = judge if judge is not None else LlmJudge()
         self.pool = UserLlmPool(
-            default_detector=self.llm_detector if isinstance(self.llm_detector, LlmDetector) else None,
+            default_detector=self.llm_detector
+            if isinstance(self.llm_detector, LlmDetector)
+            else None,
             dao=self.dao,
         )
 
@@ -85,9 +87,13 @@ class DetectionService:
                 detector = self.pool.get_detector(user_id)
                 client = getattr(detector, "client", None)
                 installed = client.list_models() if client else []
-                is_available = detector.is_available() if hasattr(detector, "is_available") else False
+                is_available = (
+                    detector.is_available() if hasattr(detector, "is_available") else False
+                )
                 global_client = getattr(self.llm_detector, "client", None)
-                sys_m = getattr(global_client, "model", "qwen3.5:2b") if global_client else "qwen3.5:2b"
+                sys_m = (
+                    getattr(global_client, "model", "qwen3.5:2b") if global_client else "qwen3.5:2b"
+                )
                 return {
                     "provider": user_config.provider,
                     "base_url": user_config.base_url,
@@ -114,11 +120,19 @@ class DetectionService:
             base_url = "http://localhost:11434/v1"
             model = "qwen3.5:2b"
             timeout = 30.0
-            is_available = self.llm_detector.is_available() if hasattr(self.llm_detector, "is_available") else False
+            is_available = (
+                self.llm_detector.is_available()
+                if hasattr(self.llm_detector, "is_available")
+                else False
+            )
             installed = []
             api_key = None
 
-        provider = "Ollama (local)" if "localhost" in base_url or "127.0.0.1" in base_url else "SSPCloud (vLLM)"
+        provider = (
+            "Ollama (local)"
+            if "localhost" in base_url or "127.0.0.1" in base_url
+            else "SSPCloud (vLLM)"
+        )
         return {
             "provider": provider,
             "base_url": base_url,
@@ -147,7 +161,11 @@ class DetectionService:
         validate_llm_url(base_url, is_admin=is_admin)
 
         if provider is None:
-            provider = "Ollama (local)" if "localhost" in base_url or "127.0.0.1" in base_url else "SSPCloud (vLLM)"
+            provider = (
+                "Ollama (local)"
+                if "localhost" in base_url or "127.0.0.1" in base_url
+                else "SSPCloud (vLLM)"
+            )
 
         if user_id is not None:
             self.dao.upsert(
@@ -203,7 +221,10 @@ class DetectionService:
             llm_entities = llm_res
             detectors_used.append(detector.name)
         else:
-            logger.warning("Échec de l'appel LLM (%s). Bascule automatique en mode dégradé (sans LLM).", llm_res)
+            logger.warning(
+                "Échec de l'appel LLM (%s). Bascule automatique en mode dégradé (sans LLM).",
+                llm_res,
+            )
             llm_entities = []
             is_degraded = True
             degraded_reason = str(llm_res)
@@ -212,7 +233,9 @@ class DetectionService:
             detectors_used.append(self.ner_detector.name)
 
         if not is_degraded:
-            suspicious, reason = self._detect_suspicious_omission(text, llm_entities, ner_entities, regex_entities)
+            suspicious, reason = self._detect_suspicious_omission(
+                text, llm_entities, ner_entities, regex_entities
+            )
             if suspicious:
                 is_degraded = True
                 degraded_reason = reason
@@ -227,7 +250,9 @@ class DetectionService:
             judge_verdict=judge_verdict,
         )
 
-    def detect(self, text: str, method: str = "hybrid", user_id: int | None = None) -> DetectionOutcome:
+    def detect(
+        self, text: str, method: str = "hybrid", user_id: int | None = None
+    ) -> DetectionOutcome:
         """
         Détecte les PII dans le texte selon la méthode choisie : 'hybrid' (Regex, LLM et NER), 'llm' (Regex et LLM, sans NER),
         'ner' (Regex et NER, sans LLM) ou 'regex'.
@@ -258,8 +283,12 @@ class DetectionService:
 
         llm_res: list[PiiEntity] | BaseException
         if not detector.is_available():
-            logger.warning("Le modèle LLM est indisponible. Bascule automatique en mode dégradé (sans LLM).")
-            llm_res = RuntimeError("Le service LLM est indisponible ou le modèle n'est pas encore téléchargé dans Ollama.")
+            logger.warning(
+                "Le modèle LLM est indisponible. Bascule automatique en mode dégradé (sans LLM)."
+            )
+            llm_res = RuntimeError(
+                "Le service LLM est indisponible ou le modèle n'est pas encore téléchargé dans Ollama."
+            )
         else:
             try:
                 llm_res = detector.detect(text)
@@ -311,6 +340,8 @@ class DetectionService:
         detector = self._resolve_llm_detector(user_id)
         use_ner = method != "llm"
 
+        # Vérifier la disponibilité du LLM avant de lancer le pool de threads pour basculer
+        # immédiatement en mode dégradé (Regex + NER) si le serveur local est arrêté.
         is_avail = await asyncio.to_thread(detector.is_available)
         if not is_avail:
             logger.warning("LLM non disponible au démarrage de l'analyse, mode dégradé.")
@@ -332,7 +363,12 @@ class DetectionService:
                 detectors_used=detectors_used,
                 is_degraded=True,
                 degraded_reason="Le service LLM est injoignable ou le modèle n'est pas installé dans Ollama.",
-                judge_verdict={"est_suspect": False, "confiance": 0.0, "motif": "Juge non sollicité (LLM indisponible)", "statut": "Indisponible"},
+                judge_verdict={
+                    "est_suspect": False,
+                    "confiance": 0.0,
+                    "motif": "Juge non sollicité (LLM indisponible)",
+                    "statut": "Indisponible",
+                },
             )
 
         # Exécution concurrente non-bloquante (Regex + LLM + NER optionnel + Juge FO3)
@@ -343,12 +379,16 @@ class DetectionService:
         if use_ner:
             tasks.append(asyncio.to_thread(self._detect_ner, text))
 
+        # Le Juge LLM (FO3) s'exécute en parallèle de la détection pour ne pas alourdir la latence.
         judge_client = getattr(detector, "client", None)
-        should_run_judge = enable_judge and (judge_client is not None or isinstance(detector, LlmDetector))
+        should_run_judge = enable_judge and (
+            judge_client is not None or isinstance(detector, LlmDetector)
+        )
         if should_run_judge:
             judge = LlmJudge(client=judge_client)
             tasks.append(asyncio.to_thread(judge.evaluate, text))
 
+        # return_exceptions=True évite qu'une panne isolée (ex: timeout LLM) n'annule Regex/NER.
         results = await asyncio.gather(*tasks, return_exceptions=True)
         regex_res = results[0]
         llm_res = results[1]
@@ -356,7 +396,9 @@ class DetectionService:
         if use_ner:
             ner_res = results[idx]
             idx += 1
-            ner_entities, ner_failure = ner_res if isinstance(ner_res, tuple) else ([], str(ner_res))
+            ner_entities, ner_failure = (
+                ner_res if isinstance(ner_res, tuple) else ([], str(ner_res))
+            )
         else:
             ner_entities, ner_failure = [], None
 
@@ -375,8 +417,17 @@ class DetectionService:
             judge_verdict=judge_verdict,
         )
 
+    def resolve_llm_client(self, user_id: int | None = None):
+        """Return the active LlmClient configured for the given user (or default)."""
+        detector = self._resolve_llm_detector(user_id)
+        return getattr(detector, "client", None)
+
     def _detect_suspicious_omission(
-        self, text: str, llm_entities: list[PiiEntity], ner_entities: list[PiiEntity], regex_entities: list[PiiEntity]
+        self,
+        text: str,
+        llm_entities: list[PiiEntity],
+        ner_entities: list[PiiEntity],
+        regex_entities: list[PiiEntity],
     ) -> tuple[bool, str | None]:
         """Détecte une omission suspecte par le LLM (INJ-1)."""
         return _check_suspicious_omission(text, llm_entities, ner_entities)
@@ -413,7 +464,9 @@ class DetectionService:
         if ner_failure is None and self.ner_detector is not None:
             detectors_used.append(self.ner_detector.name)
         else:
-            logger.warning("Détecteur NER indisponible, mode dégradé (Regex seul) : %s", ner_failure)
+            logger.warning(
+                "Détecteur NER indisponible, mode dégradé (Regex seul) : %s", ner_failure
+            )
         return DetectionOutcome(
             entities=self._merge_entities(regex_entities, [], ner_entities),
             detectors_used=detectors_used,
@@ -438,12 +491,20 @@ def _check_suspicious_omission(
 ) -> tuple[bool, str | None]:
     """Compare la sortie du LLM avec le NER et les heuristiques de civilité (INJ-1)."""
     if not llm_entities and ner_entities:
-        return True, f"Suspicion d'omission LLM : {len(ner_entities)} entité(s) détectée(s) par le NER local mais 0 par le LLM."
+        return (
+            True,
+            f"Suspicion d'omission LLM : {len(ner_entities)} entité(s) détectée(s) par le NER local mais 0 par le LLM.",
+        )
 
-    civility_pattern = re.compile(r"\b(M\.|Mme|Mlle|Monsieur|Madame|Docteur|Dr)\s+[A-ZÀ-ÖØ-ß][a-zà-öø-ÿ]+", re.UNICODE)
+    civility_pattern = re.compile(
+        r"\b(M\.|Mme|Mlle|Monsieur|Madame|Docteur|Dr)\s+[A-ZÀ-ÖØ-ß][a-zà-öø-ÿ]+", re.UNICODE
+    )
     matches = list(civility_pattern.finditer(text))
     if matches and not llm_entities:
-        return True, f"Suspicion d'omission LLM : {len(matches)} civilité(s) détectée(s) dans le texte mais aucune entité retournée par le LLM."
+        return (
+            True,
+            f"Suspicion d'omission LLM : {len(matches)} civilité(s) détectée(s) dans le texte mais aucune entité retournée par le LLM.",
+        )
 
     return False, None
 

@@ -62,7 +62,7 @@ addopts = "-v -s -x"
 
 [tool.coverage.run]
 branch = true
-include = ["src/service/*", "src/dao/*"]
+include = ["src/controller/*", "src/service/*", "src/dao/*"]
 omit = ["*/__init__.py"]
 
 [tool.coverage.report]

@@ -11,7 +11,9 @@ def test_configured_postgres_failure_does_not_fall_back_to_sqlite(monkeypatch):
     DBConnection.reset_instance()
     monkeypatch.setenv("POSTGRES_HOST", "unreachable-postgres")
 
-    with patch("src.dao.db_connection.ThreadedConnectionPool", side_effect=psycopg2.OperationalError):
+    with patch(
+        "src.dao.db_connection.ThreadedConnectionPool", side_effect=psycopg2.OperationalError
+    ):
         with patch("src.dao.db_connection.SQLiteConnectionAdapter") as sqlite_adapter:
             with pytest.raises(psycopg2.OperationalError):
                 DBConnection()
@@ -70,28 +72,32 @@ def test_test_target_postgres_mock():
         mock_cur.fetchall.return_value = [{"table_name": "utilisateur"}]
         mock_cur.fetchone.return_value = {"count": 2}
 
-        res = DBConnection.test_target_postgres({
-            "host": "localhost",
-            "port": 5432,
-            "database": "anonymia",
-            "username": "postgres",
-            "password": "secret",
-            "schema_name": "project",
-        })
+        res = DBConnection.test_target_postgres(
+            {
+                "host": "localhost",
+                "port": 5432,
+                "database": "anonymia",
+                "username": "postgres",
+                "password": "secret",
+                "schema_name": "project",
+            }
+        )
         assert res["connected"] is True
         assert res["tables"]["utilisateur"] == 2
         mock_conn.close.assert_called_once()
 
     # Échec de connexion
     with patch("psycopg2.connect", side_effect=psycopg2.OperationalError("timeout")):
-        res_err = DBConnection.test_target_postgres({
-            "host": "127.0.0.1",
-            "port": 5432,
-            "database": "anonymia",
-            "username": "postgres",
-            "password": "secret",
-            "schema_name": "project",
-        })
+        res_err = DBConnection.test_target_postgres(
+            {
+                "host": "127.0.0.1",
+                "port": 5432,
+                "database": "anonymia",
+                "username": "postgres",
+                "password": "secret",
+                "schema_name": "project",
+            }
+        )
         assert res_err["connected"] is False
         assert "timeout" in res_err["error"]
 
@@ -146,4 +152,3 @@ def test_thread_safe_singleton_reconfiguration(tmp_path):
 
     assert len(errors) == 0, f"Erreurs concurrentes détectées: {errors}"
     DBConnection.reset_instance()
-

@@ -65,13 +65,16 @@ def test_initialize_logs():
         "root": {"level": "INFO", "handlers": ["console"]},
     }
 
-    with patch("pathlib.Path.mkdir"), \
-         patch("yaml.safe_load", return_value=mock_config), \
-         patch("logging.config.dictConfig") as mock_dict_config, \
-         patch("logging.info") as mock_log, \
-         patch("builtins.open"):
-
+    with (
+        patch("pathlib.Path.mkdir"),
+        patch("yaml.safe_load", return_value=mock_config),
+        patch("logging.config.dictConfig") as mock_dict_config,
+        patch("logging.info") as mock_log,
+        patch("builtins.open"),
+    ):
         initialize_logs("StreamlitApp")
 
         mock_dict_config.assert_called_once_with(mock_config)
-        assert any("Launch FRONTEND : StreamlitApp" in str(call) for call in mock_log.call_args_list)
+        assert any(
+            "Launch FRONTEND : StreamlitApp" in str(call) for call in mock_log.call_args_list
+        )

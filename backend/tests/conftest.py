@@ -4,6 +4,7 @@ Garantit l'étanchéité des tests :
 - Utilisation d'une base de données SQLite temporaire et isolée pour chaque session de test.
 - Protection stricte de la base de données locale (data/anonymia.db) contre toute pollution.
 """
+
 import os
 
 import pytest
@@ -58,13 +59,14 @@ def detect():
     if os.getenv("LLM_LIVE_TESTS") != "1":
         pytest.skip("scénarios sur modèle réel désactivés (LLM_LIVE_TESTS=1 pour les lancer)")
     from src.service.llm import LlmDetector
+
     detector = LlmDetector()
     if not detector.is_available():
         pytest.skip("modèle de langage injoignable")
 
     def _detect(texte):
         entities = detector.detect(texte)
-        return [(e.pii_type.value, texte[e.start:e.end]) for e in entities]
+        return [(e.pii_type.value, texte[e.start : e.end]) for e in entities]
 
     return _detect
 
@@ -81,6 +83,7 @@ def verifier(detect):
     - `attendus` vide     : rien ne doit être reconnu avec ce label.
     Comparaison tolérante : le LLM peut inclure ou omettre un article ou un préfixe.
     """
+
     def _verifier(texte, label, attendus):
         trouves = [_norm(surface) for lab, surface in detect(texte) if lab == label]
 

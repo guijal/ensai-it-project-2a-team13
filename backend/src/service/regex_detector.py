@@ -12,9 +12,7 @@ from src.service.validators import Validators
 # ==============================================================================
 
 # 1. Adresse e-mail
-email_regex = re.compile(
-    r"\b[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]*[a-zA-Z]{2,}\b"
-)
+email_regex = re.compile(r"\b[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]*[a-zA-Z]{2,}\b")
 
 # 2. IBAN (FR 27 caractères, DE 22 caractères, insensible à la casse)
 iban_regex = re.compile(
@@ -40,11 +38,15 @@ carte_identite_regex = re.compile(r"\b\d{12}\b")
 
 # 6. Permis de conduire (format français, 12 chiffres avec ou sans contexte explicite, GEN-5)
 permis_conduire_regex = re.compile(r"\b\d{12}\b")
-permis_conduire_context_regex = re.compile(r"(?i)\b(?:permis(?:\s+de\s+conduire)?\s*[:#\s]?\s*)(\d{12})\b")
+permis_conduire_context_regex = re.compile(
+    r"(?i)\b(?:permis(?:\s+de\s+conduire)?\s*[:#\s]?\s*)(\d{12})\b"
+)
 
 # 7. Numéro d'étudiant / INE (9 chiffres consécutifs préfixés par 20XX ou précédés d'un contexte explicite, GEN-5)
 numero_etudiant_regex = re.compile(r"(?<!\d)(?:20\d{7})(?!\d)")
-numero_etudiant_context_regex = re.compile(r"(?i)\b(?:(?:n°\s*|num(?:éro)?\s*)?(?:étudiant|etudiant|ine|matricule)\s*[:#\s-]?\s*)(\d{8,11}[A-Za-z]?)\b")
+numero_etudiant_context_regex = re.compile(
+    r"(?i)\b(?:(?:n°\s*|num(?:éro)?\s*)?(?:étudiant|etudiant|ine|matricule)\s*[:#\s-]?\s*)(\d{8,11}[A-Za-z]?)\b"
+)
 
 # 8. Téléphone (standards français avec ou sans espaces, indicatif +33 / 0033 ou 0)
 _telephone_pattern = r"(?<!\w)(?:(?:\+|00)33[\s.-]?|0)[1-9](?:[\s.-]?\d{2}){4}(?!\d)"
@@ -81,12 +83,14 @@ url_profil_regex = re.compile(
 # ARCHITECTURE ORIENTÉE OBJET (DIAGRAMME UML DU RAPPORT INTERMÉDIAIRE)
 # ==============================================================================
 
+
 @dataclass
 class RegexPattern:
     """
     Associe un motif d'expression régulière à son type de PII, un score de confiance
     et une fonction de validation arithmétique/algorithmique optionnelle.
     """
+
     pii_type: PiiType
     regex: re.Pattern
     confidence: float = 1.0
@@ -100,6 +104,7 @@ class RegexDetector(PiiDetector):
     """
 
     def __init__(self) -> None:
+        """Register all compiled PII regex patterns and their integrity validators."""
         super().__init__(name="RegexDetector")
         self.patterns: list[RegexPattern] = [
             RegexPattern(PiiType.EMAIL, email_regex, confidence=1.0),
@@ -130,7 +135,9 @@ class RegexDetector(PiiDetector):
             ),
             RegexPattern(PiiType.TELEPHONE, telephone_regex, confidence=1.0),
             RegexPattern(PiiType.PASSEPORT, passeport_regex, confidence=1.0),
-            RegexPattern(PiiType.PLAQUE_IMMATRICULATION, plaque_immatriculation_regex, confidence=1.0),
+            RegexPattern(
+                PiiType.PLAQUE_IMMATRICULATION, plaque_immatriculation_regex, confidence=1.0
+            ),
             RegexPattern(PiiType.ADRESSE_IP, adresse_ip_regex, confidence=1.0),
             RegexPattern(PiiType.COORDONNEES_GPS, coordonnees_gps_regex, confidence=1.0),
             # Permis de conduire contextualisé prioritaire sur la simple CNI 12 chiffres (GEN-5)

@@ -11,6 +11,7 @@ class AuditLogDao:
     """Data Access Object pour la table audit_log."""
 
     def __init__(self) -> None:
+        """Initialize the DAO and ensure optional schema columns exist."""
         self._ensure_columns()
 
     def _ensure_columns(self) -> None:
@@ -21,10 +22,14 @@ class AuditLogDao:
                     try:
                         cursor.execute("SELECT * FROM audit_log LIMIT 0")
                         # Adapter SQLite / psycopg cursor description
-                        cur_desc = getattr(cursor, "description", None) or getattr(getattr(cursor, "_cur", None), "description", None)
+                        cur_desc = getattr(cursor, "description", None) or getattr(
+                            getattr(cursor, "_cur", None), "description", None
+                        )
                         col_names = [d[0] for d in cur_desc] if cur_desc else []
                         if "verdict_juge" not in col_names:
-                            cursor.execute("ALTER TABLE audit_log ADD COLUMN verdict_juge VARCHAR(100)")
+                            cursor.execute(
+                                "ALTER TABLE audit_log ADD COLUMN verdict_juge VARCHAR(100)"
+                            )
                     except Exception:
                         pass
         except Exception:
@@ -116,4 +121,6 @@ class AuditLogDao:
             logger.error("Erreur lors du listing des audit_log : %s", e)
             raise
 
-        return [dict(row, nom_fichier=safe_filename_extension(row.get("nom_fichier"))) for row in rows]
+        return [
+            dict(row, nom_fichier=safe_filename_extension(row.get("nom_fichier"))) for row in rows
+        ]

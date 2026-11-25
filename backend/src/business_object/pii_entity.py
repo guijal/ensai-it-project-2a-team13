@@ -8,6 +8,7 @@ class PiiEntity:
     """
     Représente une entité personnelle détectée dans un texte, conforme au diagramme de classe UML.
     """
+
     start: int
     end: int
     pii_type: PiiType
@@ -26,10 +27,10 @@ class PiiEntity:
         """
         if not (0 <= self.start < self.end <= len(original_text)):
             return False
-        return len(original_text[self.start:self.end].strip()) > 0
+        return len(original_text[self.start : self.end].strip()) > 0
 
     def get_text(self, original_text: str) -> str:
         """
         Extrait le segment de texte correspondant à l'entité.
         """
-        return original_text[self.start:self.end]
+        return original_text[self.start : self.end]

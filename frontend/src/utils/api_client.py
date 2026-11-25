@@ -17,6 +17,7 @@ class APIClient:
     """
 
     def __init__(self, base_url: str, timeout: int = DEFAULT_TIMEOUT):
+        """Initialize the API client with a base URL, timeout, and persistent HTTP session."""
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
         self.session = requests.Session()
@@ -53,7 +54,9 @@ class APIClient:
         headers.update(self._get_headers())
 
         session_timeout = st.session_state.get("llm_timeout")
-        fallback_timeout = max(self.timeout, float(session_timeout) + 15.0) if session_timeout else self.timeout
+        fallback_timeout = (
+            max(self.timeout, float(session_timeout) + 15.0) if session_timeout else self.timeout
+        )
         timeout = kwargs.pop("timeout", fallback_timeout)
 
         try:
@@ -82,7 +85,9 @@ class APIClient:
                 # ER1-4: Ne jamais journaliser le contenu de réponse brut pour éviter la persistance
                 # de la table de dé-pseudonymisation dans les journaux frontend.
                 content_len = len(response.content) if hasattr(response, "content") else 0
-                logger.debug(f"  Response payload: {content_len} bytes (contenu non journalisé par sécurité)")
+                logger.debug(
+                    f"  Response payload: {content_len} bytes (contenu non journalisé par sécurité)"
+                )
 
     def get(self, path: str, params=None, **kwargs):
         """Sends a GET request.
@@ -143,7 +148,9 @@ class APIClient:
         headers = kwargs.pop("headers", {})
         headers.update(self._get_headers())
         session_timeout = st.session_state.get("llm_timeout")
-        fallback_timeout = max(self.timeout, float(session_timeout) + 30.0) if session_timeout else self.timeout
+        fallback_timeout = (
+            max(self.timeout, float(session_timeout) + 30.0) if session_timeout else self.timeout
+        )
         timeout = kwargs.pop("timeout", fallback_timeout)
 
         try:

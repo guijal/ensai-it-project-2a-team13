@@ -37,7 +37,11 @@ class SQLiteCursorAdapter:
         # Conversion du format psycopg2 %(nom)s vers le format SQLite :nom
         sql_adapted = re.sub(r"%\((\w+)\)s", r":\1", sql)
         # Ignorer les instructions spécifiques Postgres de schéma
-        if "search_path" in sql_adapted or "DROP SCHEMA" in sql_adapted or "CREATE SCHEMA" in sql_adapted:
+        if (
+            "search_path" in sql_adapted
+            or "DROP SCHEMA" in sql_adapted
+            or "CREATE SCHEMA" in sql_adapted
+        ):
             return self
 
         try:
@@ -70,9 +74,12 @@ class SQLiteCursorAdapter:
     @staticmethod
     def _format_row(row: sqlite3.Row) -> dict[str, Any]:
         """Convert SQLite row values (ISO dates and integer booleans) to Python types."""
+        # Restaure les types Python attendus par les DAO (datetime et booléens, stockés en TEXT/INTEGER sous SQLite).
         data = dict(row)
         for key, val in data.items():
-            if isinstance(val, str) and ("date" in key or "connexion" in key or "traitement" in key):
+            if isinstance(val, str) and (
+                "date" in key or "connexion" in key or "traitement" in key
+            ):
                 try:
                     data[key] = datetime.datetime.fromisoformat(val)
                 except (ValueError, Exception) as exc:
@@ -89,13 +96,18 @@ class SQLiteConnectionAdapter:
         """Open a thread-safe SQLite connection and initialize schema if needed."""
         self._db_path = db_path
         self._lock = threading.Lock()
+        # check_same_thread=False permet l'accès depuis les threads FastAPI (asyncio.to_thread) sous verrou explicite.
         self._conn = sqlite3.connect(
             str(db_path),
             check_same_thread=False,
             autocommit=True,
         )
         self._conn.row_factory = sqlite3.Row
-        should_seed = seed if seed is not None else (os.getenv("SEED_DEMO_DATA", "").lower() in ("1", "true", "yes"))
+        should_seed = (
+            seed
+            if seed is not None
+            else (os.getenv("SEED_DEMO_DATA", "").lower() in ("1", "true", "yes"))
+        )
         self._init_database(seed=should_seed)
 
     def _init_database(self, seed: bool = False) -> None:

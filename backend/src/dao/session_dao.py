@@ -23,7 +23,9 @@ class SessionDao:
                 with DBConnection().connection as connection:
                     with connection.cursor() as cursor:
                         if not DBConnection().is_sqlite:
-                            cursor.execute("ALTER TABLE utilisateur ALTER COLUMN mdp_hash TYPE VARCHAR(255)")
+                            cursor.execute(
+                                "ALTER TABLE utilisateur ALTER COLUMN mdp_hash TYPE VARCHAR(255)"
+                            )
                         cursor.execute(
                             """CREATE TABLE IF NOT EXISTS session_utilisateur (
                                 session_id VARCHAR(36) PRIMARY KEY,
@@ -112,4 +114,3 @@ class SessionDao:
                     "UPDATE session_utilisateur SET actif = FALSE WHERE user_id = %(user_id)s",
                     {"user_id": user_id},
                 )
-

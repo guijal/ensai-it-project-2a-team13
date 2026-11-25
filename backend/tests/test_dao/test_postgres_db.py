@@ -2,6 +2,7 @@
 
 S'exécute lorsque POSTGRES_HOST est configuré (notamment dans la CI GitHub Actions).
 """
+
 import os
 
 import pytest
@@ -19,7 +20,9 @@ def test_postgres_connection_and_schema_compatibility():
     DBConnection.reset_instance()
     try:
         db = DBConnection()
-        assert not db.is_sqlite, "DBConnection devrait utiliser PostgreSQL quand POSTGRES_HOST est défini"
+        assert not db.is_sqlite, (
+            "DBConnection devrait utiliser PostgreSQL quand POSTGRES_HOST est défini"
+        )
 
         # Vérification pool PostgreSQL et requêtes
         with db.connection as conn:

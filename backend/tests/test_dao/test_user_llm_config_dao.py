@@ -148,5 +148,6 @@ def test_er2_2_production_requires_db_encryption_key(monkeypatch):
     monkeypatch.delenv("SECRET_KEY", raising=False)
 
     from src.utils.crypto_utils import _get_fernet_key
+
     with pytest.raises(RuntimeError, match="DB_ENCRYPTION_KEY obligatoire"):
         _get_fernet_key()

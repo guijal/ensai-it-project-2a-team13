@@ -4,9 +4,9 @@ from unittest import mock
 
 import dotenv
 
-from dao.db_connection import DBConnection
-from utils.log_utils import get_logger, log
-from utils.singleton import Singleton
+from src.dao.db_connection import DBConnection
+from src.utils.log_utils import get_logger, log
+from src.utils.singleton import Singleton
 
 logger = get_logger(__name__)
 
@@ -19,6 +19,7 @@ class ResetDatabase(metaclass=Singleton):
     """
 
     def __init__(self):
+        """Initialize the repository root path used to locate SQL scripts."""
         self.base_path = Path(__file__).resolve().parent.parent.parent.parent
 
     @log
@@ -56,7 +57,7 @@ class ResetDatabase(metaclass=Singleton):
                 with open(pop_data_path, encoding="utf-8") as pop_db_file:
                     pop_db_as_string = pop_db_file.read()
         except FileNotFoundError as e:
-            logger.error(f"Erreur de chemin : impossible de trouver le fichier {e.filename}")
+            logger.error("Erreur de chemin : impossible de trouver le fichier %s", e.filename)
             raise
 
         try:

@@ -23,7 +23,9 @@ def require_authenticated_user(
             token = authorization.strip()
 
     if not token:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentification requise.")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentification requise."
+        )
 
     user = user_service.get_authenticated_user(token)
     if user is None:
@@ -44,7 +46,9 @@ def require_authenticated_user(
 def require_administrator(user: User = Depends(require_authenticated_user)) -> User:
     """Autorise uniquement les utilisateurs disposant du rôle administrateur."""
     if user.role != "administrateur":
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Droits administrateur requis.")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Droits administrateur requis."
+        )
     return user
 
 

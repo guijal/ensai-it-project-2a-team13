@@ -26,7 +26,7 @@ def initialize_logs(name: str):
         logging.config.dictConfig(config)
 
         logging.info("-" * 50)
-        logging.info(f"Starting {name}                           ")
+        logging.info("Starting %s                           ", name)
         logging.info("-" * 50)
 
 
@@ -119,9 +119,9 @@ def log(func):
         args_tuple = tuple(args_list)
 
         # Log method entry
-        logger.info(f"{indentation}{method_name}{args_tuple} - START")
+        logger.info("%s%s%s - START", indentation, method_name, args_tuple)
         result = func(*args, **kwargs)
-        logger.info(f"{indentation}{method_name}{args_tuple} - END")
+        logger.info("%s%s%s - END", indentation, method_name, args_tuple)
 
         # Shorten long output for readability and sanitize sensitive keywords (ER2-1)
         if isinstance(result, list):
@@ -129,7 +129,10 @@ def log(func):
             result_str += f" ... ({len(result)} elements)"
         elif isinstance(result, dict):
             safe_items = [
-                (str(k), "*****" if any(kw in str(k).lower() for kw in SENSITIVE_KEYWORDS) else str(v))
+                (
+                    str(k),
+                    "*****" if any(kw in str(k).lower() for kw in SENSITIVE_KEYWORDS) else str(v),
+                )
                 for k, v in list(result.items())[:3]
             ]
             result_str = str(safe_items)
@@ -139,7 +142,7 @@ def log(func):
         else:
             result_str = str(result)
 
-        logger.info(f"{indentation}  └─> Output: {result_str}")
+        logger.info("%s  └─> Output: %s", indentation, result_str)
 
         LogIndentation.decrease_indentation()
 
@@ -160,13 +163,13 @@ class LogMiddleware(BaseHTTPMiddleware):
         method = request.method
         path = str(request.url.path)
 
-        logging.info(f"{method} {path} - START")
+        logging.info("%s %s - START", method, path)
 
         try:
             response = await call_next(request)
-            logging.info(f"{method} {path} - END [Status: {response.status_code}]")
+            logging.info("%s %s - END [Status: %s]", method, path, response.status_code)
             return response
 
         except Exception as e:
-            logging.error(f"{method} {path} - FAILED [Status: 500] Error: {str(e)}")
+            logging.error("%s %s - FAILED [Status: 500] Error: %s", method, path, e)
             raise e

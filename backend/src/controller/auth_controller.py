@@ -51,8 +51,15 @@ user_service = UserService()
 class LoginRequest(BaseModel):
     """Corps de requête pour la connexion (ER2-4, ER3-4)."""
 
-    email: EmailStr = Field(..., max_length=255, description="Adresse e-mail de l'utilisateur", examples=["admin@anonymia.ensai.fr"])
-    password: str = Field(..., min_length=1, max_length=128, description="Mot de passe saisi par l'utilisateur")
+    email: EmailStr = Field(
+        ...,
+        max_length=255,
+        description="Adresse e-mail de l'utilisateur",
+        examples=["admin@anonymia.ensai.fr"],
+    )
+    password: str = Field(
+        ..., min_length=1, max_length=128, description="Mot de passe saisi par l'utilisateur"
+    )
 
 
 class LoginResponse(BaseModel):
@@ -70,11 +77,23 @@ class LoginResponse(BaseModel):
 class RegisterRequest(BaseModel):
     """Corps de requête pour la création d'un compte utilisateur avec validation (ER2-4, ER3-4)."""
 
-    email: EmailStr = Field(..., max_length=255, description="Adresse e-mail professionnelle valide", examples=["agent.redaction@ensai.fr"])
-    mdp_hash: str = Field(..., min_length=8, max_length=128, description="Mot de passe (8 caractères min, lettre + chiffre) ; le serveur le hache avant stockage")
+    email: EmailStr = Field(
+        ...,
+        max_length=255,
+        description="Adresse e-mail professionnelle valide",
+        examples=["agent.redaction@ensai.fr"],
+    )
+    mdp_hash: str = Field(
+        ...,
+        min_length=8,
+        max_length=128,
+        description="Mot de passe (8 caractères min, lettre + chiffre) ; le serveur le hache avant stockage",
+    )
     prenom: str = Field(default="", max_length=100, description="Prénom")
     nom: str = Field(default="", max_length=100, description="Nom de famille")
-    organisation: str = Field(default="ENSAI", max_length=100, description="Organisation de rattachement")
+    organisation: str = Field(
+        default="ENSAI", max_length=100, description="Organisation de rattachement"
+    )
 
     @field_validator("mdp_hash")
     @classmethod
@@ -86,9 +105,13 @@ class RegisterRequest(BaseModel):
 class ChangePasswordRequest(BaseModel):
     """Corps de requête pour la modification du mot de passe (ER2-4, ER3-3)."""
 
-    current_password: str = Field(..., min_length=1, max_length=128, description="Mot de passe actuel de l'utilisateur")
+    current_password: str = Field(
+        ..., min_length=1, max_length=128, description="Mot de passe actuel de l'utilisateur"
+    )
     new_password: str = Field(..., min_length=8, max_length=128, description="Nouveau mot de passe")
-    confirm_password: str = Field(..., min_length=8, max_length=128, description="Confirmation du nouveau mot de passe")
+    confirm_password: str = Field(
+        ..., min_length=8, max_length=128, description="Confirmation du nouveau mot de passe"
+    )
 
     @field_validator("new_password")
     @classmethod
@@ -109,17 +132,28 @@ class ChangePasswordRequest(BaseModel):
 class SetupStatusResponse(BaseModel):
     """Indique si la plateforme a déjà été initialisée avec au moins un administrateur."""
 
-    is_initialized: bool = Field(..., description="Vrai si au moins un administrateur existe en base")
+    is_initialized: bool = Field(
+        ..., description="Vrai si au moins un administrateur existe en base"
+    )
 
 
 class SetupAdminRequest(BaseModel):
     """Corps de requête pour l'initialisation du premier compte administrateur (Setup Wizard)."""
 
-    email: EmailStr = Field(..., max_length=255, description="Adresse e-mail professionnelle de l'administrateur")
-    password: str = Field(..., min_length=8, max_length=128, description="Mot de passe fort (8 caractères min, lettre + chiffre)")
+    email: EmailStr = Field(
+        ..., max_length=255, description="Adresse e-mail professionnelle de l'administrateur"
+    )
+    password: str = Field(
+        ...,
+        min_length=8,
+        max_length=128,
+        description="Mot de passe fort (8 caractères min, lettre + chiffre)",
+    )
     prenom: str = Field(default="", max_length=100, description="Prénom")
     nom: str = Field(default="", max_length=100, description="Nom de famille")
-    organisation: str = Field(default="ENSAI", max_length=100, description="Organisation de rattachement")
+    organisation: str = Field(
+        default="ENSAI", max_length=100, description="Organisation de rattachement"
+    )
 
     @field_validator("password")
     @classmethod
@@ -152,7 +186,12 @@ def setup_status():
         400: {"description": "Données d'initialisation invalides."},
     },
 )
-@router.post("/api/v1/setup/admin", response_model=LoginResponse, status_code=status.HTTP_201_CREATED, include_in_schema=False)
+@router.post(
+    "/api/v1/setup/admin",
+    response_model=LoginResponse,
+    status_code=status.HTTP_201_CREATED,
+    include_in_schema=False,
+)
 def setup_admin(request: SetupAdminRequest, http_request: Request):
     """Crée le premier administrateur du système."""
     client_ip = http_request.client.host if http_request.client else "127.0.0.1"
@@ -267,7 +306,9 @@ def logout(x_auth_token: str | None = Header(default=None)):
     description="Permet à l'utilisateur connecté de modifier son mot de passe après vérification de son mot de passe actuel (ER3-2, ER3-3).",
     responses={
         200: {"description": "Mot de passe modifié avec succès. Nouveau jeton émis."},
-        400: {"description": "Mot de passe actuel incorrect ou réutilisation de l'ancien mot de passe."},
+        400: {
+            "description": "Mot de passe actuel incorrect ou réutilisation de l'ancien mot de passe."
+        },
         401: {"description": "Authentification requise."},
         422: {"description": "Nouveau mot de passe non conforme ou confirmation divergente."},
         429: {"description": "Trop de tentatives échouées sur le mot de passe actuel."},

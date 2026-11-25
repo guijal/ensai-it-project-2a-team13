@@ -242,7 +242,9 @@ def test_auth_page_change_password_success_and_validation():
     # Les 3 champs du formulaire de changement de mot de passe
     curr_input = next(inp for inp in at.text_input if inp.label == "Mot de passe actuel")
     new_input = next(inp for inp in at.text_input if inp.label == "Nouveau mot de passe")
-    confirm_input = next(inp for inp in at.text_input if inp.label == "Confirmer le nouveau mot de passe")
+    confirm_input = next(
+        inp for inp in at.text_input if inp.label == "Confirmer le nouveau mot de passe"
+    )
     submit_btn = next(b for b in at.button if b.label == "Mettre à jour le mot de passe")
 
     # 1. Validation : mot de passe divergent
@@ -279,7 +281,9 @@ def test_auth_page_setup_wizard_renders_and_submits():
         at.run()
 
     assert not at.exception
-    assert any("Initialisation du premier compte administrateur" in str(s.value) for s in at.subheader)
+    assert any(
+        "Initialisation du premier compte administrateur" in str(s.value) for s in at.subheader
+    )
     assert any(b.label == "Initialiser la plateforme & Créer l'administrateur" for b in at.button)
 
     # 2. Remplissage et soumission
@@ -293,8 +297,12 @@ def test_auth_page_setup_wizard_renders_and_submits():
         next(ti for ti in at.text_input if ti.label == "Prénom").input("Super")
         next(ti for ti in at.text_input if ti.label == "Nom").input("Admin")
         next(ti for ti in at.text_input if "Adresse e-mail" in ti.label).input("admin@mon-org.fr")
-        next(ti for ti in at.text_input if ti.label == "Mot de passe administrateur").input("AdminSecure2026!")
-        next(ti for ti in at.text_input if ti.label == "Confirmer le mot de passe").input("AdminSecure2026!")
+        next(ti for ti in at.text_input if ti.label == "Mot de passe administrateur").input(
+            "AdminSecure2026!"
+        )
+        next(ti for ti in at.text_input if ti.label == "Confirmer le mot de passe").input(
+            "AdminSecure2026!"
+        )
 
         mock_setup_res = {
             "status_code": 201,
@@ -314,4 +322,3 @@ def test_auth_page_setup_wizard_renders_and_submits():
         assert not at.exception
         assert at.session_state["access_token"] == "token_wizard_success"
         assert at.session_state["user_role"] == "administrateur"
-

@@ -14,7 +14,9 @@ def resolve_injection_enforcement(injection_filter: bool, user_role: str, user_e
     if not injection_filter and user_role != "administrateur":
         return True
     if not injection_filter and user_role == "administrateur":
-        logger.warning("Préfiltre d'injection explicitement désactivé par l'administrateur %s", user_email)
+        logger.warning(
+            "Préfiltre d'injection explicitement désactivé par l'administrateur %s", user_email
+        )
     return injection_filter
 
 
@@ -43,11 +45,17 @@ async def run_regex_fallback_redaction(
     """Run degraded regex-only detection and redaction when LLM direct mode fails."""
     regex_entities = await asyncio.to_thread(detection_service.regex_detector.detect, text)
     detectors_used = [detection_service.regex_detector.name]
-    doc = Document(content=text, context=RedactionContext(population_size=population_size), filename=filename)
+    doc = Document(
+        content=text, context=RedactionContext(population_size=population_size), filename=filename
+    )
     res_mask = redaction_service.redact(doc=doc, entities=regex_entities, strategy_name="masking")
-    res_pseudo = redaction_service.redact(doc=doc, entities=regex_entities, strategy_name="pseudonymization")
+    res_pseudo = redaction_service.redact(
+        doc=doc, entities=regex_entities, strategy_name="pseudonymization"
+    )
     active_txt = (
-        res_pseudo.text if redaction_strategy in {"pseudonym", "pseudonymization"} else res_mask.text
+        res_pseudo.text
+        if redaction_strategy in {"pseudonym", "pseudonymization"}
+        else res_mask.text
     )
     return active_txt, res_mask.text, res_pseudo.text, detectors_used
 
@@ -103,7 +111,9 @@ def apply_redactions_and_format(
         filename=filename,
     )
     result_masking = redaction_service.redact(doc=doc, entities=entities, strategy_name="masking")
-    result_pseudo = redaction_service.redact(doc=doc, entities=entities, strategy_name="pseudonymization")
+    result_pseudo = redaction_service.redact(
+        doc=doc, entities=entities, strategy_name="pseudonymization"
+    )
     active_result = (
         result_pseudo if redaction_strategy in {"pseudonym", "pseudonymization"} else result_masking
     )
@@ -172,4 +182,100 @@ async def record_sanitization_audit(
         email_utilisateur=user_email or "",
         organisation=user_organisation or "",
         verdict_juge=verdict_str,
+    )
+
+
+async def execute_llm_direct_redaction(
+    detection_service,
+    redaction_service,
+    direct_redactor,
+    *,
+    text: str,
+    filename: str,
+    population_size: int | None,
+    redaction_strategy: str,
+    doc_timeout: float,
+) -> tuple[str, str, str, list[str], bool, str | None]:
+    """Run direct single-pass LLM redaction with availability check, timeout, and regex fallback."""
+    is_avail = await asyncio.to_thread(direct_redactor.is_available)
+    if not is_avail:
+        logger.warning("LLM direct indisponible, bascule automatique en mode dégradé (Regex).")
+        reason = (
+            "Le service LLM est indisponible ou le modèle n'est pas encore téléchargé dans Ollama."
+        )
+        (
+            active_txt,
+            txt_masque,
+            txt_pseudonymise,
+            detectors_used,
+        ) = await run_regex_fallback_redaction(
+            detection_service,
+            redaction_service,
+            text,
+            filename,
+            population_size,
+            redaction_strategy,
+        )
+        return active_txt, txt_masque, txt_pseudonymise, detectors_used, True, reason
+
+    try:
+        active_txt = await asyncio.wait_for(
+            asyncio.to_thread(direct_redactor.redact, text, strategy=redaction_strategy),
+            timeout=doc_timeout,
+        )
+        return active_txt, active_txt, active_txt, [direct_redactor.name], False, None
+    except (TimeoutError, Exception) as exc:
+        logger.warning("Échec de l'appel LLM direct (%s). Bascule en mode dégradé (Regex).", exc)
+        reason = f"Délai dépassé ou erreur d'inférence directe LLM : {exc}"
+        (
+            active_txt,
+            txt_masque,
+            txt_pseudonymise,
+            detectors_used,
+        ) = await run_regex_fallback_redaction(
+            detection_service,
+            redaction_service,
+            text,
+            filename,
+            population_size,
+            redaction_strategy,
+        )
+        return active_txt, txt_masque, txt_pseudonymise, detectors_used, True, reason
+
+
+async def evaluate_llm_judge_safe(judge, text: str) -> dict | None:
+    """Run the LLM injection judge in a worker thread, returning None on error."""
+    try:
+        return await asyncio.to_thread(judge.evaluate, text)
+    except Exception:
+        return None
+
+
+def build_sanitize_response(
+    response_cls,
+    *,
+    txt_caviarde: str,
+    txt_masque: str,
+    txt_pseudonymise: str,
+    pii_detectees: list,
+    detecteurs_utilises: list[str],
+    mode_degrade: bool,
+    degraded_reason: str | None,
+    doc_hash: str,
+    verdict_juge: dict | None,
+    suspected_rules: list[str],
+):
+    """Construct a SanitizeResponse instance from sanitization outputs."""
+    return response_cls(
+        txt_caviarde=txt_caviarde,
+        txt_masque=txt_masque,
+        txt_pseudonymise=txt_pseudonymise,
+        pii_detectees=pii_detectees,
+        detecteurs_utilises=detecteurs_utilises,
+        mode_degrade=mode_degrade,
+        degraded_reason=degraded_reason,
+        doc_hash=doc_hash,
+        verdict_juge=verdict_juge,
+        alerte_injection=bool(suspected_rules),
+        regles_injection=sorted(suspected_rules),
     )

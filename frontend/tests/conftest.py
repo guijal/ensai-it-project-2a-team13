@@ -1,4 +1,5 @@
 """Fixtures pytest pour isoler les tests Streamlit du frontend."""
+
 from unittest.mock import patch
 
 import pytest

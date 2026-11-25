@@ -34,7 +34,11 @@ class UserLlmConfigDao:
                     )
                     row = cursor.fetchone()
         except Exception as exc:
-            logger.error("Erreur lors de la lecture de la configuration LLM pour user %s : %s", id_utilisateur, exc)
+            logger.error(
+                "Erreur lors de la lecture de la configuration LLM pour user %s : %s",
+                id_utilisateur,
+                exc,
+            )
             raise
 
         if row is None:
@@ -115,7 +119,11 @@ class UserLlmConfigDao:
                 with connection.cursor() as cursor:
                     cursor.execute(sql, params)
         except Exception as exc:
-            logger.warning("Erreur lors de l'enregistrement de la configuration LLM pour user %s : %s", id_utilisateur, exc)
+            logger.warning(
+                "Erreur lors de l'enregistrement de la configuration LLM pour user %s : %s",
+                id_utilisateur,
+                exc,
+            )
             return UserLlmConfig(
                 id_utilisateur=id_utilisateur,
                 provider=provider.strip(),
@@ -157,7 +165,11 @@ class UserLlmConfigDao:
                     )
                     return cursor.rowcount > 0
         except Exception as exc:
-            logger.error("Erreur lors de la suppression de la configuration LLM pour user %s : %s", id_utilisateur, exc)
+            logger.error(
+                "Erreur lors de la suppression de la configuration LLM pour user %s : %s",
+                id_utilisateur,
+                exc,
+            )
             raise
 
     def _row_to_config(self, row: dict[str, Any]) -> UserLlmConfig:
