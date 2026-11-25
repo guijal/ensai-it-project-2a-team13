@@ -419,11 +419,11 @@ Enfin, l'équipe garde un regard lucide sur les limites de l'outil. Anonymia est
 
 **Ma participation.** Dès la phase de cadrage, j'ai pris en charge la formalisation des cas d'utilisation et le diagramme *Use Case* associé. J'ai ensuite travaillé sur le module `re` de Python et sur l'écriture des expressions régulières et validateurs pour les identifiants normés (IBAN, NIR, cartes bancaires, permis de conduire, passeports, cartes d'identité). Enfin, j'ai développé le module d'évaluation (`benchmarks`) : définition de la règle de chevauchement d'intervalles, calcul des métriques (précision, rappel, F1, F2) et intégration du corpus enseignant (68 documents, 240 entités) ainsi que de REDACT avec génération automatique de rapports Markdown.
 
-**Ce qui a bien marché.** Le choix d'appuyer nos comparaisons sur le rappel et le score F2 nous a fourni un critère clair pour trancher nos discussions techniques. En protection des données, oublier une information sensible est plus problématique qu'un faux positif : disposer d'un outil de mesure en ligne de commande a permis de quantifier concrètement le gain apporté par le mode hybride (de 23 % à plus de 90 % de rappel) plutôt que de juger à l'intuition.
+**Ce qui a bien marché.** Utiliser le rappel et le score F2 comme indicateurs principaux dans `benchmarks` nous a donné des chiffres concrets pour comparer nos détecteurs et justifier le mode hybride par défaut (passage de 23 % à 95 % de rappel sur le corpus enseignant).
 
-**Ce qui a été plus difficile.** Définir ce qui compte comme une détection « correcte » face aux cas ambigus du corpus (adresses découpées, prénom/nom séparés ou regroupés) a demandé plusieurs ajustements sur les règles de chevauchement et d'équivalence de types. Nos campagnes de tests sur le LLM ont également été ralenties à plusieurs reprises par des lenteurs ou indisponibilités ponctuelles des instances distantes.
+**Ce qui a été plus difficile.** Aligner les annotations de vérité terrain avec nos 24 types de PII (adresses découpées, prénom/nom séparés ou groupés) a demandé plusieurs ajustements sur les règles de chevauchement. Les tests sur le LLM ont aussi été freinés par les lenteurs et coupures ponctuelles du serveur distant.
 
-**Ce que j'en retiens.** Sur un projet de traitement automatique du langage, on ne peut pas évaluer un algorithme sur quelques exemples testés à la main : mettre en place un protocole de mesure reproductible dès le début permet d'objectiver chaque modification.
+**Ce que j'en retiens.** Sans outil de mesure automatisé sur un jeu de test fixe, on évalue un détecteur à l'aveugle : chiffrer la précision et le rappel permet de voir immédiatement l'effet d'une modification.
 
 {{< pagebreak >}}
 
@@ -431,11 +431,11 @@ Enfin, l'équipe garde un regard lucide sur les limites de l'outil. Anonymia est
 
 **Ma participation.** En phase de cadrage, j'ai contribué à l'analyse des stratégies de caviardage, participé à l'annotation manuelle du corpus de référence avec Pablo et écrit les premiers tests du composant LLM sur sept types d'entités. J'ai ensuite pris en charge la persistance des données : participation au schéma relationnel, implémentation des DAO (`UserDao`, `AuditLogDao`, `SessionDao`), développement de l'adaptateur SQLite, ainsi que les premiers contrôleurs et pages d'administration et d'audit. Après l'audit intermédiaire, j'ai corrigé une grande partie des points liés aux sessions et aux droits d'accès, puis développé la suite de tests du frontend Streamlit avec `AppTest`.
 
-**Ce qui a bien marché.** L'adaptateur SQLite intégré à la connexion a bien simplifié le travail quotidien de l'équipe : chacun pouvait lancer et tester l'application sur son poste sans avoir besoin d'installer PostgreSQL. Côté interface, l'ajout des tests `AppTest` a permis de vérifier automatiquement les écrans principaux et de repérer rapidement des décalages entre le frontend et l'API.
+**Ce qui a bien marché.** L'adaptateur SQLite a permis à toute l'équipe de lancer et tester l'application en local sans installer PostgreSQL. Côté frontend, les tests `AppTest` ont permis de vérifier automatiquement chaque page Streamlit et de repérer des écarts avec les réponses de l'API.
 
-**Ce qui a été plus difficile.** Isoler proprement la base de données pendant l'exécution des tests n'a pas été évident au début, avec quelques écrasements involontaires de la base locale `data/anonymia.db`. Travailler sur les pages Streamlit pendant que les réponses JSON de l'API évoluaient encore a aussi demandé plusieurs reprises.
+**Ce qui a été plus difficile.** Isoler les tests de persistance sans écraser la base locale `data/anonymia.db` a demandé plusieurs ajustements, tout comme l'adaptation des pages frontend lorsque les formats JSON de l'API bougeaient encore.
 
-**Ce que j'en retiens.** Se mettre d'accord tôt sur le format des échanges JSON entre le backend et l'interface, et faire tourner les tests unitaires sur une base temporaire isolée, évite beaucoup d'allers-retours inutiles.
+**Ce que j'en retiens.** Utiliser une base temporaire dédiée pour les tests et figer rapidement les formats d'échange entre l'API et l'interface évite beaucoup de corrections de dernière minute.
 
 {{< pagebreak >}}
 
@@ -443,11 +443,11 @@ Enfin, l'équipe garde un regard lucide sur les limites de l'outil. Anonymia est
 
 **Ma participation.** J'ai participé à la mise en place de l'architecture en couches, à la réalisation de l'API FastAPI (`RedactionController`, `AdminController`, `AuthController`), à la gestion des sessions par jetons et aux premières bases du détecteur regex. Sur la deuxième partie du projet, j'ai développé le gestionnaire dynamique de base de données (`DbConfigService`), l'assistant de premier démarrage (*Setup Wizard*), le script de secours `scripts/manage_admin.py`, la propagation du modèle LLM d'organisation ainsi que le test multi-processus (`scripts/test_dual_frontend_system.py`), tout en suivant l'avancement des corrections issues de l'audit.
 
-**Ce qui a bien marché.** La séparation nette entre le frontend Streamlit et l'API FastAPI sans état nous a beaucoup aidés : lors de la refonte de l'interface ou de l'ajout de la bascule de base à chaud et du Juge LLM, le reste du backend n'a pas eu besoin d'être réécrit. Le test système multi-processus a également permis de vérifier l'enchaînement complet dans des conditions proches d'une utilisation réelle.
+**Ce qui a bien marché.** L'architecture découplée entre l'API FastAPI et le frontend Streamlit, combinée aux tests automatisés (unitaires, `AppTest` et le banc multi-processus), a permis d'ajouter rapidement les dernières briques (*Setup Wizard*, bascule de base à chaud, propagation du modèle d'organisation) et d'intégrer les 28 correctifs de l'audit sans casser le reste de l'application.
 
-**Ce qui a été plus difficile.** La mise en route de l'intégration continue et la gestion des branches Git au début du projet : les tests sur GitHub Actions sont restés en échec pendant près de trois semaines à cause de l'initialisation PostgreSQL dans les *runners*, et quelques envois directs sur `main` ont créé des conflits évitables.
+**Ce qui a été plus difficile.** Fiabiliser le comportement de Streamlit (rafraîchissements intempestifs et perte d'état entre deux exécutions, résolus en indexant les widgets sur le hash du document) et mener de front l'ensemble des remédiations d'audit tout en garantissant l'isolation des bases de test pour ne pas toucher aux données locales.
 
-**Ce que j'en retiens.** Sur un projet à cinq, le plus délicat est souvent la coordination technique : garder une intégration continue fonctionnelle et passer systématiquement par des branches séparées avec relecture simple évite de bloquer les autres membres.
+**Ce que j'en retiens.** Quand une application grossit, disposer de vrais tests d'intégration et de bout en bout change tout : sans eux, corriger une faille ou un bug d'interface en crée facilement un autre ailleurs.
 
 {{< pagebreak >}}
 
@@ -467,11 +467,11 @@ Enfin, l'équipe garde un regard lucide sur les limites de l'outil. Anonymia est
 
 **Ma participation.** Je me suis occupé du sous-système lié aux modèles de langage (`service/llm`) : le détecteur `LlmDetector`, les quatre couches de défense contre l'injection de prompt (F5), l'arbitrage par Juge LLM (**FO3** - `LlmJudge`), le mode de caviardage direct (**FO2** - `LlmDirectRedactor`), puis le détecteur local spaCy (**FO1** - `NerDetector`) ajouté lors de la semaine d'immersion. En début de projet, j'avais également collaboré au schéma relationnel et rédigé la partie diagrammes de classes du dossier d'analyse.
 
-**Ce qui a bien marché.** Faire citer les passages sensibles au modèle plutôt que de lui demander des positions numériques, puis retrouver les index en Python, a éliminé les erreurs de décalage. Lancer le Juge LLM en tâche de fond permet aussi d'évaluer le risque sans rallonger l'attente de l'utilisateur, et l'ajout de la normalisation (espaces, homoglyphes) a nettement renforcé le préfiltre par rapport aux premiers tests.
+**Ce qui a bien marché.** Demander au modèle de citer les passages sensibles plutôt que des index numériques, puis retrouver les positions en Python, a supprimé les erreurs de décalage. Lancer le Juge LLM en tâche de fond permet aussi d'évaluer le risque sans allonger le temps de réponse, et la normalisation (espaces, homoglyphes) a nettement réduit les contournements du préfiltre.
 
-**Ce qui a été plus difficile.** Avoir commencé mon module avant que l'interface `PiiDetector` ne soit totalement stabilisée m'a obligé à reprendre plusieurs fichiers. La mise au point du mode direct (FO2) a demandé pas mal d'essais sur le prompt pour éviter que le modèle n'ajoute de phrases d'introduction, et les variations de latence du SSP Cloud ont imposé d'ajuster les *timeouts* et la détection d'omission (`INJ-1`).
+**Ce qui a été plus difficile.** Aligner `service/llm` sur l'interface commune `PiiDetector` après coup a demandé de reprendre plusieurs fichiers. Le mode direct (FO2) a aussi nécessité pas mal d'essais sur le prompt pour éviter que le modèle n'ajoute du texte autour de la réponse, et les variations de latence sur le SSP Cloud ont imposé d'ajuster les *timeouts* et la détection d'omission (`INJ-1`).
 
-**Ce que j'en retiens.** Un modèle de langage reste probabiliste et parfois imprévisible : pour l'utiliser dans une application fiable, l'essentiel du travail consiste à vérifier et encadrer ses sorties côté code (format JSON strict, contrôles de cohérence et repli en cas d'erreur).
+**Ce que j'en retiens.** Un modèle de langage reste imprévisible : il faut systématiquement vérifier et borner ses sorties côté code (schéma JSON, longueurs max, repli sur regex/NER) pour obtenir un comportement fiable.
 
 {{< pagebreak >}}
 
