@@ -220,16 +220,16 @@ Pipeline status can be viewed in the **Actions** tab of the GitHub repository. O
 <!-- TESTS_REPORT_START -->
 ## Test Execution and Coverage Report
 
-> *Last automated update: **2026-11-25 at 11:21**.*
+> *Last automated update: **2026-11-25 at 12:17**.*
 
 ### 1. Summary by Directory
 
 | Directory | Tests | Passed | Failed | Skipped | Success Rate | Code Coverage |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **backend** | 551 | **501** | 0 | 50 | **100%** | **87%** |
+| **backend** | 560 | **510** | 0 | 50 | **100%** | **87%** |
 | **data** | 3 | **3** | 0 | 0 | **100%** | **100%** |
-| **frontend** | 116 | **116** | 0 | 0 | **100%** | **89%** |
-| **TOTAL** | **670** | **620** | **0** | **50** | **100%** | **87%** |
+| **frontend** | 119 | **119** | 0 | 0 | **100%** | **91%** |
+| **TOTAL** | **682** | **632** | **0** | **50** | **100%** | **89%** |
 
 ### 2. Files Grouped by Directory
 
@@ -245,8 +245,9 @@ Pipeline status can be viewed in the **Actions** tab of the GitHub repository. O
 | `src/controller/admin_controller.py` | — | — | — | — | — | **83%** |
 | `src/controller/auth_controller.py` | — | — | — | — | — | **99%** |
 | `src/controller/dependencies.py` | — | — | — | — | — | **89%** |
-| `src/controller/llm_config_controller.py` | — | — | — | — | — | **90%** |
-| `src/controller/redaction_controller.py` | — | — | — | — | — | **70%** |
+| `src/controller/llm_config_controller.py` | — | — | — | — | — | **89%** |
+| `src/controller/redaction_controller.py` | — | — | — | — | — | **94%** |
+| `src/controller/redaction_stream_controller.py` | — | — | — | — | — | **54%** |
 | `src/dao/audit_log_dao.py` | — | — | — | — | — | **96%** |
 | `src/dao/db_connection.py` | — | — | — | — | — | **77%** |
 | `src/dao/db_metadata_dao.py` | — | — | — | — | — | **89%** |
@@ -257,23 +258,28 @@ Pipeline status can be viewed in the **Actions** tab of the GitHub repository. O
 | `src/main.py` | — | — | — | — | — | **91%** |
 | `src/service/audit_service.py` | — | — | — | — | — | **100%** |
 | `src/service/base_detector.py` | — | — | — | — | — | **90%** |
-| `src/service/db_config_service.py` | — | — | — | — | — | **70%** |
+| `src/service/db_config_models.py` | — | — | — | — | — | **41%** |
+| `src/service/db_config_service.py` | — | — | — | — | — | **74%** |
 | `src/service/db_metadata_service.py` | — | — | — | — | — | **100%** |
-| `src/service/db_migration_service.py` | — | — | — | — | — | **57%** |
+| `src/service/db_migration_service.py` | — | — | — | — | — | **92%** |
+| `src/service/detection_merger.py` | — | — | — | — | — | **96%** |
 | `src/service/detection_service.py` | — | — | — | — | — | **93%** |
 | `src/service/llm/injection_prefilter.py` | — | — | — | — | — | **100%** |
 | `src/service/llm/llm_client.py` | — | — | — | — | — | **99%** |
-| `src/service/llm/llm_client_pool.py` | — | — | — | — | — | **90%** |
+| `src/service/llm/llm_client_pool.py` | — | — | — | — | — | **91%** |
 | `src/service/llm/llm_detector.py` | — | — | — | — | — | **98%** |
 | `src/service/llm/llm_direct_redactor.py` | — | — | — | — | — | **96%** |
 | `src/service/llm/llm_judge.py` | — | — | — | — | — | **100%** |
 | `src/service/llm/output_validator.py` | — | — | — | — | — | **100%** |
 | `src/service/llm/system_prompt.py` | — | — | — | — | — | **100%** |
 | `src/service/llm/url_validator.py` | — | — | — | — | — | **82%** |
-| `src/service/ner_detector.py` | — | — | — | — | — | **100%** |
+| `src/service/ner_constants.py` | — | — | — | — | — | **100%** |
+| `src/service/ner_detector.py` | — | — | — | — | — | **99%** |
+| `src/service/ner_entity_mapper.py` | — | — | — | — | — | **100%** |
 | `src/service/redaction_service.py` | — | — | — | — | — | **94%** |
 | `src/service/regex_detector.py` | — | — | — | — | — | **97%** |
 | `src/service/sanitization_helpers.py` | — | — | — | — | — | **91%** |
+| `src/service/sqlite_file_manager.py` | — | — | — | — | — | **79%** |
 | `src/service/user_service.py` | — | — | — | — | — | **70%** |
 | `src/service/validators.py` | — | — | — | — | — | **77%** |
 | `src/utils/crypto_utils.py` | — | — | — | — | — | **83%** |
@@ -296,14 +302,16 @@ Pipeline status can be viewed in the **Actions** tab of the GitHub repository. O
 | `test_audit_service.py` | 4 | 4 | 0 | 0 | 100% | 100% (`audit_service.py`) |
 | `test_auth_admin_api.py` | 28 | 28 | 0 | 0 | 100% | 99% (`auth_controller.py`) |
 | `test_change_password.py` | 4 | 4 | 0 | 0 | 100% | — |
-| `test_db_config_service.py` | 22 | 22 | 0 | 0 | 100% | 70% (`db_config_service.py`) |
+| `test_db_config_service.py` | 22 | 22 | 0 | 0 | 100% | 74% (`db_config_service.py`) |
+| `test_db_migration_service.py` | 4 | 4 | 0 | 0 | 100% | 92% (`db_migration_service.py`) |
 | `test_e2e_contract.py` | 1 | 1 | 0 | 0 | 100% | 100% (`Pipeline E2E (API Contract)`) |
 | `test_e2e_full_chain.py` | 1 | 1 | 0 | 0 | 100% | — |
 | `test_integration_pipeline.py` | 28 | 28 | 0 | 0 | 100% | 100% (`Pipeline API (global)`) |
 | `test_manage_admin_cli.py` | 5 | 5 | 0 | 0 | 100% | — |
+| `test_redaction_controller.py` | 3 | 3 | 0 | 0 | 100% | 94% (`redaction_controller.py`) |
 | `test_regex_detector_oop.py` | 6 | 6 | 0 | 0 | 100% | 77% (`validators.py`) |
 | `test_user_llm_pool.py` | 3 | 3 | 0 | 0 | 100% | — |
-| `test_user_service.py` | 10 | 10 | 0 | 0 | 100% | 70% (`user_service.py`) |
+| `test_user_service.py` | 12 | 12 | 0 | 0 | 100% | 70% (`user_service.py`) |
 | **📁 backend/tests/test_service/tests_llm** | | | | | | |
 | `test_adresse_postale.py` | 15 | 1 | 0 | 14 *(live)* | 100% | 98% (`llm_detector.py (live)`) |
 | `test_autre_identifiant.py` | 3 | 3 | 0 | 0 | 100% | — |
@@ -318,7 +326,7 @@ Pipeline status can be viewed in the **Actions** tab of the GitHub repository. O
 | `test_system_prompt.py` | 7 | 7 | 0 | 0 | 100% | 100% (`system_prompt.py`) |
 | **📁 backend/tests/test_service/tests_ner** | | | | | | |
 | `test_detection_service_ner.py` | 24 | 24 | 0 | 0 | 100% | — |
-| `test_ner_detector.py` | 57 | 57 | 0 | 0 | 100% | 100% (`ner_detector.py`) |
+| `test_ner_detector.py` | 57 | 57 | 0 | 0 | 100% | 99% (`ner_detector.py`) |
 | `test_ner_live.py` | 7 | 0 | 0 | 7 *(live)* | N/A | — |
 | **📁 backend/tests/test_service/tests_regex** | | | | | | |
 | `test_adresse_ip.py` | 4 | 4 | 0 | 0 | 100% | 97% (`regex_detector.py`) |
@@ -344,26 +352,28 @@ Pipeline status can be viewed in the **Actions** tab of the GitHub repository. O
 | **📁 frontend/src (source files)** | | | | | | |
 | `src/app.py` | — | — | — | — | — | **96%** |
 | `src/pages/1_Authentification.py` | — | — | — | — | — | **89%** |
-| `src/pages/2_Caviardage.py` | — | — | — | — | — | **87%** |
+| `src/pages/2_Caviardage.py` | — | — | — | — | — | **77%** |
 | `src/pages/3_Historique_Audit.py` | — | — | — | — | — | **95%** |
-| `src/pages/4_Administration.py` | — | — | — | — | — | **90%** |
+| `src/pages/4_Administration.py` | — | — | — | — | — | **98%** |
 | `src/pages/5_Configuration.py` | — | — | — | — | — | **90%** |
-| `src/utils/api_client.py` | — | — | — | — | — | **68%** |
+| `src/utils/admin_db_ui.py` | — | — | — | — | — | **84%** |
+| `src/utils/api_client.py` | — | — | — | — | — | **96%** |
 | `src/utils/auth_guard.py` | — | — | — | — | — | **91%** |
 | `src/utils/caviardage_results.py` | — | — | — | — | — | **95%** |
+| `src/utils/caviardage_stream_ui.py` | — | — | — | — | — | **95%** |
 | `src/utils/caviardage_styles.py` | — | — | — | — | — | **83%** |
 | `src/utils/env_variables.py` | — | — | — | — | — | **100%** |
 | `src/utils/log_init.py` | — | — | — | — | — | **100%** |
 | **📁 frontend/tests** | | | | | | |
-| `test_api_client.py` | 11 | 11 | 0 | 0 | 100% | 68% (`api_client.py`) |
+| `test_api_client.py` | 14 | 14 | 0 | 0 | 100% | 96% (`api_client.py`) |
 | `test_app.py` | 9 | 9 | 0 | 0 | 100% | 96% (`app.py`) |
 | `test_auth_guard.py` | 11 | 11 | 0 | 0 | 100% | 91% (`auth_guard.py`) |
 | `test_caviardage_detector_highlight.py` | 4 | 4 | 0 | 0 | 100% | — |
 | `test_env_variables.py` | 4 | 4 | 0 | 0 | 100% | 88% (`env_variables.py`) |
 | `test_log_init.py` | 4 | 4 | 0 | 0 | 100% | 100% (`log_init.py`) |
-| `test_pages_admin.py` | 19 | 19 | 0 | 0 | 100% | 90% (`4_Administration.py`) |
+| `test_pages_admin.py` | 19 | 19 | 0 | 0 | 100% | 98% (`4_Administration.py`) |
 | `test_pages_audit.py` | 14 | 14 | 0 | 0 | 100% | 95% (`3_Historique_Audit.py`) |
 | `test_pages_auth.py` | 13 | 13 | 0 | 0 | 100% | 89% (`1_Authentification.py`) |
-| `test_pages_caviardage.py` | 16 | 16 | 0 | 0 | 100% | 87% (`2_Caviardage.py`) |
+| `test_pages_caviardage.py` | 16 | 16 | 0 | 0 | 100% | 77% (`2_Caviardage.py`) |
 | `test_pages_config.py` | 11 | 11 | 0 | 0 | 100% | 90% (`5_Configuration.py`) |
 <!-- TESTS_REPORT_END -->
