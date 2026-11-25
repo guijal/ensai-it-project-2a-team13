@@ -153,6 +153,7 @@ with col_prov:
             all_options.append("✍️ Saisie libre d'un autre modèle...")
 
             def _clean_option(opt: str) -> str:
+                """Strip display badges from a model option label."""
                 return opt.replace("📦 ", "").replace(" (Installe)", "").replace("⚡ ", "")
 
             default_idx = 0

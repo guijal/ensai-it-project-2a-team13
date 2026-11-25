@@ -85,6 +85,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     """Injecte les en-têtes HTTP de sécurité recommandés par l'ANSSI et OWASP (ER1-5)."""
 
     async def dispatch(self, request: Request, call_next):
+        """Inject security headers on every HTTP response."""
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
@@ -133,7 +134,7 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     logger.warning("Erreur de validation sur %s : %s", request.url.path, sanitized_errors)
 
     return JSONResponse(
-        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         content={"detail": sanitized_errors},
     )
 

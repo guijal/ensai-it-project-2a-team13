@@ -42,6 +42,7 @@ def require_authenticated_user(
 
 
 def require_administrator(user: User = Depends(require_authenticated_user)) -> User:
+    """Autorise uniquement les utilisateurs disposant du rôle administrateur."""
     if user.role != "administrateur":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Droits administrateur requis.")
     return user

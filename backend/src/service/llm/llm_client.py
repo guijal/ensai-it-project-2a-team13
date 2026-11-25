@@ -373,6 +373,7 @@ def _model_is_served(model: str, served: list[str]) -> bool:
     """Ollama sert « gemma4 » sous le nom « gemma4:latest » : les deux désignent le même modèle."""
 
     def canonical(name: str) -> str:
+        """Normalize an Ollama model name by appending ':latest' when untagged."""
         return name if ":" in name else f"{name}:latest"
 
     return canonical(model) in {canonical(name) for name in served}

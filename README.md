@@ -33,7 +33,6 @@ backend/src/
   service/           Business logic — decoupled from HTTP and SQL
   dao/               Data access: hand-crafted SQL with psycopg (no ORM)
   business_object/   Domain business entities
-  schema/            Pydantic models — exchange contract with the frontend
   utils/             Logging, environment variables, security utilities
 ```
 
@@ -98,7 +97,7 @@ uv run --project backend python backend/src/main.py           # http://localhost
 cd frontend && uv run --project . streamlit run src/app.py    # http://localhost:8501
 ```
 
-On first startup, call `GET http://localhost:5000/reset_database` to initialize the database schema.
+On first startup, the SQLite database is initialized automatically and the **Setup Wizard** guides you through creating the first administrator account. (An authenticated administrator can later reset the database via `POST http://localhost:5000/reset_database`.)
 
 ## API Documentation
 
@@ -178,7 +177,7 @@ The following checks are run by the CI pipeline on every *push*:
 
 ```bash
 # Backend: tests, coverage, and linting
-uv run --project backend coverage run -m pytest
+uv run --project backend coverage run -m pytest -c backend/pyproject.toml backend/tests
 uv run --project backend coverage report
 uv run --project backend ruff check backend/src backend/tests
 uv run --project backend bandit -r backend/src

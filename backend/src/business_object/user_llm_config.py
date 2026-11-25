@@ -25,4 +25,5 @@ class UserLlmConfig:
         )
 
     def __str__(self) -> str:
+        """Return the masked string representation."""
         return self.__repr__()

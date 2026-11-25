@@ -13,7 +13,7 @@ uv run --project backend python backend/src/main.py
 
 The interactive documentation is then available at `/docs` (Swagger UI) and `/redoc` (ReDoc).
 
-On first startup, call `GET /reset_database` to initialize the database schema.
+On first startup, the SQLite database is initialized automatically (and an authenticated administrator can reset it via `POST /reset_database`).
 
 ## API Documentation
 
@@ -37,7 +37,7 @@ It details:
 | Service | `src/service/` | `redaction_service.py`, `detection_service.py`, `regex_detector.py`, `user_service.py`, `audit_service.py` | Business logic — completely decoupled from HTTP and SQL |
 | DAO | `src/dao/` | `db_connection.py`, `sqlite_adapter.py`, `user_dao.py`, `audit_log_dao.py`, `db_metadata_dao.py` | Data access, transaction management, hand-crafted SQL queries |
 | Business Object | `src/business_object/` | `user.py`, `document.py`, `pii_entity.py`, `pii_type.py`, `audit_log.py` | Domain entities, free from external technical dependencies |
-| API Schemas | `src/schema/` / `src/controller/` | Pydantic models (`SanitizeRequest`, `LoginRequest`, etc.) | Typed data-transfer contract with the frontend |
+| API Schemas | `src/controller/` | Pydantic models (`SanitizeRequest`, `LoginRequest`, etc.) | Typed data-transfer contract with the frontend |
 
 The dependency flow is strictly unidirectional: `controller` → `service` → `dao`. A lower layer never calls the layer above it.
 
@@ -76,7 +76,7 @@ The application supports a dual-persistence architecture handled transparently b
 
 ### Database Initialization and Reset
 To reset the schema and seed sample demonstration data:
-- Via the API: call `GET /reset_database`
+- Via the API: call `POST /reset_database` (authenticated administrator)
 - Source SQL scripts are located in the `data/` directory:
   - `data/init_db.sql`: idempotent creation of the `utilisateur` and `audit_log` tables.
   - `data/pop_db.sql`: initial user accounts and demonstration data.
@@ -168,8 +168,8 @@ A `@log` decorator is available in `utils/log_utils.py`: placed on a service or 
 DAO tests run on a **dedicated isolated schema** (`project_test_dao`), seeded from `data/pop_db_test.sql`, ensuring that production or development data is never modified.
 
 ```bash
-uv run --project backend pytest -v
-uv run --project backend coverage run -m pytest
+uv run --project backend pytest -c backend/pyproject.toml backend/tests -v
+uv run --project backend coverage run -m pytest -c backend/pyproject.toml backend/tests
 uv run --project backend coverage report -m
 uv run --project backend coverage html          # HTML report in coverage_report/index.html
 ```

@@ -16,6 +16,7 @@ class SessionDao:
     _schema_initialized: bool = False
 
     def __init__(self) -> None:
+        """Initialize the session table schema once if needed."""
         # Initialise le schéma DDL une seule fois au premier démarrage (GEN-4)
         if not SessionDao._schema_initialized:
             try:
@@ -41,9 +42,11 @@ class SessionDao:
 
     @staticmethod
     def _hash(token: str) -> str:
+        """Return the SHA-256 hex digest of an opaque session token."""
         return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
     def create(self, user_id: int, token: str, ip_address: str = "", user_agent: str = "") -> None:
+        """Persist a new active session token hash for a user."""
         expires_at = (datetime.now(UTC).replace(tzinfo=None) + timedelta(hours=8)).strftime(
             "%Y-%m-%d %H:%M:%S"
         )
@@ -64,6 +67,7 @@ class SessionDao:
                 )
 
     def get_active_user_id(self, token: str) -> int | None:
+        """Return the active user ID associated with a valid unexpired token."""
         with DBConnection().connection as connection:
             with connection.cursor() as cursor:
                 cursor.execute(
@@ -101,6 +105,7 @@ class SessionDao:
         return False
 
     def revoke_user_sessions(self, user_id: int) -> None:
+        """Revoke all active sessions belonging to a given user."""
         with DBConnection().connection as connection:
             with connection.cursor() as cursor:
                 cursor.execute(

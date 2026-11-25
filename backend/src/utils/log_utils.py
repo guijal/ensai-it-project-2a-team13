@@ -87,6 +87,7 @@ def log(func):
 
     @wraps(func)
     def wrapper(*args, **kwargs):
+        """Log method entry, arguments, exit, and sanitized return value."""
         if args and hasattr(args[0], "__class__"):
             logger = get_logger(f"{args[0].__class__.__module__}")
         else:
@@ -148,6 +149,8 @@ def log(func):
 
 
 class LogMiddleware(BaseHTTPMiddleware):
+    """ASGI middleware logging incoming HTTP requests and response status codes."""
+
     async def dispatch(self, request: Request, call_next):
         """
         Middleware to log HTTP requests and responses.

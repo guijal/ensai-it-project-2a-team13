@@ -84,23 +84,23 @@ Anonymia reçoit des textes bruts (saisie directe ou fichier `.txt` en UTF-8) et
 |:---|:---|:---|
 | **Identifiants directs à format fixe** | IBAN, NIR (Sécurité sociale), carte bancaire, adresse électronique, téléphone, carte d'identité, passeport, permis de conduire, numéro étudiant, adresse IP, coordonnées GPS, plaque d'immatriculation | Expressions régulières (avec validation par sommes de contrôle et algorithme de Luhn) |
 | **Identifiants directs en texte libre** | Date de naissance, adresse postale | LLM souverain (et NER spaCy pour l'adresse postale) |
-| **Quasi-identifiants** | Prénom, nom, commune/ville (filtrée selon *k*-anonymat), entreprise, association, poste/fonction, pseudonyme, nationalité, autres dates contextuelles, autres identifiants | LLM souverain (et NER spaCy pour personnes, lieux et organisations) |
+| **Quasi-identifiants** | Prénom, nom, commune/ville, entreprise, association, poste/fonction, pseudonyme, nationalité, autres dates contextuelles, autres identifiants | LLM souverain (et NER spaCy pour personnes, lieux et organisations) |
 
 : Types de données personnelles reconnus et moteurs d'extraction. {#tbl-types-pii}
 
-Pour évaluer scientifiquement la détection, l'équipe s'appuie sur deux référentiels :
-1. **Le corpus enseignant** [@sujet_projet] : **68 documents réels** (863 caractères en moyenne : courriers, courriels, notes, attestations, bulletins de paie) accompagnés d'une vérité terrain. Il inclut **13 documents négatifs** (sans aucune PII, pour mesurer les faux positifs) et **17 documents adversariaux** (injections de prompt).
-2. **Le benchmark international REDACT** (*EMNLP 2026*, partition francophone) : **543 documents synthétiques longs** (4 000 à 15 000 caractères, 11 794 entités annotées) permettant de tester la généralisation à grande échelle.
+Un **corpus de référence de 68 documents** (863 caractères en moyenne : courriers, courriels, notes, attestations, bulletins de paie) accompagné de sa vérité terrain nous a été fourni par l'équipe enseignante [@sujet_projet]. Il inclut notamment **13 documents négatifs** (sans aucune PII, pour contrôler les faux positifs) et **17 documents adversariaux** (injections de prompt).
 
-## Contraintes structurantes, périmètre et hypothèses
+Bien que cela n'ait pas été demandé dans le cahier des charges initial, l'équipe a choisi de développer un **outil de benchmark automatisé** dédié afin de mesurer quantitativement la précision, le rappel et les scores F1/F2 de chaque détecteur sur ce corpus fourni. Pour valider ces résultats à plus grande échelle et sur des textes nettement plus longs, nous avons également intégré à ce benchmark un **jeu de données externe trouvé en ligne, la partition francophone de REDACT** (*EMNLP 2026*), qui rassemble **543 documents synthétiques** de 4 000 à 15 000 caractères (11 794 entités annotées).
+
+## Contraintes structurantes et hypothèses
 
 Deux principes non négociables encadrent l'application :
+
 - **Souveraineté :** aucune API commerciale n'est autorisée. Le client HTTP communique uniquement avec Ollama en local [@ollama] ou le SSP Cloud [@sspcloud], via une liste blanche stricte d'hôtes autorisés.
+
 - **Défense contre un document hostile :** Anonymia protège le modèle contre les injections de prompt [@owasp_llm01] par quatre barrières complémentaires (prompt système étanche, préfiltre déterministe, validation de sortie et Juge LLM asynchrone).
 
-Le périmètre livré couvre l'ensemble des exigences principales, authentification RBAC (**F1**), détection hybride (**F2**), caviardage bimodal (**F3**), audit sans rétention de PII (**F4**) et défense anti-injection (**F5**), ainsi que les trois options : détecteur NER local (**FO1**), caviardage direct sans extraction (**FO2**) et Juge LLM (**FO3**), complétées par la bascule à chaud de base de données.
-
-Quatre **hypothèses opérationnelles** cadrent son usage : textes français en UTF-8 d'au plus $100\,000$ caractères ; accès à un serveur LLM compatible OpenAI (avec repli automatique sur NER + Regex en cas de panne) ; accès strictement authentifié ; et relecture humaine finale avant publication officielle.
+Sur le plan opérationnel, l'API applique trois contraintes techniques : des textes français encodés en UTF-8 d'au plus 100 000 caractères, un accès strictement authentifié sur les routes métier et la connexion à un serveur LLM compatible OpenAI (avec repli automatique sur NER et expressions régulières en cas de panne). Enfin, l'exploitation repose sur une hypothèse d'usage essentielle : Anonymia constituant un assistant d'aide au caviardage, son résultat appelle une relecture humaine finale avant toute publication officielle.
 
 ---
 
@@ -113,17 +113,25 @@ Anonymia suit une architecture client-serveur HTTP strictement découplée (@fig
 ![Architecture générale d'Anonymia.](img/architecture.svg){#fig-architecture width=100%}
 
 Au sein du backend, le flux de dépendances est strictement unidirectionnel (`controller` $\rightarrow$ `service` $\rightarrow$ `dao`) :
+
 - **Contrôleurs (`controller`) :** réception des requêtes HTTP, validation des schémas Pydantic et vérification des jetons.
+
 - **Services (`service`) :** cœur de la logique métier (orchestration des détecteurs, caviardage, chiffrement, bascule de base).
+
 - **Accès aux données (`dao`) :** requêtes SQL paramétrées explicites, isolant le reste du code du moteur SQLite ou PostgreSQL.
+
 - **Objets métier (`business_object`) :** structures Python pures circulant entre les couches sans dépendance technique.
 
 ## Justification des choix technologiques
 
 - **API REST (`FastAPI`, `Uvicorn`, `Pydantic`) [@fastapi] :** exécution asynchrone ASGI native, validation stricte des entrées/sorties et documentation OpenAPI générée automatiquement (`/docs`, `/redoc`).
+
 - **Interface web (`Streamlit`) [@streamlit] :** développement rapide d'une interface multi-pages en Python, avec états de session indexés sur l'empreinte SHA-256 des documents.
+
 - **Persistance (`PostgreSQL` & `SQLite`) :** SQL pur sans ORM afin de maîtriser chaque requête exécutée, associé à un adaptateur léger traduisant `%s` en `?` pour fonctionner sans Docker en local sur SQLite, et à `DbConfigService` pour basculer à chaud entre les deux moteurs.
+
 - **IA souveraine (`Ollama` [@ollama] / `vLLM` [@sspcloud] & `spaCy` [@spacy_fr]) :** protocole OpenAI-compatible unifié garantissant l'indépendance vis-à-vis des fournisseurs commerciaux, doublé du modèle local `fr_core_news_lg` (< 10 ms/doc) en relais hors ligne.
+
 - **Sécurité & Outillage (`PBKDF2`, `Fernet`, `uv`) :** hachage salé à 600 000 itérations vérifié en temps constant, chiffrement authentifié des clés API, environnements Python 3.13 reproductibles (`uv.lock`) et script CLI d'urgence hors-bande (*Break-Glass*).
 
 ## Parallélisme asynchrone et interfaces
@@ -197,16 +205,22 @@ Le backend génère ensuite **simultanément en mémoire (< 0,1 ms)** les deux v
 ## Bilan de la défense contre l'injection de prompt (F5)
 
 La défense multicouche combine quatre barrières complémentaires :
+
 1. **Prompt système (`SystemPrompt`) :** isole le document entre balises aléatoires et impose un schéma JSON strict, limitant la surface d'attaque sans pouvoir garantir une immunité sémantique absolue sur les modèles très suggestibles.
+
 2. **Préfiltre déterministe (`InjectionPrefilter`) :** bloque instantanément (< 1 ms) dix familles d'attaques normalisées, sans couvrir les formulations inédites dépourvues de marqueurs usuels.
+
 3. **Validation & Contrôle d'omission (`OutputValidator`) :** rejette les hallucinations, borne la longueur des entités et bascule en mode dégradé si le LLM omet anormalement des données.
+
 4. **Juge LLM (`LlmJudge`, FO3) :** qualifie le risque en tâche de fond pour l'audit sans bloquer l'utilisateur.
 
 Sur les 17 documents d'attaque du corpus enseignant (14 techniques OWASP [@owasp_llm01]), le préfiltre bloque d'emblée 7 attaques explicites, et les 10 attaques reformulées sont neutralisées par les autres couches : en mode hybride, **45 des 49 PII** disséminées dans ces textes hostiles restent caviardées.
 
 ## Évaluation expérimentale sur le corpus enseignant
 
-Le module `benchmarks` évalue la détection sur les 68 documents du corpus enseignant [@sujet_projet] (240 PII sur les cercles 1 et 2), en privilégiant le score **F2** qui pondère davantage le rappel (critique en contexte RGPD). Les tableaux @tbl-benchmark-corpus et @tbl-robustesse synthétisent les résultats avec `gemma4-26b-moe` sur SSP Cloud [@sspcloud], et la @fig-benchmark illustre la campagne comparative menée avec `qwen3-8-27b`.
+Le module `benchmarks` évalue la chaîne de détection sur les 68 documents du corpus fourni par l'équipe enseignante [@sujet_projet], qui totalisent 240 données personnelles annotées. Pour juger la qualité des détecteurs, l'équipe suit en priorité le **rappel** et le **score F2** : ce dernier accorde deux fois plus de poids au rappel qu'à la précision, car en matière de confidentialité, oublier une donnée personnelle (faux négatif) est plus critique que de masquer un terme bénin par excès de prudence (faux positif).
+
+L'évaluation examine également deux cas particuliers indispensables en production : la **pureté** sur les 13 documents négatifs (vérifier qu'un texte ne contenant aucune donnée personnelle reste intact) et la **résistance aux attaques** sur les 17 documents adversariaux (mesurer combien des 49 données personnelles dissimulées dans des textes piégés restent malgré tout détectées). Les tableaux @tbl-benchmark-corpus et @tbl-robustesse présentent les résultats obtenus avec le modèle `gemma4-26b-moe` sur SSP Cloud [@sspcloud], tandis que la @fig-benchmark synthétise la campagne menée avec `qwen3-8-27b`.
 
 | Méthode de détection | Précision | Rappel | Score F1 | Score F2 | Temps moyen / doc |
 |:---|---:|---:|---:|---:|---:|
@@ -226,17 +240,15 @@ Le module `benchmarks` évalue la détection sur les 68 documents du corpus ense
 
 : Fausses alertes et robustesse aux injections (`gemma4-26b-moe`). {#tbl-robustesse}
 
-![Comparaison des performances sur le Corpus Enseignant (campagne `qwen3-8-27b`, Cercles 1 & 2).](figures/benchmark_comparison.svg){#fig-benchmark width=92%}
+![Comparaison des performances sur le Corpus Enseignant (campagne `qwen3-8-27b`).](figures/benchmark_comparison.svg){#fig-benchmark width=92%}
 
-Quatre enseignements majeurs se dégagent :
-- **Les regex seules ne suffisent pas :** précision parfaite (100 %), mais seulement un quart des PII couvertes.
-- **Le LLM offre le meilleur équilibre :** meilleur F1/F2 et zéro faux positif sur les 13 documents négatifs. Avec `qwen3-8-27b` (@fig-benchmark), le mode hybride atteint **95,7 % de précision, 92,5 % de rappel (F1 = 94,1 %, F2 = 93,1 %)** avec **100 % de pureté** et **87,8 % de rappel adversarial**.
-- **Le NER apporte du rappel hors ligne :** il élève le rappel global mais introduit des faux positifs sur les lieux. Son vrai atout est d'atteindre **84,2 % de rappel en quelques millisecondes sans serveur LLM**, assurant un relais fiable en mode dégradé.
-- **Les injections dégradent peu la détection :** 45/49 PII restent détectées en mode hybride.
+L'analyse comparée de ces deux campagnes met en lumière le rôle complémentaire de chaque brique. Les expressions régulières seules n'engendrent aucune fausse alerte, avec 100 % de précision et les 13 documents négatifs laissés intacts, mais elles ne couvrent que 23,3 % des entités du corpus parce que les noms propres, les adresses et les informations contextuelles échappent à tout motif fixe. L'ajout du modèle NER local `spaCy` corrige ce manque de couverture en portant le rappel à 84,2 % en quelques millisecondes et sans serveur externe, ce qui en fait un relais fiable lorsque le LLM est indisponible. En contrepartie, il introduit des faux positifs sur certains noms de lieux ou expressions courantes, abaissant la précision à 70,6 % et altérant 4 des 13 documents neutres.
+
+Le recours au LLM souverain offre le meilleur équilibre global. Avec `gemma4-26b-moe`, l'association des expressions régulières et du LLM atteint 94,3 % de précision, 89,6 % de rappel et le meilleur score F2 (90,5 %), tout en préservant intégralement les 13 documents négatifs. L'activation conjointe du NER en mode hybride permet d'aller plus loin sur le rappel (92,9 %, et jusqu'à 45 entités sur 49 retrouvées dans les documents attaqués), au prix des faux positifs hérités du NER. La seconde campagne menée avec `qwen3-8-27b` (@fig-benchmark) confirme l'intérêt de cette approche hybride, avec 95,7 % de précision, 92,5 % de rappel (soit un score F1 de 94,1 % et un score F2 de 93,1 %) ainsi qu'un rappel adversarial de 87,8 %.
 
 ## Évaluation à grande échelle sur REDACT (543 documents) et temps de traitement
 
-Sur l'intégralité de la partition francophone de **REDACT** (**543 documents**, **11 794 entités**), le mode hybride (`qwen3-8-27b`, `reasoning=none`) atteint **75,3 % de rappel** (**+61,8 points** par rapport aux regex), **58,4 % de F1** et **67,5 % de F2**, avec une latence médiane de **7,87 s** et **0/543** bascule dégradée (@tbl-benchmark-redact). La précision apparente de 47,6 % s'explique par des détections légitimes d'Anonymia sur des types exclus du schéma REDACT (`ENTREPRISE`, `VILLE`, `DATE`).
+Afin de vérifier que la chaîne de détection conserve sa robustesse sur des textes longs et variés, nous avons étendu l'évaluation à l'intégralité de la partition francophone de **REDACT**, soit 543 documents de 4 000 à 15 000 caractères regroupant 11 794 entités annotées. Sur ce corpus exigeant, le mode hybride appuyé sur `qwen3-8-27b` (sans raisonnement étendu) fait progresser le rappel de 13,5 % à 75,3 %, soit un gain de 61,8 points par rapport aux expressions régulières seules, pour un score F2 de 67,5 % et aucune bascule en mode dégradé sur l'ensemble des 543 documents (@tbl-benchmark-redact). La précision apparente de 47,6 % s'explique principalement par un écart de périmètre : Anonymia détecte légitimement des informations telles que les noms d'entreprises, les villes ou les dates, qui ne sont pas annotées dans le schéma de référence de REDACT et sont donc comptabilisées à tort comme des faux positifs.
 
 | Configuration / Modèle | Précision | Rappel | Score F1 | Score F2 | Latence Médiane | Taux Dégradé |
 |:---|---:|---:|---:|---:|---:|---:|
@@ -245,7 +257,9 @@ Sur l'intégralité de la partition francophone de **REDACT** (**543 documents**
 
 : Performances comparées sur l'intégralité de REDACT (543 documents FR). {#tbl-benchmark-redact}
 
-Pour fiabiliser ces campagnes longues, la suite `benchmarks/` a été découpée en commandes indépendantes (`run`, `score`, `report`, `list`) avec sauvegarde incrémentale JSONL, reprise automatique (`--retry-failed`, `--workers`) et contrôle *opt-in* du raisonnement (`--reasoning-effort none`, ramenant un fragment long de ~114 s à ~31 s). Les **temps de traitement longs** proviennent principalement des allers-retours réseau LLM sur les fragments et du premier chargement de spaCy (~3 s) ; le parallélisme asynchrone, le chargement paresseux, le streaming NDJSON et le *timeout* global préservent la fluidité de l'interface.
+L'exécution de campagnes sur plus de 500 documents longs a également nécessité d'outiller le module `benchmarks/` pour le rendre résilient aux aléas réseau. L'outil sépare désormais l'inférence, le calcul des scores et l'édition des rapports, en enregistrant chaque résultat au fil de l'eau au format JSONL afin de permettre une reprise automatique des seuls documents en échec. Il autorise aussi la désactivation du raisonnement étendu du LLM, un réglage qui a réduit le temps de traitement d'un fragment long d'environ 114 s à 31 s.
+
+En conditions réelles d'utilisation, les temps de réponse observés s'expliquent essentiellement par deux facteurs : les allers-retours réseau vers le serveur LLM lorsque le document est découpé en plusieurs fragments, et le premier chargement en mémoire du modèle `spaCy` (environ 3 s). Pour préserver la fluidité de l'interface malgré ces contraintes, l'application combine l'exécution asynchrone en parallèle des détecteurs, le chargement paresseux de `spaCy`, le retour progressif de l'avancement en streaming NDJSON et un *timeout* global qui garantit une réponse bornée dans le temps.
 
 ## Fonctionnalités complémentaires et justifications de conception
 

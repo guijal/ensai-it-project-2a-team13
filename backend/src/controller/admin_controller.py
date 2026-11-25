@@ -1,5 +1,4 @@
 import logging
-import re
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -15,6 +14,7 @@ from src.service.db_config_service import (
 )
 from src.service.db_metadata_service import DbMetadataService
 from src.service.user_service import UserService
+from utils.security import validate_password_complexity
 
 logger = logging.getLogger(__name__)
 
@@ -44,17 +44,15 @@ class CreateUserRequest(BaseModel):
 
     @field_validator("mdp_hash")
     @classmethod
-    def validate_password_complexity(cls, v: str) -> str:
-        if len(v) < 8:
-            raise ValueError("Le mot de passe doit comporter au moins 8 caractères.")
-        if not re.search(r"[A-Za-z]", v) or not re.search(r"[0-9]", v):
-            raise ValueError("Le mot de passe doit contenir au moins une lettre et un chiffre.")
-        return v
+    def check_password_complexity(cls, v: str) -> str:
+        """Valide la complexité minimale du mot de passe."""
+        return validate_password_complexity(v)
 
 
 @router.post("/admin/users", status_code=status.HTTP_201_CREATED)
 @router.post("/api/v1/admin/users", status_code=status.HTTP_201_CREATED, include_in_schema=False)
 def create_user(request: CreateUserRequest, _admin=Depends(require_administrator)):
+    """Crée un compte utilisateur avec un rôle explicite (réservé aux administrateurs)."""
     try:
         user = user_service.create_user_with_role(
             email=request.email,

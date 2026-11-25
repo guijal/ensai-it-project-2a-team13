@@ -1,7 +1,6 @@
 import asyncio
 import json
 import logging
-import os
 import time
 from typing import Literal
 
@@ -18,6 +17,11 @@ from src.service.llm.llm_direct_redactor import LlmDirectRedactor
 from src.service.llm.llm_judge import LlmJudge
 from src.service.ner_detector import NerDetector
 from src.service.redaction_service import RedactionService
+from src.service.sanitization_helpers import (
+    resolve_document_timeout,
+    resolve_injection_enforcement,
+    run_regex_fallback_redaction,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -196,12 +200,9 @@ async def sanitize_document(request: SanitizeRequest, current_user=Depends(requi
         )
 
     # 1. Vérification sécurité Couche 2 : Interception des motifs d'injection
-    # INJ-2: Le client standard ne peut pas désactiver le préfiltre d'injection côté serveur
-    enforce_filter = request.injection_filter
-    if not request.injection_filter and current_user.role != "administrateur":
-        enforce_filter = True
-    elif not request.injection_filter and current_user.role == "administrateur":
-        logger.warning("Préfiltre d'injection explicitement désactivé par l'administrateur %s", current_user.email)
+    enforce_filter = resolve_injection_enforcement(
+        request.injection_filter, current_user.role, current_user.email
+    )
 
     suspected_rules = injection_prefilter.matched_rules(text) if enforce_filter else []
     if suspected_rules:
@@ -213,13 +214,7 @@ async def sanitize_document(request: SanitizeRequest, current_user=Depends(requi
         )
 
     # 2. Détection parallèle avec délai global et gestion du mode dégradé (GEN-3)
-    user_cfg = detection_service.dao.get_by_user_id(request.user_id) if request.user_id else None
-    configured_llm_timeout = float(user_cfg.timeout) if user_cfg and user_cfg.timeout else float(os.getenv("LLM_TIMEOUT", "120.0"))
-    env_doc_timeout = os.getenv("DOCUMENT_PROCESSING_TIMEOUT")
-    if env_doc_timeout is not None:
-        doc_timeout = float(env_doc_timeout)
-    else:
-        doc_timeout = max(configured_llm_timeout + 15.0, 60.0)
+    doc_timeout = resolve_document_timeout(detection_service.dao, request.user_id)
 
     # 2. Caviardage direct par LLM en une passe (FO2 - sans extraction de PII)
     if request.detection_method == "llm_direct":
@@ -242,15 +237,14 @@ async def sanitize_document(request: SanitizeRequest, current_user=Depends(requi
             degraded_reason = (
                 "Le service LLM est indisponible ou le modèle n'est pas encore téléchargé dans Ollama."
             )
-            regex_entities = await asyncio.to_thread(detection_service.regex_detector.detect, text)
-            detectors_used = [detection_service.regex_detector.name]
-            pop_size = _parse_population_size(request.population_size)
-            doc = Document(content=text, context=RedactionContext(population_size=pop_size), filename=request.filename)
-            res_mask = redaction_service.redact(doc=doc, entities=regex_entities, strategy_name="masking")
-            res_pseudo = redaction_service.redact(doc=doc, entities=regex_entities, strategy_name="pseudonymization")
-            active_txt = res_pseudo.text if request.redaction_strategy in {"pseudonym", "pseudonymization"} else res_mask.text
-            txt_masque = res_mask.text
-            txt_pseudonymise = res_pseudo.text
+            active_txt, txt_masque, txt_pseudonymise, detectors_used = await run_regex_fallback_redaction(
+                detection_service,
+                redaction_service,
+                text,
+                request.filename,
+                _parse_population_size(request.population_size),
+                request.redaction_strategy,
+            )
         else:
             try:
                 active_txt = await asyncio.wait_for(
@@ -264,15 +258,14 @@ async def sanitize_document(request: SanitizeRequest, current_user=Depends(requi
                 logger.warning("Échec de l'appel LLM direct (%s). Bascule en mode dégradé (Regex).", exc)
                 is_degraded = True
                 degraded_reason = f"Délai dépassé ou erreur d'inférence directe LLM : {exc}"
-                regex_entities = await asyncio.to_thread(detection_service.regex_detector.detect, text)
-                detectors_used = [detection_service.regex_detector.name]
-                pop_size = _parse_population_size(request.population_size)
-                doc = Document(content=text, context=RedactionContext(population_size=pop_size), filename=request.filename)
-                res_mask = redaction_service.redact(doc=doc, entities=regex_entities, strategy_name="masking")
-                res_pseudo = redaction_service.redact(doc=doc, entities=regex_entities, strategy_name="pseudonymization")
-                active_txt = res_pseudo.text if request.redaction_strategy in {"pseudonym", "pseudonymization"} else res_mask.text
-                txt_masque = res_mask.text
-                txt_pseudonymise = res_pseudo.text
+                active_txt, txt_masque, txt_pseudonymise, detectors_used = await run_regex_fallback_redaction(
+                    detection_service,
+                    redaction_service,
+                    text,
+                    request.filename,
+                    _parse_population_size(request.population_size),
+                    request.redaction_strategy,
+                )
 
         # Évaluation en tâche de fond par le Juge LLM (FO3) si activé
         judge_verdict = None
@@ -446,11 +439,13 @@ async def sanitize_document_stream(
     request: SanitizeRequest,
     current_user=Depends(require_authenticated_user),
 ):
+    """Stream sanitization progress events (NDJSON) for long-running document redaction."""
     request.user_id = current_user.id_utilisateur
     request.user_email = current_user.email
     request.user_organisation = current_user.organisation
 
     async def event_generator():
+        """Yield NDJSON progress events through prefilter, detection, judge, and redaction."""
         t_start = time.perf_counter()
         text = request.text
         if not text.strip():
@@ -467,11 +462,9 @@ async def sanitize_document_stream(
             return
 
         # 1. Vérification sécurité Couche 2 : Préfiltre
-        enforce_filter = request.injection_filter
-        if not request.injection_filter and current_user.role != "administrateur":
-            enforce_filter = True
-        elif not request.injection_filter and current_user.role == "administrateur":
-            logger.warning("Préfiltre d'injection explicitement désactivé par l'administrateur %s", current_user.email)
+        enforce_filter = resolve_injection_enforcement(
+            request.injection_filter, current_user.role, current_user.email
+        )
 
         suspected_rules = injection_prefilter.matched_rules(text) if enforce_filter else []
         if suspected_rules:
@@ -488,10 +481,7 @@ async def sanitize_document_stream(
         }) + "\n"
 
         uses_llm = request.detection_method in {"hybrid", "llm", "llm_direct"}
-        user_cfg = detection_service.dao.get_by_user_id(request.user_id) if request.user_id else None
-        configured_llm_timeout = float(user_cfg.timeout) if user_cfg and user_cfg.timeout else float(os.getenv("LLM_TIMEOUT", "120.0"))
-        env_doc_timeout = os.getenv("DOCUMENT_PROCESSING_TIMEOUT")
-        doc_timeout = float(env_doc_timeout) if env_doc_timeout else max(configured_llm_timeout + 15.0, 60.0)
+        doc_timeout = resolve_document_timeout(detection_service.dao, request.user_id)
 
         # 2. Cas du caviardage direct par LLM (llm_direct)
         if request.detection_method == "llm_direct":
@@ -504,6 +494,7 @@ async def sanitize_document_stream(
             direct_redactor = LlmDirectRedactor(client=client)
 
             async def _run_direct():
+                """Execute direct LLM redaction asynchronously with availability and timeout handling."""
                 is_avail = await asyncio.to_thread(direct_redactor.is_available)
                 if not is_avail:
                     return None, True, "Le service LLM est indisponible."
@@ -517,6 +508,7 @@ async def sanitize_document_stream(
                     return None, True, str(exc)
 
             async def _run_judge_direct():
+                """Run the LLM security judge in a worker thread for direct redaction."""
                 judge = LlmJudge(client=client)
                 return await asyncio.to_thread(judge.evaluate, text)
 
@@ -562,15 +554,14 @@ async def sanitize_document_stream(
 
             active_txt, is_degraded, degraded_reason = direct_result
             if is_degraded:
-                regex_entities = await asyncio.to_thread(detection_service.regex_detector.detect, text)
-                detectors_used = [detection_service.regex_detector.name]
-                pop_size = _parse_population_size(request.population_size)
-                doc = Document(content=text, context=RedactionContext(population_size=pop_size), filename=request.filename)
-                res_mask = redaction_service.redact(doc=doc, entities=regex_entities, strategy_name="masking")
-                res_pseudo = redaction_service.redact(doc=doc, entities=regex_entities, strategy_name="pseudonymization")
-                active_txt = res_pseudo.text if request.redaction_strategy in {"pseudonym", "pseudonymization"} else res_mask.text
-                txt_masque = res_mask.text
-                txt_pseudonymise = res_pseudo.text
+                active_txt, txt_masque, txt_pseudonymise, detectors_used = await run_regex_fallback_redaction(
+                    detection_service,
+                    redaction_service,
+                    text,
+                    request.filename,
+                    _parse_population_size(request.population_size),
+                    request.redaction_strategy,
+                )
             else:
                 detectors_used = [direct_redactor.name]
                 txt_masque = active_txt
@@ -623,6 +614,7 @@ async def sanitize_document_stream(
 
         # 3. Cas des méthodes standard (hybrid, llm, regex, ner)
         async def _run_detect():
+            """Run standard async PII detection within the global document timeout."""
             return await asyncio.wait_for(
                 detection_service.detect_async(
                     text,
@@ -634,6 +626,7 @@ async def sanitize_document_stream(
             )
 
         async def _run_judge_std():
+            """Run the LLM security judge for standard detection methods."""
             detector = detection_service._resolve_llm_detector(request.user_id)
             client = getattr(detector, "client", None)
             judge = LlmJudge(client=client)

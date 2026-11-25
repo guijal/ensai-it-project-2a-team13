@@ -89,6 +89,7 @@ elif isinstance(date_range, date):
 if start_date and end_date:
 
     def _matches_date_range(entry: dict) -> bool:
+        """Return True if an audit entry falls within the selected date bounds."""
         val = entry.get("date")
         if not val:
             return False

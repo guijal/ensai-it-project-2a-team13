@@ -53,4 +53,16 @@ def verify_password(password: str, stored_hash: str) -> bool:
 
 
 def is_legacy_password_hash(stored_hash: str) -> bool:
+    """Return True if stored_hash is a legacy 64-char hex SHA-256 digest."""
     return len(stored_hash) == 64 and all(c in "0123456789abcdefABCDEF" for c in stored_hash)
+
+
+def validate_password_complexity(password: str, prefix: str = "Le mot de passe") -> str:
+    """Validate minimum length (8 chars) and presence of both a letter and a digit."""
+    import re
+
+    if len(password) < 8:
+        raise ValueError(f"{prefix} doit comporter au moins 8 caractères.")
+    if not re.search(r"[A-Za-z]", password) or not re.search(r"[0-9]", password):
+        raise ValueError(f"{prefix} doit contenir au moins une lettre et un chiffre.")
+    return password

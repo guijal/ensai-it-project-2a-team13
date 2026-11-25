@@ -197,10 +197,12 @@ class _Word:
 
     @property
     def canonical(self) -> str:
+        """Return the normalized lowercase form of the token."""
         return _canonical(self.text)
 
     @property
     def capitalized(self) -> bool:
+        """Return True if the token starts with an uppercase letter."""
         return self.text[:1].isupper()
 
     @property
@@ -211,6 +213,7 @@ class _Word:
 
     @property
     def is_civility(self) -> bool:
+        """Return True if the token represents a recognized title or civility."""
         # « me » n'est une civilité (Maître) qu'avec sa majuscule : sinon c'est un pronom.
         canonical = self.canonical
         return canonical in CIVILITIES and (canonical != "me" or self.capitalized)

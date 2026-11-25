@@ -1,5 +1,4 @@
 import logging
-import re
 import time
 from collections import defaultdict
 
@@ -9,6 +8,7 @@ from pydantic import BaseModel, EmailStr, Field, field_validator, model_validato
 from src.business_object.user import User
 from src.controller.dependencies import require_authenticated_user
 from src.service.user_service import UserService
+from utils.security import validate_password_complexity
 
 logger = logging.getLogger(__name__)
 
@@ -17,23 +17,27 @@ class LoginAttemptTracker:
     """Compteur en mémoire des tentatives de connexion pour limiter le bruteforce (ER3-4)."""
 
     def __init__(self, max_attempts: int = 5, lock_duration_sec: int = 900) -> None:
+        """Configure max failed attempts and lockout duration in seconds."""
         self.max_attempts = max_attempts
         self.lock_duration_sec = lock_duration_sec
         self._failures: dict[str, list[float]] = defaultdict(list)
 
     def is_locked(self, key: str) -> bool:
+        """Return True if the given key has reached the failed-attempt threshold."""
         now = time.time()
         attempts = [t for t in self._failures[key] if now - t < self.lock_duration_sec]
         self._failures[key] = attempts
         return len(attempts) >= self.max_attempts
 
     def record_failure(self, key: str) -> None:
+        """Record a failed login timestamp for the given key."""
         now = time.time()
         attempts = [t for t in self._failures[key] if now - t < self.lock_duration_sec]
         attempts.append(now)
         self._failures[key] = attempts
 
     def reset(self, key: str) -> None:
+        """Clear recorded login failures for the given key."""
         self._failures.pop(key, None)
 
 
@@ -74,12 +78,9 @@ class RegisterRequest(BaseModel):
 
     @field_validator("mdp_hash")
     @classmethod
-    def validate_password_complexity(cls, v: str) -> str:
-        if len(v) < 8:
-            raise ValueError("Le mot de passe doit comporter au moins 8 caractères.")
-        if not re.search(r"[A-Za-z]", v) or not re.search(r"[0-9]", v):
-            raise ValueError("Le mot de passe doit contenir au moins une lettre et un chiffre.")
-        return v
+    def check_password_complexity(cls, v: str) -> str:
+        """Valide la complexité minimale du mot de passe."""
+        return validate_password_complexity(v)
 
 
 class ChangePasswordRequest(BaseModel):
@@ -91,15 +92,13 @@ class ChangePasswordRequest(BaseModel):
 
     @field_validator("new_password")
     @classmethod
-    def validate_password_complexity(cls, v: str) -> str:
-        if len(v) < 8:
-            raise ValueError("Le nouveau mot de passe doit comporter au moins 8 caractères.")
-        if not re.search(r"[A-Za-z]", v) or not re.search(r"[0-9]", v):
-            raise ValueError("Le nouveau mot de passe doit contenir au moins une lettre et un chiffre.")
-        return v
+    def check_password_complexity(cls, v: str) -> str:
+        """Valide la complexité minimale du nouveau mot de passe."""
+        return validate_password_complexity(v, prefix="Le nouveau mot de passe")
 
     @model_validator(mode="after")
     def validate_matching_passwords(self) -> "ChangePasswordRequest":
+        """Vérifie la correspondance des mots de passe et le changement effectif."""
         if self.new_password != self.confirm_password:
             raise ValueError("Le nouveau mot de passe et sa confirmation ne correspondent pas.")
         if self.current_password == self.new_password:
@@ -124,12 +123,9 @@ class SetupAdminRequest(BaseModel):
 
     @field_validator("password")
     @classmethod
-    def validate_password_complexity(cls, v: str) -> str:
-        if len(v) < 8:
-            raise ValueError("Le mot de passe doit comporter au moins 8 caractères.")
-        if not re.search(r"[A-Za-z]", v) or not re.search(r"[0-9]", v):
-            raise ValueError("Le mot de passe doit contenir au moins une lettre et un chiffre.")
-        return v
+    def check_password_complexity(cls, v: str) -> str:
+        """Valide la complexité minimale du mot de passe administrateur."""
+        return validate_password_complexity(v)
 
 
 @router.get(

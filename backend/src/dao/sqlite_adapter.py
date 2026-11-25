@@ -21,15 +21,19 @@ class SQLiteCursorAdapter:
     """Adaptateur de curseur SQLite compatible avec l'interface psycopg2 RealDictCursor."""
 
     def __init__(self, cursor: sqlite3.Cursor) -> None:
+        """Wrap a sqlite3 cursor."""
         self._cur = cursor
 
     def __enter__(self) -> "SQLiteCursorAdapter":
+        """Enter the cursor context manager."""
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb) -> None:
+        """Close the underlying SQLite cursor on exit."""
         self._cur.close()
 
     def execute(self, sql: str, params: dict[str, Any] | None = None) -> "SQLiteCursorAdapter":
+        """Execute a PostgreSQL-style query after adapting named placeholders for SQLite."""
         # Conversion du format psycopg2 %(nom)s vers le format SQLite :nom
         sql_adapted = re.sub(r"%\((\w+)\)s", r":\1", sql)
         # Ignorer les instructions spécifiques Postgres de schéma
@@ -47,21 +51,25 @@ class SQLiteCursorAdapter:
         return self
 
     def fetchone(self) -> dict[str, Any] | None:
+        """Fetch the next row as a normalized dictionary, or None."""
         row = self._cur.fetchone()
         if row is None:
             return None
         return self._format_row(row)
 
     def fetchall(self) -> list[dict[str, Any]]:
+        """Fetch all remaining rows as normalized dictionaries."""
         rows = self._cur.fetchall()
         return [self._format_row(r) for r in rows]
 
     @property
     def rowcount(self) -> int:
+        """Return the number of rows affected by the last statement."""
         return self._cur.rowcount
 
     @staticmethod
     def _format_row(row: sqlite3.Row) -> dict[str, Any]:
+        """Convert SQLite row values (ISO dates and integer booleans) to Python types."""
         data = dict(row)
         for key, val in data.items():
             if isinstance(val, str) and ("date" in key or "connexion" in key or "traitement" in key):
@@ -78,6 +86,7 @@ class SQLiteConnectionAdapter:
     """Connexion SQLite adaptative avec support des transactions et context managers."""
 
     def __init__(self, db_path: Path, seed: bool | None = None) -> None:
+        """Open a thread-safe SQLite connection and initialize schema if needed."""
         self._db_path = db_path
         self._lock = threading.Lock()
         self._conn = sqlite3.connect(
@@ -116,10 +125,12 @@ class SQLiteConnectionAdapter:
         return True
 
     def __enter__(self) -> "SQLiteConnectionAdapter":
+        """Acquire the connection lock on context entry."""
         self._lock.acquire()
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb) -> None:
+        """Commit or roll back the transaction and release the lock."""
         try:
             if exc_type is not None:
                 self._conn.rollback()
@@ -129,13 +140,17 @@ class SQLiteConnectionAdapter:
             self._lock.release()
 
     def cursor(self) -> SQLiteCursorAdapter:
+        """Return a new SQLiteCursorAdapter."""
         return SQLiteCursorAdapter(self._conn.cursor())
 
     def commit(self) -> None:
+        """Commit the current SQLite transaction."""
         self._conn.commit()
 
     def rollback(self) -> None:
+        """Roll back the current SQLite transaction."""
         self._conn.rollback()
 
     def close(self) -> None:
+        """Close the underlying SQLite connection."""
         self._conn.close()

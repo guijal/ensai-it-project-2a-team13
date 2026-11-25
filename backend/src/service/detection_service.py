@@ -55,6 +55,7 @@ class DetectionService:
         ner_detector: PiiDetector | None = None,
         judge: LlmJudge | None = None,
     ) -> None:
+        """Initialise l'orchestrateur de détection avec ses détecteurs et son pool LLM."""
         self.regex_detector = regex_detector if regex_detector is not None else RegexDetector()
         self.llm_detector = llm_detector if llm_detector is not None else LlmDetector()
         self.ner_detector = ner_detector
@@ -458,19 +459,8 @@ class DetectionService:
     def _detect_suspicious_omission(
         self, text: str, llm_entities: list[PiiEntity], ner_entities: list[PiiEntity], regex_entities: list[PiiEntity]
     ) -> tuple[bool, str | None]:
-        """
-        Détecte une omission suspecte par le LLM (INJ-1).
-        Compare la sortie du LLM avec les détecteurs indépendants (NER, regex, heuristiques de civilité).
-        """
-        if not llm_entities and ner_entities:
-            return True, f"Suspicion d'omission LLM : {len(ner_entities)} entité(s) détectée(s) par le NER local mais 0 par le LLM."
-
-        civility_pattern = re.compile(r"\b(M\.|Mme|Mlle|Monsieur|Madame|Docteur|Dr)\s+[A-ZÀ-ÖØ-ß][a-zà-öø-ÿ]+", re.UNICODE)
-        matches = list(civility_pattern.finditer(text))
-        if matches and not llm_entities:
-            return True, f"Suspicion d'omission LLM : {len(matches)} civilité(s) détectée(s) dans le texte mais aucune entité retournée par le LLM."
-
-        return False, None
+        """Détecte une omission suspecte par le LLM (INJ-1)."""
+        return _check_suspicious_omission(text, llm_entities, ner_entities)
 
     def _detect_ner(self, text: str) -> tuple[list[PiiEntity], str | None]:
         """
@@ -518,33 +508,51 @@ class DetectionService:
         llm_entities: list[PiiEntity],
         ner_entities: list[PiiEntity] | None = None,
     ) -> list[PiiEntity]:
-        """
-        Arbitre les conflits entre les détections Regex, LLM et NER.
-        Les motifs certifiés par Regex (NIR, IBAN, cartes...) priment sur les modèles.
-        Pour les autres, la détection la plus longue ou la plus confiante l'emporte.
-        Les détections du LLM sont examinées avant celles du NER : à étendue égale, le type
-        proposé par le LLM est conservé.
-        """
-        kept: list[PiiEntity] = list(regex_entities)
+        """Arbitre les conflits entre les détections Regex, LLM et NER."""
+        return _arbitrate_entity_overlaps(
+            regex_entities, llm_entities, ner_entities, self.regex_detector.name
+        )
 
-        for candidate in [*llm_entities, *(ner_entities or [])]:
-            # Vérifier les chevauchements avec les détections regex existantes
-            overlaps = [e for e in kept if candidate.overlaps(e)]
-            if not overlaps:
+
+def _check_suspicious_omission(
+    text: str, llm_entities: list[PiiEntity], ner_entities: list[PiiEntity]
+) -> tuple[bool, str | None]:
+    """Compare la sortie du LLM avec le NER et les heuristiques de civilité (INJ-1)."""
+    if not llm_entities and ner_entities:
+        return True, f"Suspicion d'omission LLM : {len(ner_entities)} entité(s) détectée(s) par le NER local mais 0 par le LLM."
+
+    civility_pattern = re.compile(r"\b(M\.|Mme|Mlle|Monsieur|Madame|Docteur|Dr)\s+[A-ZÀ-ÖØ-ß][a-zà-öø-ÿ]+", re.UNICODE)
+    matches = list(civility_pattern.finditer(text))
+    if matches and not llm_entities:
+        return True, f"Suspicion d'omission LLM : {len(matches)} civilité(s) détectée(s) dans le texte mais aucune entité retournée par le LLM."
+
+    return False, None
+
+
+def _arbitrate_entity_overlaps(
+    regex_entities: list[PiiEntity],
+    llm_entities: list[PiiEntity],
+    ner_entities: list[PiiEntity] | None,
+    regex_detector_name: str,
+) -> list[PiiEntity]:
+    """Arbitre les chevauchements : les identifiants directs Regex priment, sinon l'étendue la plus large."""
+    kept: list[PiiEntity] = list(regex_entities)
+
+    for candidate in [*llm_entities, *(ner_entities or [])]:
+        overlaps = [e for e in kept if candidate.overlaps(e)]
+        if not overlaps:
+            kept.append(candidate)
+        else:
+            has_direct_regex = any(
+                (e.pii_type.category() == PiiCategory.DIRECT or e.confidence >= 1.0)
+                and e.detector == regex_detector_name
+                for e in overlaps
+            )
+            if not has_direct_regex and all(
+                (candidate.end - candidate.start) > (e.end - e.start) for e in overlaps
+            ):
+                for o in overlaps:
+                    kept.remove(o)
                 kept.append(candidate)
-            else:
-                # Si un regex a trouvé un identifiant direct ou certifié (confiance 1.0), il est prioritaire
-                has_direct_regex = any(
-                    (e.pii_type.category() == PiiCategory.DIRECT or e.confidence >= 1.0)
-                    and e.detector == self.regex_detector.name
-                    for e in overlaps
-                )
-                if not has_direct_regex:
-                    # Remplacement si le candidat couvre une zone plus large avec une bonne confiance
-                    if all((candidate.end - candidate.start) > (e.end - e.start) for e in overlaps):
-                        for o in overlaps:
-                            kept.remove(o)
-                        kept.append(candidate)
 
-        # Tri chronologique selon la position de début dans le texte
-        return sorted(kept, key=lambda e: (e.start, e.end))
+    return sorted(kept, key=lambda e: (e.start, e.end))
