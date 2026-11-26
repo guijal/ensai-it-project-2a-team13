@@ -65,9 +65,8 @@ sequenceDiagram
 
 The application supports a dual-persistence architecture handled transparently by [`DBConnection`](src/dao/db_connection.py):
 
-1. **PostgreSQL (Production / Containerized Mode):**
+1. **PostgreSQL (Production Mode):**
    - Automatically selected when the `POSTGRES_HOST` environment variable is defined and reachable.
-   - Used by default in the Docker configuration (`docker compose up -d`).
    - Configured via `.env`: `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DATABASE`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_SCHEMA`.
 2. **SQLite (Autonomous / Local Development Mode without Docker):**
    - If `POSTGRES_HOST` is unset or PostgreSQL is unreachable, the application silently falls back to a local SQLite database (`data/anonymia.db`).

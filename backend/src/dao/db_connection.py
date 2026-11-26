@@ -3,7 +3,6 @@ import logging
 import os
 import re
 import socket
-import threading
 from pathlib import Path
 
 import psycopg2
@@ -16,7 +15,7 @@ from utils.singleton import Singleton
 
 logger = logging.getLogger(__name__)
 
-_RECONFIG_LOCK = threading.Lock()
+_RECONFIG_LOCK = Singleton._lock
 
 
 def validate_db_host(host: str) -> bool:
@@ -143,17 +142,17 @@ class DBConnection(metaclass=Singleton):
     @classmethod
     def reset_instance(cls):
         """Réinitialise l'instance singleton pour les tests ou la reconnexion."""
-        instance = Singleton._instances.get(cls)
-        if (
-            instance is not None
-            and hasattr(instance, "_DBConnection__pg_pool")
-            and instance._DBConnection__pg_pool
-        ):
-            try:
-                instance._DBConnection__pg_pool.closeall()
-            except Exception as exc:
-                logger.debug("Erreur lors de la fermeture du pool PostgreSQL : %s", exc)
-        Singleton._instances.pop(cls, None)
+        with _RECONFIG_LOCK:
+            instance = Singleton._instances.pop(cls, None)
+            if (
+                instance is not None
+                and hasattr(instance, "_DBConnection__pg_pool")
+                and instance._DBConnection__pg_pool
+            ):
+                try:
+                    instance._DBConnection__pg_pool.closeall()
+                except Exception as exc:
+                    logger.debug("Erreur lors de la fermeture du pool PostgreSQL : %s", exc)
 
     @classmethod
     def test_target_postgres(cls, config: dict, current_admin_email: str | None = None) -> dict:

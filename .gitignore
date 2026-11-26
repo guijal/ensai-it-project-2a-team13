@@ -175,7 +175,22 @@ logs/
 doc/report/*.pdf
 doc/report/*.html
 doc/report/report_files/
-doc/report/.quarto/ 
+doc/report/.quarto/
+doc/report/.Rhistory
+doc/report/test_pages/
+doc/report/test_empty_files/
+doc/report/README.md
+
+# Anciens gabarits, brouillons et rapports intermédiaires
+doc/suivi.md
+doc/tracking/
+doc/activity_diagram.md
+doc/class_diagram.md
+doc/use_case_diagram.txt
+doc/diagramme_cas_utilisation.png
+doc/rapport_intermediare.md
+doc/rapport_intermediare.html
+
 # Datasets externes et resultats volumineux
 data/external/
 benchmarks/reports/

@@ -101,6 +101,7 @@ class SQLiteConnectionAdapter:
             str(db_path),
             check_same_thread=False,
             autocommit=True,
+            timeout=15.0,
         )
         self._conn.row_factory = sqlite3.Row
         should_seed = (

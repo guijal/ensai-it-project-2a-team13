@@ -65,7 +65,7 @@ Then fill in the desired settings. **`.env` and `.db` files are never committed 
 - **Autonomous SQLite Mode (default locally):** If `POSTGRES_HOST` is not set in `.env`, the application automatically runs on a local SQLite database (`data/anonymia.db`) without requiring external setup or Docker.
   - **Local Multi-Database Support & Strict Confinement:** SQLite database files are strictly confined to the `data/` directory (anti-Path Traversal CWE-22, rejecting `..`, path separators, Windows reserved names, and symlinks). Administrators can dynamically discover all `.db`, `.sqlite`, and `.sqlite3` files present in `data/` and create new databases directly from the interface.
   - **Clean Slate Guarantee:** Newly created SQLite databases are initialized with table schemas only (`init_db.sql`) without automatic demo seeding, ensuring that the **Setup Wizard** is immediately presented upon first connection.
-- **PostgreSQL Mode (Production / Docker):** Configure the `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DATABASE`, and `POSTGRES_SCHEMA` variables in your `.env`, or start the database container with `docker compose up -d postgres`.
+- **PostgreSQL Mode (Production):** Configure the `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DATABASE`, and `POSTGRES_SCHEMA` variables in your `.env` to connect to a PostgreSQL instance.
 - **Dynamic Hot-Switching (Admin Module):** Administrators can inspect, test, and switch between SQLite and PostgreSQL at runtime from the Administration interface without restarting the application:
   - **Network & SSRF Guardrails:** Host validation strictly forbids link-local cloud metadata IPs (`169.254.169.254`, `metadata.google.internal`) and unroutable addresses.
   - **Pre-flight Inspection & Anti-Lockout Audit:** Probes connectivity, checks target table schemas, tallies existing records, and **audits account continuity** by verifying in read-only mode whether the current administrator's email exists on the target database (alerting immediately in case of lockout risk).
@@ -112,7 +112,7 @@ The Anonymia REST API offers multiple tiers of documentation:
 
 ### On SSP Cloud (Onyxia)
 
-Launch a **VSCode-python** service opening ports 5000 and 8000, then clone this repository and open the folder as the workspace root. The `onyxia_setup.sh` script installs recommended extensions.
+Launch a **VSCode-python** service opening ports 5000 and 8000, then clone this repository and open the folder as the workspace root.
 
 Services are not reachable via *localhost* from your local browser: use the public URLs provided by Onyxia (**My services** → **Open**).
 
@@ -220,16 +220,16 @@ Pipeline status can be viewed in the **Actions** tab of the GitHub repository. O
 <!-- TESTS_REPORT_START -->
 ## Test Execution and Coverage Report
 
-> *Last automated update: **2026-11-25 at 12:17**.*
+> *Last automated update: **2026-11-26 at 10:59**.*
 
 ### 1. Summary by Directory
 
 | Directory | Tests | Passed | Failed | Skipped | Success Rate | Code Coverage |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **backend** | 560 | **510** | 0 | 50 | **100%** | **87%** |
+| **backend** | 565 | **515** | 0 | 50 | **100%** | **89%** |
 | **data** | 3 | **3** | 0 | 0 | **100%** | **100%** |
 | **frontend** | 119 | **119** | 0 | 0 | **100%** | **91%** |
-| **TOTAL** | **682** | **632** | **0** | **50** | **100%** | **89%** |
+| **TOTAL** | **687** | **637** | **0** | **50** | **100%** | **89%** |
 
 ### 2. Files Grouped by Directory
 
@@ -246,8 +246,8 @@ Pipeline status can be viewed in the **Actions** tab of the GitHub repository. O
 | `src/controller/auth_controller.py` | — | — | — | — | — | **99%** |
 | `src/controller/dependencies.py` | — | — | — | — | — | **89%** |
 | `src/controller/llm_config_controller.py` | — | — | — | — | — | **89%** |
-| `src/controller/redaction_controller.py` | — | — | — | — | — | **94%** |
-| `src/controller/redaction_stream_controller.py` | — | — | — | — | — | **54%** |
+| `src/controller/redaction_controller.py` | — | — | — | — | — | **96%** |
+| `src/controller/redaction_stream_controller.py` | — | — | — | — | — | **89%** |
 | `src/dao/audit_log_dao.py` | — | — | — | — | — | **96%** |
 | `src/dao/db_connection.py` | — | — | — | — | — | **77%** |
 | `src/dao/db_metadata_dao.py` | — | — | — | — | — | **89%** |
@@ -308,7 +308,8 @@ Pipeline status can be viewed in the **Actions** tab of the GitHub repository. O
 | `test_e2e_full_chain.py` | 1 | 1 | 0 | 0 | 100% | — |
 | `test_integration_pipeline.py` | 28 | 28 | 0 | 0 | 100% | 100% (`Pipeline API (global)`) |
 | `test_manage_admin_cli.py` | 5 | 5 | 0 | 0 | 100% | — |
-| `test_redaction_controller.py` | 3 | 3 | 0 | 0 | 100% | 94% (`redaction_controller.py`) |
+| `test_redaction_controller.py` | 3 | 3 | 0 | 0 | 100% | 96% (`redaction_controller.py`) |
+| `test_redaction_stream_controller.py` | 5 | 5 | 0 | 0 | 100% | 89% (`redaction_stream_controller.py`) |
 | `test_regex_detector_oop.py` | 6 | 6 | 0 | 0 | 100% | 77% (`validators.py`) |
 | `test_user_llm_pool.py` | 3 | 3 | 0 | 0 | 100% | — |
 | `test_user_service.py` | 12 | 12 | 0 | 0 | 100% | 70% (`user_service.py`) |
@@ -359,7 +360,7 @@ Pipeline status can be viewed in the **Actions** tab of the GitHub repository. O
 | `src/utils/admin_db_ui.py` | — | — | — | — | — | **84%** |
 | `src/utils/api_client.py` | — | — | — | — | — | **96%** |
 | `src/utils/auth_guard.py` | — | — | — | — | — | **91%** |
-| `src/utils/caviardage_results.py` | — | — | — | — | — | **95%** |
+| `src/utils/caviardage_results.py` | — | — | — | — | — | **96%** |
 | `src/utils/caviardage_stream_ui.py` | — | — | — | — | — | **95%** |
 | `src/utils/caviardage_styles.py` | — | — | — | — | — | **83%** |
 | `src/utils/env_variables.py` | — | — | — | — | — | **100%** |
