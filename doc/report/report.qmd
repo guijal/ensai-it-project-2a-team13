@@ -527,9 +527,9 @@ Enfin, l'équipe garde un regard lucide sur les limites de l'outil. Anonymia est
 
 **Ce qui a bien marché.** L'investissement massif dans les tests unitaires des expressions régulières a porté ses fruits : sur l'ensemble du corpus enseignant, notre détecteur regex atteint 100 % de précision sans fausse alerte. L'intégration de REDACT a apporté une plus-value scientifique indéniable, et l'entraide au sein du groupe m'a permis de mener à bien des tâches techniques exigeantes.
 
-**Ce qui a été plus difficile.** L'abandon de pans entiers de mon schéma relationnel initial à sept tables pour satisfaire aux exigences de minimisation RGPD (éviter un pot de miel) a été formateur. Concevoir un pont robuste entre les 51 classes de REDACT et nos types cibles en neutralisant les entités hors périmètre a aussi représenté un défi réel, pour lequel les échanges avec notre tuteur ont été déterminants.
+**Ce qui a été plus difficile.** L'abandon de pans entiers de mon schéma relationnel initial à sept tables pour satisfaire aux exigences de minimisation RGPD a été formateur. Concevoir un pont robuste entre les 51 classes de REDACT et nos types cibles en neutralisant les entités hors périmètre a aussi représenté un défi réel, pour lequel les échanges avec notre tuteur ont été déterminants.
 
-**Ce que j'en retiens.** En informatique de production, la théorie des bases de données doit s'incliner devant les contraintes de sécurité et de conformité légale : il faut stocker le strict minimum vital. Pour des profils non-informaticiens comme moi, la solidarité d'équipe et la rigueur des tests sur des données « sales » sont les clés de la réussite.
+**Ce que j'en retiens.** Au delà des savoirs techniques, c'est au niveau de l'organisation et du relationnel que j'ai le plus appris. Prévoir, faire des réunions, s'assigner des tâches, s'adapter aux disponibilités et capacités comme pouvoir s'adresser des critiques constructives était une première expérience très formatrice. 
 
 {{< pagebreak >}}
 
